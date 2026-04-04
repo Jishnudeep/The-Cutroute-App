@@ -1,0 +1,41 @@
+# IDE Specific
+.idea/
+.vscode/
+*.swp
+*.swo
+*.iml
+
+# Flutter/Dart
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.metadata
+**/pubspec.lock
+**/*.g.dart
+**/*.freezed.dart
+
+# Python/FastAPI
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.env
+**/venv/
+**/.venv/
+**/env/
+**/.pytest_cache/
+**/.tox/
+**/dist/
+
+# OS Specific
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Project Specific
+# (Selective adding handled by setup_github.ps1)
+
+# Logs
+logs/
+*.log
