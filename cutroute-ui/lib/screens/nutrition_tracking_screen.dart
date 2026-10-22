@@ -4,6 +4,7 @@ import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_input.dart';
+import '../core/widgets/kinetic_profile_avatar.dart';
 import '../core/models/models.dart';
 
 class NutritionTrackingScreen extends StatelessWidget {
@@ -25,19 +26,9 @@ class NutritionTrackingScreen extends StatelessWidget {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceContainerHighest,
-                image: const DecorationImage(
-                  image: NetworkImage(
-                    'https://lh3.googleusercontent.com/aida-public/AB6AXuA-6_vO9nZt-Wp99b4z1Y1w0j_vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d',
-                  ),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            const KineticProfileAvatar(
+              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA-6_vO9nZt-Wp99b4z1Y1w0j_vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d',
+              size: 32,
             ),
             const SizedBox(width: 12),
             Text(
@@ -201,7 +192,7 @@ class NutritionTrackingScreen extends StatelessWidget {
   }
 
   Widget _buildDailyLogs(List<Meal> meals) {
-    final types = ['breakfast', 'lunch', 'dinner', 'snack'];
+    final types = MealType.values;
     
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -223,8 +214,8 @@ class NutritionTrackingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMealSection(String type, List<Meal> meals) {
-    final title = type[0].toUpperCase() + type.substring(1);
+  Widget _buildMealSection(MealType type, List<Meal> meals) {
+    final title = type.name[0].toUpperCase() + type.name.substring(1);
     
     return Column(
       children: [

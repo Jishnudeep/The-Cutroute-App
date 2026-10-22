@@ -5,6 +5,7 @@ import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
+import '../core/widgets/kinetic_profile_avatar.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -19,23 +20,10 @@ class DashboardScreen extends StatelessWidget {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceContainerHighest,
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.2), 
-                  width: 2,
-                ),
-                image: const DecorationImage(
-                  image: NetworkImage(
-                    'https://lh3.googleusercontent.com/aida-public/AB6AXuB85ms0rsn4EAZr2juBxhaLHWAdn8qN2vz6Ja27SmmxhIl06QsCv_pk1vAMMoEX0ZEmJLcEmnm6gzJCYV8Rq3gJxavcnIBu65MOQu0en1AzLFENJ1A9tbABnvA0r_I_9cB8tze4VW1b9csxmDCM3L_XJI3hy6B40SreGUIm4PeZPiyAKZMdTQ6ibK0jPCyg4WlYIRa9I0q6NBnic27nDB7q3toxe9hI2JNk9bjHvzhuZezhwDJnQ1jIEHiwQ-24TDitq035TJGhONg',
-                  ),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            const KineticProfileAvatar(
+              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB85ms0rsn4EAZr2juBxhaLHWAdn8qN2vz6Ja27SmmxhIl06QsCv_pk1vAMMoEX0ZEmJLcEmnm6gzJCYV8Rq3gJxavcnIBu65MOQu0en1AzLFENJ1A9tbABnvA0r_I_9cB8tze4VW1b9csxmDCM3L_XJI3hy6B40SreGUIm4PeZPiyAKZMdTQ6ibK0jPCyg4WlYIRa9I0q6NBnic27nDB7q3toxe9hI2JNk9bjHvzhuZezhwDJnQ1jIEHiwQ-24TDitq035TJGhONg',
+              size: 40,
+              borderWidth: 2,
             ),
             const SizedBox(width: 12),
             Text(

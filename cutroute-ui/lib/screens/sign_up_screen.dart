@@ -219,14 +219,24 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
-                          Container(
-                            height: 300,
-                            width: 250,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              image: const DecorationImage(
-                                image: NetworkImage('https://lh3.googleusercontent.com/aida-public/AB6AXuAsoqNSdODlR0IfcIZRy6S6km9REPBkgwPMuS7c4cW1LdogFwJClgmEY2axnbMt7d23SBhXG7rX35LEsj9y-vK7sAZ9lYF-PMzj3GsQnNTpefWmwHVcnyVv-uYWBx3TsJcq7C0VTSVTdChq-y7s29NyFO-8VS1zBKuY8GsYlbokgulseVgz2Ebwuj2l8TAYkqpDbN0BYcEenJleeBEl16tIJ8xUEmtx46XhA59Ty6-AAYy42xy2dK_cPaT4TxB7dQtGsLdlbmgk2Ko'),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(24),
+                            child: SizedBox(
+                              height: 300,
+                              width: 250,
+                              child: Image.network(
+                                'https://lh3.googleusercontent.com/aida-public/AB6AXuAsoqNSdODlR0IfcIZRy6S6km9REPBkgwPMuS7c4cW1LdogFwJClgmEY2axnbMt7d23SBhXG7rX35LEsj9y-vK7sAZ9lYF-PMzj3GsQnNTpefWmwHVcnyVv-uYWBx3TsJcq7C0VTSVTdChq-y7s29NyFO-8VS1zBKuY8GsYlbokgulseVgz2Ebwuj2l8TAYkqpDbN0BYcEenJleeBEl16tIJ8xUEmtx46XhA59Ty6-AAYy42xy2dK_cPaT4TxB7dQtGsLdlbmgk2Ko',
                                 fit: BoxFit.cover,
+                                loadingBuilder: (context, child, progress) {
+                                  if (progress == null) return child;
+                                  return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+                                },
+                                errorBuilder: (context, error, stackTrace) {
+                                  return Container(
+                                    color: AppColors.surfaceContainerHighest,
+                                    child: const Icon(Icons.image, color: AppColors.onSurfaceVariant, size: 48),
+                                  );
+                                },
                               ),
                             ),
                           ),

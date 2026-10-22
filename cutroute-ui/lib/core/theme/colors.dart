@@ -43,4 +43,15 @@ class AppColors {
   static const Color onSecondary = Color(0xFF1A3710);
   static const Color onTertiary = Color(0xFF61120C);
   static const Color onError = Color(0xFF690005);
+
+  // Recovery gradient color mapping
+  static Color getRecoveryColor(double pct) {
+    if (pct < 50.0) {
+      double t = pct / 50.0;
+      return Color.lerp(const Color(0xFFDE7062), const Color(0xFFFCD09A), t)!;
+    } else {
+      double t = (pct - 50.0) / 50.0;
+      return Color.lerp(const Color(0xFFFCD09A), const Color(0xFFADD19A), t)!;
+    }
+  }
 }

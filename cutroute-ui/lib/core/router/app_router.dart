@@ -10,6 +10,8 @@ import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/cardio_tracking_screen.dart';
 import '../../screens/ai_reviews_hub_screen.dart';
 import '../../screens/active_workout_screen.dart';
+import '../../screens/workout_feedback_screen.dart';
+import '../../screens/muscle_recovery_screen.dart';
 
 final GoRouter appRouter = GoRouter(
   initialLocation: '/', // Start at Welcome Screen
@@ -45,6 +47,23 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: '/active-workout',
       builder: (context, state) => const ActiveWorkoutScreen(),
+    ),
+    GoRoute(
+      path: '/workout-feedback',
+      builder: (context, state) {
+        final extra = state.extra as Map<String, dynamic>?;
+        return WorkoutFeedbackScreen(
+          durationMinutes: extra?['durationMinutes'] as int? ?? 48,
+          totalVolumeKg: (extra?['totalVolumeKg'] as num?)?.toDouble() ?? 7420.0,
+          setsCompleted: extra?['setsCompleted'] as int? ?? 18,
+          setsTotal: extra?['setsTotal'] as int? ?? 18,
+          affectedMuscleGroups: List<String>.from(extra?['affectedMuscleGroups'] as List? ?? const ['Abs', 'Obliques', 'Lower Back']),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/muscle-recovery',
+      builder: (context, state) => const MuscleRecoveryScreen(),
     ),
     GoRoute(
       path: '/nutrition',

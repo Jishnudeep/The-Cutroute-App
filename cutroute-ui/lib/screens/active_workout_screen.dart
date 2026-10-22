@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/models/models.dart';
@@ -12,7 +14,55 @@ class ActiveWorkoutScreen extends StatefulWidget {
 
 class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   int _currentExerciseIndex = 0;
-  final List<bool> _completedSets = List.generate(4, (_) => false);
+  final Map<String, List<bool>> _exerciseCompletedSetsMap = {};
+
+  // Rest Timer State
+  Timer? _timer;
+  int _restTimeRemaining = 60; // 60s default rest time
+  int _totalRestDuration = 60;
+
+  @override
+  void initState() {
+    super.initState();
+    _startTimer();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_restTimeRemaining > 0) {
+        setState(() {
+          _restTimeRemaining--;
+        });
+      } else {
+        _timer?.cancel();
+      }
+    });
+  }
+
+  void _adjustRestTime(int seconds) {
+    setState(() {
+      _restTimeRemaining = (_restTimeRemaining + seconds).clamp(0, 999);
+      if (_restTimeRemaining > _totalRestDuration) {
+        _totalRestDuration = _restTimeRemaining;
+      }
+    });
+    if (_restTimeRemaining > 0 && (_timer == null || !_timer!.isActive)) {
+      _startTimer();
+    }
+  }
+
+  String _formatTime(int totalSeconds) {
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +76,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close, color: AppColors.onSurface),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => context.pop(),
         ),
         title: Column(
           children: [
@@ -42,7 +92,15 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              context.go('/workout-feedback', extra: {
+                'durationMinutes': 24,
+                'totalVolumeKg': 1955.0,
+                'setsCompleted': 7,
+                'setsTotal': 7,
+                'affectedMuscleGroups': ['Chest', 'Shoulders', 'Triceps'],
+              });
+            },
             child: Text('FINISH', style: AppTypography.labelLarge.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
           ),
           const SizedBox(width: 8),
@@ -73,14 +131,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   }
 
   Widget _buildProgressBar(int total) {
-    return Container(
-      height: 4,
-      width: double.infinity,
-      color: AppColors.surfaceContainerLow,
-      child: FractionallySizedBox(
-        alignment: Alignment.centerLeft,
-        widthFactor: (_currentExerciseIndex + 1) / total,
-        child: Container(color: AppColors.primary),
+    final progress = (_currentExerciseIndex + 1) / total;
+    return Semantics(
+      label: 'Workout progress',
+      value: 'Exercise ${_currentExerciseIndex + 1} of $total',
+      child: Container(
+        height: 4,
+        width: double.infinity,
+        color: AppColors.surfaceContainerLow,
+        child: FractionallySizedBox(
+          alignment: Alignment.centerLeft,
+          widthFactor: progress,
+          child: Container(color: AppColors.primary),
+        ),
       ),
     );
   }
@@ -133,7 +196,11 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   }
 
   Widget _buildSetRow(int setNum, Exercise exercise) {
-    final bool isDone = _completedSets[setNum - 1];
+    final setsList = _exerciseCompletedSetsMap.putIfAbsent(
+      exercise.exerciseId,
+      () => List.filled(exercise.sets, false),
+    );
+    final bool isDone = setsList[setNum - 1];
     
     return Container(
       height: 64,
@@ -175,23 +242,27 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
               ),
             ),
           ),
-          GestureDetector(
-            onTap: () {
-              setState(() {
-                _completedSets[setNum - 1] = !_completedSets[setNum - 1];
-              });
-            },
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: isDone ? AppColors.primary : AppColors.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.check,
-                color: isDone ? AppColors.onPrimary : AppColors.onSurfaceVariant.withValues(alpha: 0.3),
-                size: 20,
+          Semantics(
+            label: 'Complete set $setNum',
+            checked: isDone,
+            child: GestureDetector(
+              onTap: () {
+                setState(() {
+                  setsList[setNum - 1] = !setsList[setNum - 1];
+                });
+              },
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: isDone ? AppColors.primary : AppColors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(
+                  Icons.check,
+                  color: isDone ? AppColors.onPrimary : AppColors.onSurfaceVariant.withValues(alpha: 0.3),
+                  size: 20,
+                ),
               ),
             ),
           ),
@@ -218,7 +289,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                   width: 124,
                   height: 124,
                   child: CircularProgressIndicator(
-                    value: 0.65,
+                    value: _totalRestDuration > 0 ? _restTimeRemaining / _totalRestDuration : 0.0,
                     strokeWidth: 8,
                     color: AppColors.primary,
                     backgroundColor: Colors.transparent,
@@ -229,7 +300,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text('REST', style: AppTypography.labelSmall.copyWith(fontSize: 10, letterSpacing: 2, color: AppColors.onSurfaceVariant)),
-                    Text('00:58', style: AppTypography.displaySmall.copyWith(fontSize: 32, fontWeight: FontWeight.bold)),
+                    Text(_formatTime(_restTimeRemaining), style: AppTypography.displaySmall.copyWith(fontSize: 32, fontWeight: FontWeight.bold)),
                   ],
                 ),
               ],
@@ -239,9 +310,23 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildTimerAction('-15s'),
+              Semantics(
+                button: true,
+                label: 'Decrease rest timer by 15 seconds',
+                child: GestureDetector(
+                  onTap: () => _adjustRestTime(-15),
+                  child: _buildTimerAction('-15s'),
+                ),
+              ),
               const SizedBox(width: 16),
-              _buildTimerAction('+15s'),
+              Semantics(
+                button: true,
+                label: 'Increase rest timer by 15 seconds',
+                child: GestureDetector(
+                  onTap: () => _adjustRestTime(15),
+                  child: _buildTimerAction('+15s'),
+                ),
+              ),
             ],
           ),
         ],

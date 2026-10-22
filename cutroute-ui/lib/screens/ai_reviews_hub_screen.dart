@@ -3,6 +3,7 @@ import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
+import '../core/widgets/kinetic_profile_avatar.dart';
 import '../core/models/models.dart';
 
 class AiReviewsHubScreen extends StatelessWidget {
@@ -20,19 +21,9 @@ class AiReviewsHubScreen extends StatelessWidget {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceContainerHighest,
-                image: const DecorationImage(
-                  image: NetworkImage(
-                    'https://lh3.googleusercontent.com/aida-public/AB6AXuB_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V',
-                  ),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            const KineticProfileAvatar(
+              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V',
+              size: 32,
             ),
             const SizedBox(width: 12),
             Text(
@@ -62,9 +53,9 @@ class AiReviewsHubScreen extends StatelessWidget {
             const SizedBox(height: 32),
             _buildActionGrid(),
             const SizedBox(height: 48),
-            _buildReviewSection('Daily Workout Review', reviews.where((r) => r.reviewType == 'daily_workout').toList(), AppColors.primary),
+            _buildReviewSection('Daily Workout Review', reviews.where((r) => r.reviewType == ReviewType.dailyWorkout).toList(), AppColors.primary),
             const SizedBox(height: 32),
-            _buildReviewSection('Daily Meal Review', reviews.where((r) => r.reviewType == 'daily_meal').toList(), AppColors.secondary),
+            _buildReviewSection('Daily Meal Review', reviews.where((r) => r.reviewType == ReviewType.dailyMeal).toList(), AppColors.secondary),
             const SizedBox(height: 48),
             _buildWeeklyPerformance(),
           ],

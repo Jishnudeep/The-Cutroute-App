@@ -4,6 +4,7 @@ import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_input.dart';
+import '../core/widgets/kinetic_profile_avatar.dart';
 import '../core/models/models.dart';
 
 class CardioTrackingScreen extends StatelessWidget {
@@ -21,19 +22,9 @@ class CardioTrackingScreen extends StatelessWidget {
         elevation: 0,
         title: Row(
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.surfaceContainerHighest,
-                image: const DecorationImage(
-                  image: NetworkImage(
-                    'https://lh3.googleusercontent.com/aida-public/AB6AXuBCu9Rz-O7-O7-O7',
-                  ),
-                  fit: BoxFit.cover,
-                ),
-              ),
+            const KineticProfileAvatar(
+              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBCu9Rz-O7-O7-O7',
+              size: 32,
             ),
             const SizedBox(width: 12),
             Text(
@@ -356,7 +347,7 @@ class CardioTrackingScreen extends StatelessWidget {
   }
 
   Widget _buildCardioLog(CardioSession session) {
-    final icon = session.activityType == 'running' ? Icons.directions_run : Icons.directions_walk;
+    final icon = session.activityType == ActivityType.running ? Icons.directions_run : Icons.directions_walk;
 
     return KineticCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -378,12 +369,12 @@ class CardioTrackingScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  session.activityType[0].toUpperCase() + session.activityType.substring(1),
+                  session.activityType.name[0].toUpperCase() + session.activityType.name.substring(1),
                   style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${session.durationMinutes} minutes • ${session.intensity.toUpperCase()}',
+                  '${session.durationMinutes} minutes • ${session.intensity.name.toUpperCase()}',
                   style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
                 ),
               ],
