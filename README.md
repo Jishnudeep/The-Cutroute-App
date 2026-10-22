@@ -6,6 +6,7 @@ CutRoute is a modern, aesthetic, and AI-driven fitness application designed to h
 
 - **Modern Dashboard**: Comprehensive analytics for strength, nutrition, and cardio.
 - **Workout Tracking**: Log routines, exercises, and sets with historical performance context.
+- **Workout Feedback & Muscle Recovery**: Log perceived exertion (RPE) and track real-time muscle recovery timelines using an interactive anatomical silhouette.
 - **Calorie & Macro Tracking**: AI-enabled meal search and breakdown.
 - **AI Day Reviews**: Personalized feedback on workout performance and nutritional consistency.
 - **Weekly Progress Reports**: Automated summaries of your week-over-week gains and habits.
@@ -13,12 +14,14 @@ CutRoute is a modern, aesthetic, and AI-driven fitness application designed to h
 ## 🛠 Tech Stack
 
 - **Frontend**: Flutter / Dart (UI designed using Google's Stitch)
-- **Backend**: Python / FastAPI (In Progress)
+- **Backend**: Python / FastAPI / Supabase (using `uv` package manager)
 - **Design**: Minimalist & Premium UI with Glassmorphism and Modern Typography.
 
 ## 📁 Project Structure
 
 - `cutroute-ui/`: The main Flutter mobile application.
+- `backend/`: The FastAPI + Supabase backend API.
+- `stitch_assets/`: Design reference layouts and mockup pages.
 
 ## 🏁 Getting Started
 

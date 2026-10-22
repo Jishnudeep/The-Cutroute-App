@@ -39,3 +39,16 @@ desktop.ini
 # Logs
 logs/
 *.log
+
+
+.graphify_analyze.py
+.mcp.json
+BACKEND_IMPLEMENTATION.md
+download_stitch_assets.py
+stitch_assets
+.agents
+.claude
+.repowise
+graphify-out
+PRD
+setup_github.ps1
