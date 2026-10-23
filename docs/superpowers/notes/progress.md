@@ -21,6 +21,38 @@ Started: 2026-10-23
 | Task 14 | Implemented `RoutineListController` (`AsyncNotifier<List<Routine>>`), `RoutineEditorController` (`Notifier<RoutineDraft>`), `RoutineEditorScreen` (empty state, exercise list reordering, picker bottom sheet with live catalog search & custom exercise creator with 16 closed muscle chips), and rewritten `WorkoutsRoutinesScreen` (riverpod consumer, error state with retry, routine preview bottom sheet with "Start workout" button, `/routine/new` link). Added `/routine/new` and `/routine/:id` routes. | `flutter test`: 64 passed; `flutter analyze`: 0 issues | Clean Red-Green TDD cycle. Added `onChanged` to `KineticInput`. |
 | Task 15 | Implemented `RestTimer` with clock difference & haptic trigger, `ActiveWorkoutController` (`AsyncNotifier<ActiveWorkoutState>`) with idempotent client_id retry and optimistic updates, `NumberStepper` (48 dp buttons, tap-to-type dialog, accessible semantics, responsive scaling), `WorkoutOverviewSheet` (exercise list with logged/target sets and jump-to navigation), rewritten `ActiveWorkoutScreen` (decision D1: top bar with elapsed timer and finish, scrolling numbered-chip strip, exercise title with next hint and previous stats, weight & reps steppers, set dots, docked rest bar with +/-15s and skip, 56 dp log set button, confirmation sheet with exact logged sets count). Added `hint`, `warning`, `onGradient` to `AppColors` and `overline`, `metric` to `AppTypography`. | `flutter test`: 73 passed; `flutter analyze`: 0 issues | Clean Red-Green TDD cycle. |
 | Task 16 | Rewrote `workout_feedback_screen.dart` with `FinishResult`, 409 handling, discard on 0 sets. Rewrote `muscle_recovery_screen.dart` using backend `recovery()`, label "Recovery estimate", 16 `MuscleGroup`s and dynamic recommendations. Wired `workouts_routines_screen.dart` with active workout resume card (sets logged, discard action, tap to resume) and month calendar with today marker and workout dots. Guarded `/workout-feedback` route with typed `FinishResult` extra. Removed dead `MuscleRecoveryState` and mock data from `models.dart`. | `flutter test`: 80 passed; `flutter analyze`: 0 issues | Clean Red-Green TDD cycle. |
+| Task 17 | Created `backend/scripts/e2e_slice.py` (CLI runner for throwaway user sign-up, profile bootstrap, 2 exercises, routine, workout start, set logging with idempotency deduplication check, finish, feedback, recovery, calendar, previous, cleanup). Created `docs/superpowers/notes/slice-1-checklist.md` (phone manual test checklist). Added automated regression test `backend/tests/test_e2e_slice.py` covering entire slice. | `pytest backend/tests -q`: 98 passed in 0.89s; `flutter test`: 80 passed in 11s | Clean Red-Green TDD cycle. |
+
+## Part B End-of-Part Review (Flutter App)
+- **Diff & Code Review Pass:**
+  - `ApiClient`: QueuedInterceptor handles token refresh and retries original requests with preserved bodies. Concurrency deduplication active. 422 errors extracted to `ApiException`.
+  - Auth Flow: `AuthController` state transitions clean; route guard redirects logged-out users to `/` and logged-in users to `/workouts`.
+  - Wire Contract: Models (`MuscleGroup`, `Exercise`, `Routine`, `RoutineExercise`, `WorkoutSession`, `LoggedSet`, `FinishResult`, `MuscleRecovery`) match server snake_case wire fields.
+  - Active Workout (Decision D1): One-handed layout, 48 dp steppers, 56 dp log set button, rest timer uses clock difference and haptic feedback at zero, overview sheet jump-to, client_id idempotency preserved across retries.
+  - Workout Finish & Feedback: Server numbers displayed, 409 conflict handled gracefully, empty workout discard supported, skippable without rating.
+  - Muscle Recovery: Screen labeled "Recovery estimate", 16 `MuscleGroup`s displayed, dynamic recommendation derived from least recovered muscles.
+  - Calendar & Resume: Calendar matches local user dates from server; active workout resume card displayed on launch with logged sets count and discard action.
+  - Accessibility & Tokens: Checked 48 dp min touch targets, contrast ratios >= 4.5:1, tabular numbers for metrics.
+- **Suite Verification:** `flutter test` -> 80 passed, 0 failed; `flutter analyze` -> 0 issues.
+
+## Part C & Whole-Branch Review
+- **End-to-End Slice Verification:**
+  - `backend/scripts/e2e_slice.py` covers full workout logging lifecycle with throwaway test accounts.
+  - Automated slice test `backend/tests/test_e2e_slice.py` passes 100%.
+  - Manual real-device verification checklist documented in `docs/superpowers/notes/slice-1-checklist.md`.
+- **Global Constraints Verification:**
+  - Closed lists used exclusively across Python schemas and Dart models.
+  - String length and numeric bounds strictly enforced.
+  - No naive datetimes; timezone conversion anchored on user's timezone.
+  - No committed secrets; `.env`-less testing default verified.
+  - Zero compiler warnings, zero analyze issues, clean code formatting.
+- **Whole-Suite Verification:**
+  - Backend: `uv run pytest backend/tests -q` -> 98 passed in 0.89s
+  - Frontend: `flutter analyze` -> 0 issues
+  - Frontend: `flutter test` -> 80 passed in 11s
+- **Stop-and-Ask Gates Status:**
+  - Gate 1: Supabase migration 006 is prepared and held for owner approval to apply to live database.
+  - Gate 2: Task 10 containerization & deployment notes prepared; held for owner hosting account credentials/direction.
 
 ## Part A End-of-Part Review
 - **Diff & Code Review Pass:**

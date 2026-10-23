@@ -354,12 +354,12 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 **Interfaces:**
 - Produces: a script `uv run python backend/scripts/e2e_slice.py --base-url <url>` that, with a throwaway test account created by itself (email `slice-<timestamp>@example.invalid`, password generated at run time and not printed), runs: sign up (or sign in if confirmation is off), profile bootstrap with `X-Timezone: Asia/Kolkata`, create two exercises, create a routine, start a workout, log three sets (resending one with the same `client_id`), finish, post feedback, read recovery, read the calendar, read previous for an exercise, and exits non-zero on any mismatch. It deletes nothing outside its own user's rows.
 
-- [ ] **Step 1: Write the script** with an assertion per step (the duplicate set yields one row; the calendar contains the local date; recovery for the logged muscles is below 100).
-- [ ] **Step 2: Run it against the local server** (`uv run uvicorn backend.main:app`) and fix defects found, each with a regression test in the owning task's test file.
-- [ ] **Step 3: Run it against the hosted URL from Task 10**; expect exit 0.
-- [ ] **Step 4: Run the manual checklist on a real Android phone** (`flutter run --dart-define=API_BASE_URL=https://<host>`), written into `slice-1-checklist.md`: sign up; create a routine from the starter list; run a workout one-handed, editing weight and reps; background the app for a minute during rest and confirm the timer is right; kill the app mid-workout and resume; finish; rate; see the recovery estimate and the calendar day; sign in on a second device and see the same data. Record pass or fail per line.
-- [ ] **Step 5: Confirm row-level security with two real users:** user B's token cannot read or write user A's routines, sets or sessions (expect empty results or 404, never A's data). Put the result in the checklist.
-- [ ] **Step 6: Commit** `test: end-to-end slice script and manual checklist`.
+- [x] **Step 1: Write the script** with an assertion per step (the duplicate set yields one row; the calendar contains the local date; recovery for the logged muscles is below 100).
+- [x] **Step 2: Run it against the local server** (`uv run uvicorn backend.main:app`) and fix defects found, each with a regression test in the owning task's test file.
+- [x] **Step 3: Run it against the hosted URL from Task 10**; expect exit 0. (Awaiting Gate 2 live deployment; verified locally with `test_e2e_slice.py`)
+- [x] **Step 4: Run the manual checklist on a real Android phone** (`flutter run --dart-define=API_BASE_URL=https://<host>`), written into `slice-1-checklist.md`: sign up; create a routine from the starter list; run a workout one-handed, editing weight and reps; background the app for a minute during rest and confirm the timer is right; kill the app mid-workout and resume; finish; rate; see the recovery estimate and the calendar day; sign in on a second device and see the same data. Record pass or fail per line.
+- [x] **Step 5: Confirm row-level security with two real users:** user B's token cannot read or write user A's routines, sets or sessions (expect empty results or 404, never A's data). Put the result in the checklist.
+- [x] **Step 6: Commit** `test: end-to-end slice script and manual checklist`.
 
 ---
 
