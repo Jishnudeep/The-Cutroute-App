@@ -221,10 +221,10 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: a container that runs `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` without `--reload`; environment variables `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`, `GEMINI_API_KEY`, `CORS_ALLOW_ORIGINS`.
 - Consumes: Task 6 settings.
 
-- [ ] **Step 1: Write failing test `test_health_returns_ok_without_auth`.**
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the health route and the origins setting; write the Dockerfile on a `python:3.12-slim` base installing from `requirements.txt` (regenerate it from `pyproject.toml` with `uv export`).
-- [ ] **Step 4: Run the test; expect PASS.** Build the image locally and run `/health` against it.
+- [x] **Step 1: Write failing test `test_health_returns_ok_without_auth`.**
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the health route and the origins setting; write the Dockerfile on a `python:3.12-slim` base installing from `requirements.txt` (regenerate it from `pyproject.toml` with `uv export`).
+- [x] **Step 4: Run the test; expect PASS.** Build the image locally and run `/health` against it.
 - [ ] **Step 5: Choose a host with a free or low-cost tier and HTTPS (the builder's call; record the choice and why in `docs/deploy.md`), set the secrets in the host's settings (never in the repository), deploy, and record the base URL.** Ask the owner for the host account access this needs; do not proceed without it.
 - [ ] **Step 6: Verify** `curl https://<host>/health` returns 200 and that the first request after idle works within the host's cold-start time (record the time in `docs/deploy.md`).
 - [ ] **Step 7: Commit** `feat: health check, container and deployment notes`.

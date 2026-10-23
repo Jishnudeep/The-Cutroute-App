@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     SUPABASE_JWT_SECRET: str | None = None
     SUPABASE_JWKS_URL: str | None = None
     GEMINI_API_KEY: str | None = None
+    CORS_ALLOW_ORIGINS: str | None = None
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
