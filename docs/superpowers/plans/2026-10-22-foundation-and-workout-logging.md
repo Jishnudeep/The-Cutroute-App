@@ -99,11 +99,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 **Interfaces:**
 - Produces: `local_date(moment: datetime, tz_name: str) -> date` (converts an aware datetime to that zone's calendar date; raises `ValueError` for a naive datetime or an unknown zone); `today_in(tz_name: str, now: datetime | None = None) -> date`; `month_bounds(month: str) -> tuple[date, date]` (first and last day of `"YYYY-MM"`, `ValueError` on bad format); `validate_timezone(tz_name: str) -> str` (returns the name or raises `ValueError`). Uses `zoneinfo`.
 
-- [ ] **Step 1: Write failing tests:** `local_date(datetime(2026,1,31,18,30,tzinfo=utc), "Asia/Kolkata") == date(2026,2,1)`; `local_date(datetime(2026,2,1,7,30,tzinfo=utc), "America/Los_Angeles") == date(2026,1,31)`; DST: `local_date(datetime(2026,3,8,10,30,tzinfo=utc), "America/New_York") == date(2026,3,8)` and `datetime(2026,3,8,4,59,tzinfo=utc)` gives `date(2026,3,7)`; naive datetime raises; `month_bounds("2024-02") == (date(2024,2,1), date(2024,2,29))`; `month_bounds("2026-13")` raises.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** with `zoneinfo.ZoneInfo`.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: add local-date helpers`.
+- [x] **Step 1: Write failing tests:** `local_date(datetime(2026,1,31,18,30,tzinfo=utc), "Asia/Kolkata") == date(2026,2,1)`; `local_date(datetime(2026,2,1,7,30,tzinfo=utc), "America/Los_Angeles") == date(2026,1,31)`; DST: `local_date(datetime(2026,3,8,10,30,tzinfo=utc), "America/New_York") == date(2026,3,8)` and `datetime(2026,3,8,4,59,tzinfo=utc)` gives `date(2026,3,7)`; naive datetime raises; `month_bounds("2024-02") == (date(2024,2,1), date(2024,2,29))`; `month_bounds("2026-13")` raises.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** with `zoneinfo.ZoneInfo`.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: add local-date helpers`.
 
 ### Task 5: Schema migration for the new data model (and applying it)
 
