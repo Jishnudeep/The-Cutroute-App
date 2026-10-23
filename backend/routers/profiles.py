@@ -4,6 +4,7 @@ from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.profiles import ProfileResponse, ProfileUpdate
 from backend.services.calorie_calculator import PlanRefusedError, calculate_targets
 from backend.services.dates import validate_timezone
+from backend.services.exercise_names import seed_starter_exercises
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
@@ -34,6 +35,7 @@ async def get_profile(
         "onboarding_completed": False,
     }
     insert_res = await supabase_client.table("profiles").insert(new_profile).execute()
+    await seed_starter_exercises(supabase_client, user_id)
     return insert_res.data[0]
 
 

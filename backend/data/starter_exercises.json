@@ -1,0 +1,77 @@
+[
+  {"name": "Barbell Bench Press", "muscle_group": "chest", "equipment": "barbell"},
+  {"name": "Incline Dumbbell Press", "muscle_group": "chest", "equipment": "dumbbell"},
+  {"name": "Decline Bench Press", "muscle_group": "chest", "equipment": "barbell"},
+  {"name": "Cable Chest Flyes", "muscle_group": "chest", "equipment": "cable"},
+  {"name": "Push-Up", "muscle_group": "chest", "equipment": "bodyweight"},
+
+  {"name": "Barbell Deadlift", "muscle_group": "back", "equipment": "barbell"},
+  {"name": "Barbell Bent-Over Row", "muscle_group": "back", "equipment": "barbell"},
+  {"name": "Seated Cable Row", "muscle_group": "back", "equipment": "cable"},
+  {"name": "T-Bar Row", "muscle_group": "back", "equipment": "machine"},
+
+  {"name": "Lat Pulldown", "muscle_group": "lats", "equipment": "cable"},
+  {"name": "Pull-Up", "muscle_group": "lats", "equipment": "bodyweight"},
+  {"name": "Chin-Up", "muscle_group": "lats", "equipment": "bodyweight"},
+  {"name": "Straight-Arm Cable Pulldown", "muscle_group": "lats", "equipment": "cable"},
+
+  {"name": "Barbell Shrug", "muscle_group": "traps", "equipment": "barbell"},
+  {"name": "Dumbbell Shrug", "muscle_group": "traps", "equipment": "dumbbell"},
+  {"name": "Cable Shrug", "muscle_group": "traps", "equipment": "cable"},
+
+  {"name": "Overhead Press", "muscle_group": "shoulders", "equipment": "barbell"},
+  {"name": "Dumbbell Lateral Raise", "muscle_group": "shoulders", "equipment": "dumbbell"},
+  {"name": "Arnold Press", "muscle_group": "shoulders", "equipment": "dumbbell"},
+  {"name": "Cable Lateral Raise", "muscle_group": "shoulders", "equipment": "cable"},
+
+  {"name": "Rear Delt Reverse Fly", "muscle_group": "rear_delts", "equipment": "dumbbell"},
+  {"name": "Face Pull", "muscle_group": "rear_delts", "equipment": "cable"},
+  {"name": "Incline Reverse Dumbbell Fly", "muscle_group": "rear_delts", "equipment": "dumbbell"},
+
+  {"name": "Back Extension", "muscle_group": "lower_back", "equipment": "machine"},
+  {"name": "Good Morning", "muscle_group": "lower_back", "equipment": "barbell"},
+  {"name": "Superman", "muscle_group": "lower_back", "equipment": "bodyweight"},
+
+  {"name": "Barbell Hip Thrust", "muscle_group": "glutes", "equipment": "barbell"},
+  {"name": "Glute Bridge", "muscle_group": "glutes", "equipment": "bodyweight"},
+  {"name": "Cable Glute Kickback", "muscle_group": "glutes", "equipment": "cable"},
+  {"name": "Bulgarian Split Squat", "muscle_group": "glutes", "equipment": "dumbbell"},
+
+  {"name": "Barbell Back Squat", "muscle_group": "quads", "equipment": "barbell"},
+  {"name": "Front Squat", "muscle_group": "quads", "equipment": "barbell"},
+  {"name": "Leg Press", "muscle_group": "quads", "equipment": "machine"},
+  {"name": "Leg Extension", "muscle_group": "quads", "equipment": "machine"},
+  {"name": "Goblet Squat", "muscle_group": "quads", "equipment": "dumbbell"},
+
+  {"name": "Romanian Deadlift", "muscle_group": "hamstrings", "equipment": "barbell"},
+  {"name": "Lying Leg Curl", "muscle_group": "hamstrings", "equipment": "machine"},
+  {"name": "Seated Leg Curl", "muscle_group": "hamstrings", "equipment": "machine"},
+  {"name": "Nordic Hamstring Curl", "muscle_group": "hamstrings", "equipment": "bodyweight"},
+
+  {"name": "Barbell Bicep Curl", "muscle_group": "biceps", "equipment": "barbell"},
+  {"name": "Dumbbell Hammer Curl", "muscle_group": "biceps", "equipment": "dumbbell"},
+  {"name": "Incline Dumbbell Curl", "muscle_group": "biceps", "equipment": "dumbbell"},
+  {"name": "Preacher Curl", "muscle_group": "biceps", "equipment": "barbell"},
+
+  {"name": "Tricep Rope Pushdown", "muscle_group": "triceps", "equipment": "cable"},
+  {"name": "Skull Crusher", "muscle_group": "triceps", "equipment": "barbell"},
+  {"name": "Close-Grip Bench Press", "muscle_group": "triceps", "equipment": "barbell"},
+  {"name": "Overhead Tricep Extension", "muscle_group": "triceps", "equipment": "dumbbell"},
+
+  {"name": "Barbell Wrist Curl", "muscle_group": "forearms", "equipment": "barbell"},
+  {"name": "Reverse Barbell Curl", "muscle_group": "forearms", "equipment": "barbell"},
+  {"name": "Farmer's Walk", "muscle_group": "forearms", "equipment": "dumbbell"},
+
+  {"name": "Hanging Leg Raise", "muscle_group": "abs", "equipment": "bodyweight"},
+  {"name": "Cable Crunch", "muscle_group": "abs", "equipment": "cable"},
+  {"name": "Ab Wheel Rollout", "muscle_group": "abs", "equipment": "bodyweight"},
+  {"name": "Plank", "muscle_group": "abs", "equipment": "bodyweight"},
+
+  {"name": "Russian Twist", "muscle_group": "obliques", "equipment": "bodyweight"},
+  {"name": "Woodchopper", "muscle_group": "obliques", "equipment": "cable"},
+  {"name": "Side Plank", "muscle_group": "obliques", "equipment": "bodyweight"},
+
+  {"name": "Standing Calf Raise", "muscle_group": "calves", "equipment": "machine"},
+  {"name": "Seated Calf Raise", "muscle_group": "calves", "equipment": "machine"},
+  {"name": "Donkey Calf Raise", "muscle_group": "calves", "equipment": "machine"}
+]

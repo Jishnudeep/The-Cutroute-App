@@ -1,7 +1,7 @@
 import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from backend.routers import auth, profiles, weight, routines, workouts, meals, cardio
+from backend.routers import auth, profiles, weight, exercises, routines, workouts, meals, cardio
 
 # Configure standard logging
 logging.basicConfig(
@@ -33,6 +33,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(profiles.router)
 app.include_router(weight.router)
+app.include_router(exercises.router)
 app.include_router(routines.router)
 app.include_router(workouts.router)
 app.include_router(meals.router)

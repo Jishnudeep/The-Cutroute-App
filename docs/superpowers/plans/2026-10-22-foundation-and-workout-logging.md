@@ -163,11 +163,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `POST /api/routines` body `RoutineCreate(name: Name, notes: Notes | None, exercises: list[RoutineExerciseIn])`; `RoutineExerciseIn(exercise_id: str, sort_order: int, target_sets: int, target_reps_min: int, target_reps_max: int, start_weight_kg: SetWeightKg | None)`. `RoutineOut(id, name, notes, exercises: list[RoutineExerciseOut])`, `RoutineExerciseOut` adds `name` and `muscle_group` from the catalog. `PUT /api/routines/{id}` takes `RoutineUpdate` with all fields optional and replaces the exercise list only when `exercises` is present. Fetch children with a second query (no embeds).
 - Consumes: `MuscleGroup`, `Name`, `Notes`, `SetWeightKg` from Task 2.
 
-- [ ] **Step 1: Write failing tests:** `name_key("  Incline  DB Press ") == "incline db press"`; posting "Incline DB Press" then "INCLINE db press " returns the same `id` (200 the second time); another user posting the same name gets a different `id`; `muscle_group="rear delts"` returns 422; creating a routine with two entries pointing at one catalog exercise stores one catalog row; `GET /api/routines` returns exercises ordered by `sort_order` with names; a routine with `target_sets=21` returns 422; first `GET /api/profiles/me` seeds the starter list once (a second call adds none) and the seeded names are unique by `name_key`.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the routers, schemas and the seed (a function `seed_starter_exercises(client, user_id)` in `exercise_names.py`'s sibling `services/starter.py`; the JSON file is the content task: common barbell, dumbbell, cable, machine and bodyweight lifts covering all 16 muscle keys).
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: exercise catalog, starter list and routine exercises`.
+- [x] **Step 1: Write failing tests:** `name_key("  Incline  DB Press ") == "incline db press"`; posting "Incline DB Press" then "INCLINE db press " returns the same `id` (200 the second time); another user posting the same name gets a different `id`; `muscle_group="rear delts"` returns 422; creating a routine with two entries pointing at one catalog exercise stores one catalog row; `GET /api/routines` returns exercises ordered by `sort_order` with names; a routine with `target_sets=21` returns 422; first `GET /api/profiles/me` seeds the starter list once (a second call adds none) and the seeded names are unique by `name_key`.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the routers, schemas and the seed (a function `seed_starter_exercises(client, user_id)` in `exercise_names.py`'s sibling `services/starter.py`; the JSON file is the content task: common barbell, dumbbell, cable, machine and bodyweight lifts covering all 16 muscle keys).
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: exercise catalog, starter list and routine exercises`.
 
 ### Task 8: Workout sessions and sets (idempotent, local dates, drafts)
 
