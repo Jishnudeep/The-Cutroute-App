@@ -266,11 +266,11 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 - Produces: `authControllerProvider` exposing `AuthState` (`unknown`, `signedOut`, `signedIn`). The router redirects `signedOut` users to `/` for every route except `/`, `/signup`, `/signin`, and `signedIn` users away from them to `/workouts`.
 - Consumes: `ApiClient`, `TokenStore` (Task 11).
 
-- [ ] **Step 1: Write failing tests:** `restore()` with stored tokens and a successful `GET /api/profiles/me` moves state to `signedIn`; with no tokens it is `signedOut`; after `onSignedOut` fires the router location becomes `/`; the sign-in screen shows a plain error ("Email or password is wrong.") for a 401 and keeps the typed email; the sign-up screen shows "Check your email to confirm, then sign in." for `ConfirmationRequired`.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the repository against `/api/auth/*`, the controller and the screens using `KineticInput` and `KineticButton` (loading state on submit).
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: sign-in, sign-up wiring and route guard`.
+- [x] **Step 1: Write failing tests:** `restore()` with stored tokens and a successful `GET /api/profiles/me` moves state to `signedIn`; with no tokens it is `signedOut`; after `onSignedOut` fires the router location becomes `/`; the sign-in screen shows a plain error ("Email or password is wrong.") for a 401 and keeps the typed email; the sign-up screen shows "Check your email to confirm, then sign in." for `ConfirmationRequired`.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the repository against `/api/auth/*`, the controller and the screens using `KineticInput` and `KineticButton` (loading state on submit).
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: sign-in, sign-up wiring and route guard`.
 
 ### Task 13: Models and repositories from the contract
 

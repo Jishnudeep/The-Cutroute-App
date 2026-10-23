@@ -1,22 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_button.dart';
-import '../core/widgets/kinetic_input.dart';
 import '../core/widgets/kinetic_card.dart';
+import '../core/widgets/kinetic_input.dart';
+import '../features/auth/auth_controller.dart';
+import '../features/auth/auth_repository.dart';
 
-class SignUpScreen extends StatefulWidget {
+class SignUpScreen extends ConsumerStatefulWidget {
   const SignUpScreen({super.key});
 
   @override
-  State<SignUpScreen> createState() => _SignUpScreenState();
+  ConsumerState<SignUpScreen> createState() => _SignUpScreenState();
 }
 
-class _SignUpScreenState extends State<SignUpScreen> {
+class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  bool _isLoading = false;
+  String? _errorMessage;
+  String? _infoMessage;
 
   @override
   void dispose() {
@@ -26,11 +33,67 @@ class _SignUpScreenState extends State<SignUpScreen> {
     super.dispose();
   }
 
+  Future<void> _handleSignUp() async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    final confirmPassword = _confirmPasswordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter email and password';
+        _infoMessage = null;
+      });
+      return;
+    }
+
+    if (password != confirmPassword) {
+      setState(() {
+        _errorMessage = 'Passwords do not match';
+        _infoMessage = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+      _infoMessage = null;
+    });
+
+    try {
+      final result = await ref
+          .read(authControllerProvider.notifier)
+          .signUp(email, password);
+      if (mounted) {
+        if (result is ConfirmationRequired) {
+          setState(() {
+            _infoMessage = 'Check your email to confirm, then sign in.';
+          });
+        } else {
+          context.go('/onboarding');
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          if (e is ApiException) {
+            _errorMessage = e.message;
+          } else {
+            _errorMessage = 'Sign up failed. Please try again.';
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isDesktop = screenWidth > 900;
-
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -52,246 +115,135 @@ class _SignUpScreenState extends State<SignUpScreen> {
         ),
         centerTitle: true,
       ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // Background Atmospheric blur
-          Positioned(
-            top: -50,
-            right: -50,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.primary.withValues(alpha: 0.05),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.05),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -50,
-            left: -50,
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.tertiary.withValues(alpha: 0.05),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.tertiary.withValues(alpha: 0.05),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: Row(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24,
-                        vertical: 32,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 400),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Create your account',
-                              style: AppTypography.headlineMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Join the elite performance community.',
-                              style: AppTypography.bodyMedium,
-                            ),
-                            const SizedBox(height: 48),
-                            KineticInput(
-                              label: 'Email Address',
-                              hintText: 'name@example.com',
-                              controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                            ),
-                            const SizedBox(height: 24),
-                            KineticInput(
-                              label: 'Password',
-                              hintText: '••••••••',
-                              controller: _passwordController,
-                              obscureText: true,
-                            ),
-                            const SizedBox(height: 24),
-                            KineticInput(
-                              label: 'Confirm Password',
-                              hintText: '••••••••',
-                              controller: _confirmPasswordController,
-                              obscureText: true,
-                            ),
-                            const SizedBox(height: 40),
-                            KineticButton(
-                              text: 'Sign Up',
-                              onPressed: () {
-                                // TODO: Implement Signup -> Route to onboarding
-                                context.go('/onboarding');
-                              },
-                            ),
-                            const SizedBox(height: 32),
-                            Center(
-                              child: GestureDetector(
-                                onTap: () {
-                                  // TODO: Route to sign in
-                                },
-                                child: RichText(
-                                  text: TextSpan(
-                                    text: 'Already have an account? ',
-                                    style: AppTypography.bodyMedium,
-                                    children: [
-                                      TextSpan(
-                                        text: 'Sign In',
-                                        style: AppTypography.bodyMedium
-                                            .copyWith(
-                                              color: AppColors.primary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 64),
-
-                            // Performance First Banner
-                            KineticCard(
-                              padding: const EdgeInsets.all(16),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.secondaryContainer,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: const Icon(
-                                      Icons.bolt,
-                                      color: AppColors.secondary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Performance First',
-                                          style: AppTypography.titleMedium,
-                                        ),
-                                        Text(
-                                          'Access personalized route analytics and metabolic tracking instantly.',
-                                          style: AppTypography.labelSmall,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                Text(
+                  'CREATE ACCOUNT',
+                  style: AppTypography.labelSmall.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.5,
                   ),
                 ),
-
-                // Desktop Decorative Element
-                if (isDesktop)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(48.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(24),
-                            child: SizedBox(
-                              height: 300,
-                              width: 250,
-                              child: Image.network(
-                                'https://lh3.googleusercontent.com/aida-public/AB6AXuAsoqNSdODlR0IfcIZRy6S6km9REPBkgwPMuS7c4cW1LdogFwJClgmEY2axnbMt7d23SBhXG7rX35LEsj9y-vK7sAZ9lYF-PMzj3GsQnNTpefWmwHVcnyVv-uYWBx3TsJcq7C0VTSVTdChq-y7s29NyFO-8VS1zBKuY8GsYlbokgulseVgz2Ebwuj2l8TAYkqpDbN0BYcEenJleeBEl16tIJ8xUEmtx46XhA59Ty6-AAYy42xy2dK_cPaT4TxB7dQtGsLdlbmgk2Ko',
-                                fit: BoxFit.cover,
-                                loadingBuilder: (context, child, progress) {
-                                  if (progress == null) return child;
-                                  return const Center(
-                                    child: CircularProgressIndicator(
-                                      color: AppColors.primary,
-                                    ),
-                                  );
-                                },
-                                errorBuilder: (context, error, stackTrace) {
-                                  return Container(
-                                    color: AppColors.surfaceContainerHighest,
-                                    child: const Icon(
-                                      Icons.image,
-                                      color: AppColors.onSurfaceVariant,
-                                      size: 48,
-                                    ),
-                                  );
-                                },
-                              ),
+                const SizedBox(height: 8),
+                Text('Define the Line', style: AppTypography.headlineMedium),
+                const SizedBox(height: 8),
+                Text(
+                  'Begin your aggressive, calculated caloric deficit journey.',
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 32),
+                if (_infoMessage != null) ...[
+                  KineticCard(
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.primary, width: 1),
+                    ),
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.mark_email_read_outlined,
+                          color: AppColors.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _infoMessage!,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.onSurface,
                             ),
                           ),
-                          const SizedBox(height: 16),
-                          Container(
-                            width: 250,
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerHighest
-                                  .withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(24),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                if (_errorMessage != null) ...[
+                  KineticCard(
+                    decoration: BoxDecoration(
+                      color: AppColors.errorContainer,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline, color: AppColors.error),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.onError,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'SYSTEM STATUS',
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 1.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Kinetic Core Online',
-                                  style: AppTypography.bodyMedium,
-                                ),
-                              ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+                KineticInput(
+                  label: 'Email',
+                  hintText: 'you@example.com',
+                  controller: _emailController,
+                  keyboardType: TextInputType.emailAddress,
+                ),
+                const SizedBox(height: 24),
+                KineticInput(
+                  label: 'Password',
+                  hintText: '••••••••',
+                  controller: _passwordController,
+                  obscureText: true,
+                ),
+                const SizedBox(height: 24),
+                KineticInput(
+                  label: 'Confirm Password',
+                  hintText: '••••••••',
+                  controller: _confirmPasswordController,
+                  obscureText: true,
+                ),
+                const SizedBox(height: 40),
+                KineticButton(
+                  text: _isLoading ? 'Signing Up...' : 'Sign Up',
+                  isLoading: _isLoading,
+                  onPressed: _handleSignUp,
+                ),
+                const SizedBox(height: 32),
+                Center(
+                  child: GestureDetector(
+                    onTap: () => context.go('/signin'),
+                    child: RichText(
+                      text: TextSpan(
+                        text: 'Already have an account? ',
+                        style: AppTypography.bodyMedium,
+                        children: [
+                          TextSpan(
+                            text: 'Sign In',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
                       ),
                     ),
                   ),
+                ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

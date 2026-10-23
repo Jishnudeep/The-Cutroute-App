@@ -1,0 +1,116 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/api_client.dart';
+import '../../core/api/token_store.dart';
+
+sealed class AuthResult {
+  const AuthResult();
+}
+
+class SignedUp extends AuthResult {
+  final String? userId;
+  final String? email;
+  final Tokens? tokens;
+
+  const SignedUp({this.userId, this.email, this.tokens});
+}
+
+class ConfirmationRequired extends AuthResult {
+  final String email;
+
+  const ConfirmationRequired({required this.email});
+}
+
+abstract class AuthRepository {
+  Future<AuthResult> signUp(String email, String password);
+  Future<void> signIn(String email, String password);
+  Future<void> signOut();
+  Future<bool> restore();
+  TokenStore get tokenStore;
+}
+
+class DefaultAuthRepository implements AuthRepository {
+  final ApiClient _client;
+  final TokenStore _tokenStore;
+
+  DefaultAuthRepository({
+    required ApiClient client,
+    required TokenStore tokenStore,
+  }) : _client = client,
+       _tokenStore = tokenStore;
+
+  @override
+  TokenStore get tokenStore => _tokenStore;
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    final res = await _client.postJson('/api/auth/signin', {
+      'email': email,
+      'password': password,
+    });
+
+    final accessToken = res['access_token'] as String;
+    final refreshToken = res['refresh_token'] as String;
+
+    final tokens = Tokens(access: accessToken, refresh: refreshToken);
+    await _tokenStore.write(tokens);
+  }
+
+  @override
+  Future<AuthResult> signUp(String email, String password) async {
+    final res = await _client.postJson('/api/auth/signup', {
+      'email': email,
+      'password': password,
+    });
+
+    if (res['status'] == 'confirmation_required') {
+      return ConfirmationRequired(email: email);
+    }
+
+    final accessToken = res['access_token'] as String?;
+    final refreshToken = res['refresh_token'] as String?;
+    final user = res['user'] as Map<String, dynamic>?;
+
+    Tokens? tokens;
+    if (accessToken != null && refreshToken != null) {
+      tokens = Tokens(access: accessToken, refresh: refreshToken);
+      await _tokenStore.write(tokens);
+    }
+
+    return SignedUp(
+      userId: user?['id'] as String?,
+      email: user?['email'] as String? ?? email,
+      tokens: tokens,
+    );
+  }
+
+  @override
+  Future<bool> restore() async {
+    final tokens = await _tokenStore.read();
+    if (tokens == null || tokens.access.isEmpty) {
+      return false;
+    }
+    try {
+      await _client.getJson('/api/profiles/me');
+      return true;
+    } catch (_) {
+      await _tokenStore.clear();
+      return false;
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    try {
+      await _client.postJson('/api/auth/signout', null);
+    } catch (_) {
+      // Backend signout error tolerated
+    } finally {
+      await _tokenStore.clear();
+    }
+  }
+}
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+  return DefaultAuthRepository(client: client, tokenStore: client.store);
+});

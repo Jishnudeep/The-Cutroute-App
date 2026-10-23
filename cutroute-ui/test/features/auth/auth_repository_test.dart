@@ -1,0 +1,151 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_client.dart';
+import 'package:cutroute/core/api/api_exception.dart';
+import 'package:cutroute/core/api/token_store.dart';
+import 'package:cutroute/features/auth/auth_repository.dart';
+
+class MockApiClient extends Mock implements ApiClient {}
+
+void main() {
+  group('DefaultAuthRepository', () {
+    late MockApiClient mockClient;
+    late InMemoryTokenStore tokenStore;
+    late DefaultAuthRepository repository;
+
+    setUp(() {
+      mockClient = MockApiClient();
+      tokenStore = InMemoryTokenStore();
+      repository = DefaultAuthRepository(
+        client: mockClient,
+        tokenStore: tokenStore,
+      );
+    });
+
+    test(
+      'restore with stored tokens and successful profile returns true',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+        );
+        when(() => mockClient.getJson('/api/profiles/me')).thenAnswer(
+          (_) async => {'id': 'user-1', 'email': 'user@example.com'},
+        );
+
+        final result = await repository.restore();
+
+        expect(result, isTrue);
+        verify(() => mockClient.getJson('/api/profiles/me')).called(1);
+      },
+    );
+
+    test(
+      'restore with no stored tokens returns false without calling API',
+      () async {
+        final result = await repository.restore();
+
+        expect(result, isFalse);
+        verifyNever(() => mockClient.getJson(any()));
+      },
+    );
+
+    test(
+      'restore with failed profile call clears tokens and returns false',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+        );
+        when(
+          () => mockClient.getJson('/api/profiles/me'),
+        ).thenThrow(const ApiException(401, 'Unauthorized'));
+
+        final result = await repository.restore();
+
+        expect(result, isFalse);
+        expect(await tokenStore.read(), isNull);
+      },
+    );
+
+    test('signIn calls /api/auth/signin and writes tokens to store', () async {
+      when(
+        () => mockClient.postJson('/api/auth/signin', {
+          'email': 'test@example.com',
+          'password': 'password123',
+        }),
+      ).thenAnswer(
+        (_) async => {
+          'access_token': 'new-acc',
+          'refresh_token': 'new-ref',
+          'user': {'id': 'u1', 'email': 'test@example.com'},
+        },
+      );
+
+      await repository.signIn('test@example.com', 'password123');
+
+      final tokens = await tokenStore.read();
+      expect(tokens?.access, 'new-acc');
+      expect(tokens?.refresh, 'new-ref');
+    });
+
+    test(
+      'signUp returns ConfirmationRequired on confirmation_required status',
+      () async {
+        when(
+          () => mockClient.postJson('/api/auth/signup', {
+            'email': 'new@example.com',
+            'password': 'password123',
+          }),
+        ).thenAnswer((_) async => {'status': 'confirmation_required'});
+
+        final result = await repository.signUp(
+          'new@example.com',
+          'password123',
+        );
+
+        expect(result, isA<ConfirmationRequired>());
+        expect((result as ConfirmationRequired).email, 'new@example.com');
+        expect(await tokenStore.read(), isNull);
+      },
+    );
+
+    test('signUp returns SignedUp and writes tokens when returned', () async {
+      when(
+        () => mockClient.postJson('/api/auth/signup', {
+          'email': 'confirmed@example.com',
+          'password': 'password123',
+        }),
+      ).thenAnswer(
+        (_) async => {
+          'access_token': 'sign-acc',
+          'refresh_token': 'sign-ref',
+          'user': {'id': 'u2', 'email': 'confirmed@example.com'},
+        },
+      );
+
+      final result = await repository.signUp(
+        'confirmed@example.com',
+        'password123',
+      );
+
+      expect(result, isA<SignedUp>());
+      final signedUp = result as SignedUp;
+      expect(signedUp.userId, 'u2');
+      expect(signedUp.email, 'confirmed@example.com');
+      final tokens = await tokenStore.read();
+      expect(tokens?.access, 'sign-acc');
+      expect(tokens?.refresh, 'sign-ref');
+    });
+
+    test('signOut calls /api/auth/signout and clears token store', () async {
+      await tokenStore.write(const Tokens(access: 'acc', refresh: 'ref'));
+      when(
+        () => mockClient.postJson('/api/auth/signout', null),
+      ).thenAnswer((_) async => {});
+
+      await repository.signOut();
+
+      expect(await tokenStore.read(), isNull);
+      verify(() => mockClient.postJson('/api/auth/signout', null)).called(1);
+    });
+  });
+}

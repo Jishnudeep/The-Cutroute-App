@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/auth/auth_controller.dart';
 import 'api_config.dart';
 import 'api_exception.dart';
 import 'token_store.dart';
@@ -212,7 +213,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       );
     },
     onSignedOut: () {
-      // Handled by AuthController in Task 12
+      ref.read(authControllerProvider.notifier).handleSignedOut();
     },
   );
 });
