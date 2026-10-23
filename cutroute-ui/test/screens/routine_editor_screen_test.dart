@@ -35,8 +35,33 @@ void main() {
       await tester.pumpWidget(createTestWidget());
 
       expect(find.text('No exercises added yet'), findsOneWidget);
-      expect(find.text('Add Exercise'), findsWidgets);
+      expect(find.text('Add Exercise'), findsOneWidget);
     });
+
+    testWidgets(
+      'keeps a single "Add Exercise" button once exercises are added',
+      (tester) async {
+        when(() => mockRepo.searchExercises(any())).thenAnswer(
+          (_) async => [
+            const Exercise(
+              id: 'ex-inc',
+              name: 'Incline DB Press',
+              muscleGroup: MuscleGroup.chest,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(createTestWidget());
+        await tester.tap(find.text('Add Exercise'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Incline DB Press'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('No exercises added yet'), findsNothing);
+        expect(find.text('Incline DB Press'), findsOneWidget);
+        expect(find.text('Add Exercise'), findsOneWidget);
+      },
+    );
 
     testWidgets('typing "incline" in picker lists catalog match', (
       tester,

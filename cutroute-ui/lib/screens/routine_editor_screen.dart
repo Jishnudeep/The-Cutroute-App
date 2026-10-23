@@ -175,11 +175,13 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       letterSpacing: 1.5,
                     ),
                   ),
-                  TextButton.icon(
-                    onPressed: _showExercisePicker,
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add Exercise'),
-                  ),
+                  // While the list is empty, the empty state below has the button.
+                  if (draft.exercises.isNotEmpty)
+                    TextButton.icon(
+                      onPressed: _showExercisePicker,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Add Exercise'),
+                    ),
                 ],
               ),
               const SizedBox(height: 12),
