@@ -6,21 +6,31 @@ import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
 
+class MockWorkoutRepository extends Mock implements WorkoutRepository {}
+
 void main() {
   group('WorkoutsRoutinesScreen', () {
     late MockRoutineRepository mockRepo;
+    late MockWorkoutRepository mockWorkoutRepo;
 
     setUp(() {
       mockRepo = MockRoutineRepository();
+      mockWorkoutRepo = MockWorkoutRepository();
+      when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+      when(() => mockWorkoutRepo.calendar(any())).thenAnswer((_) async => []);
     });
 
     Widget createTestWidget() {
       return ProviderScope(
-        overrides: [routineRepositoryProvider.overrideWithValue(mockRepo)],
+        overrides: [
+          routineRepositoryProvider.overrideWithValue(mockRepo),
+          workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+        ],
         child: const MaterialApp(home: WorkoutsRoutinesScreen()),
       );
     }

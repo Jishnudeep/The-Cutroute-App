@@ -10,6 +10,23 @@ import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
+import '../features/workouts/workout_models.dart';
+import '../features/workouts/workout_repository.dart';
+
+final activeWorkoutSessionProvider =
+    FutureProvider.autoDispose<WorkoutSession?>((ref) async {
+      final repo = ref.watch(workoutRepositoryProvider);
+      return await repo.active();
+    });
+
+final workoutCalendarProvider = FutureProvider.autoDispose<List<DateTime>>((
+  ref,
+) async {
+  final repo = ref.watch(workoutRepositoryProvider);
+  final now = DateTime.now();
+  final monthStr = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+  return await repo.calendar(monthStr);
+});
 
 class WorkoutsRoutinesScreen extends ConsumerWidget {
   const WorkoutsRoutinesScreen({super.key});
@@ -128,6 +145,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _buildResumeCard(context, ref),
+            _buildCalendarSection(context, ref),
             _buildMuscleRecoveryShortcut(context),
             const SizedBox(height: 32),
             Row(
@@ -353,5 +372,231 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Widget _buildResumeCard(BuildContext context, WidgetRef ref) {
+    final activeAsync = ref.watch(activeWorkoutSessionProvider);
+    return activeAsync.when(
+      data: (session) {
+        if (session == null) return const SizedBox.shrink();
+        final setCount = session.sets.length;
+        final setLabel = setCount == 1
+            ? '1 set logged'
+            : '$setCount sets logged';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: KineticCard(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.primary, width: 1.5),
+            ),
+            isInteractive: true,
+            onTap: () {
+              try {
+                context.push('/active-workout');
+              } catch (_) {
+                Navigator.of(context).pushNamed('/active-workout');
+              }
+            },
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: AppColors.primary,
+                    size: 28,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Resume workout',
+                        style: AppTypography.titleLarge.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        setLabel,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () async {
+                    await ref
+                        .read(workoutRepositoryProvider)
+                        .discard(session.id);
+                    ref.invalidate(activeWorkoutSessionProvider);
+                  },
+                  child: Text(
+                    'Discard',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: AppColors.error,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+    );
+  }
+
+  Widget _buildCalendarSection(BuildContext context, WidgetRef ref) {
+    final calendarAsync = ref.watch(workoutCalendarProvider);
+    final now = DateTime.now();
+    final monthName = _monthName(now.month);
+    final year = now.year;
+    final daysInMonth = DateTime(year, now.month + 1, 0).day;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: KineticCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '$monthName $year',
+                  style: AppTypography.titleMedium.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'Today: ${now.day} $monthName',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            calendarAsync.when(
+              data: (workoutDates) {
+                final workoutDays = workoutDates
+                    .where((d) => d.year == year && d.month == now.month)
+                    .map((d) => d.day)
+                    .toSet();
+
+                return SizedBox(
+                  height: 64,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: daysInMonth,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (context, index) {
+                      final day = index + 1;
+                      final date = DateTime(year, now.month, day);
+                      final isToday = day == now.day;
+                      final hasWorkout = workoutDays.contains(day);
+                      final weekdayName = _weekdayName(date.weekday);
+
+                      return Container(
+                        width: 44,
+                        decoration: BoxDecoration(
+                          color: isToday
+                              ? AppColors.primaryContainer.withValues(
+                                  alpha: 0.3,
+                                )
+                              : AppColors.surfaceContainerHigh,
+                          borderRadius: BorderRadius.circular(12),
+                          border: isToday
+                              ? Border.all(color: AppColors.primary, width: 1.5)
+                              : null,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              weekdayName,
+                              style: AppTypography.labelSmall.copyWith(
+                                fontSize: 10,
+                                color: isToday
+                                    ? AppColors.primary
+                                    : AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '$day',
+                              style: AppTypography.bodyMedium.copyWith(
+                                fontWeight: isToday
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isToday
+                                    ? AppColors.primary
+                                    : AppColors.onSurface,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            if (hasWorkout)
+                              Container(
+                                width: 5,
+                                height: 5,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.primary,
+                                  shape: BoxShape.circle,
+                                ),
+                              )
+                            else
+                              const SizedBox(height: 5),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+              loading: () => const SizedBox(height: 64),
+              error: (_, _) => const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _monthName(int month) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return months[month - 1];
+  }
+
+  static String _weekdayName(int weekday) {
+    const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return days[weekday - 1];
   }
 }

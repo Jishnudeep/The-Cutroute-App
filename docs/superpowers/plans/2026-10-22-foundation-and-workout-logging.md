@@ -336,11 +336,11 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 - Consumes: `WorkoutRepository` and `FinishResult` (Task 13), `ActiveWorkoutController.finish()` (Task 15).
 - Behaviour: after Finish the app shows the feedback screen with the server's numbers; Save posts the rating and returns to `/workouts`; Skip returns without a rating and does not alter recovery; on launch, if `active()` returns a session, `/workouts` shows a "Resume workout" card with the sets logged and a Discard action (Review Focus 4).
 
-- [ ] **Step 1: Write failing tests:** the feedback screen shows `durationMinutes` and `setsLogged` from the result and lists the muscle labels from `muscleGroups`; Save sends `rpe` and the note once and a second tap while saving does nothing; a 409 "already submitted" is shown as "Rating already saved."; Skip sends nothing; the recovery screen renders 16 groups from the stub with the label "Recovery estimate"; finishing with zero sets shows "No sets logged" and offers Discard instead of the rating; killing and reopening with an active session shows the resume card and resuming restores the logged sets.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the wiring and delete the dead mock code.
-- [ ] **Step 4: Run the whole suite** `flutter test` and `flutter analyze`; expect PASS and no issues.
-- [ ] **Step 5: Commit** `feat: finish, rating, recovery estimate and calendar from the backend`.
+- [x] **Step 1: Write failing tests:** the feedback screen shows `durationMinutes` and `setsLogged` from the result and lists the muscle labels from `muscleGroups`; Save sends `rpe` and the note once and a second tap while saving does nothing; a 409 "already submitted" is shown as "Rating already saved."; Skip sends nothing; the recovery screen renders 16 groups from the stub with the label "Recovery estimate"; finishing with zero sets shows "No sets logged" and offers Discard instead of the rating; killing and reopening with an active session shows the resume card and resuming restores the logged sets.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the wiring and delete the dead mock code.
+- [x] **Step 4: Run the whole suite** `flutter test` and `flutter analyze`; expect PASS and no issues.
+- [x] **Step 5: Commit** `feat: finish, rating, recovery estimate and calendar from the backend`.
 
 ---
 

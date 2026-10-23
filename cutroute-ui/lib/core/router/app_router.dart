@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_controller.dart';
+import '../../features/workouts/workout_models.dart';
 import '../../screens/active_workout_screen.dart';
 import '../../screens/ai_reviews_hub_screen.dart';
 import '../../screens/app_purpose_screen.dart';
@@ -86,18 +87,15 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/workout-feedback',
+    redirect: (context, state) {
+      if (state.extra is! FinishResult) {
+        return '/workouts';
+      }
+      return null;
+    },
     builder: (context, state) {
-      final extra = state.extra as Map<String, dynamic>?;
-      return WorkoutFeedbackScreen(
-        durationMinutes: extra?['durationMinutes'] as int? ?? 48,
-        totalVolumeKg: (extra?['totalVolumeKg'] as num?)?.toDouble() ?? 7420.0,
-        setsCompleted: extra?['setsCompleted'] as int? ?? 18,
-        setsTotal: extra?['setsTotal'] as int? ?? 18,
-        affectedMuscleGroups: List<String>.from(
-          extra?['affectedMuscleGroups'] as List? ??
-              const ['Abs', 'Obliques', 'Lower Back'],
-        ),
-      );
+      final finishResult = state.extra as FinishResult;
+      return WorkoutFeedbackScreen(finishResult: finishResult);
     },
   ),
   GoRoute(
