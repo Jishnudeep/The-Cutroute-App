@@ -53,11 +53,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `FakeSupabase` in `fakes.py`: `FakeSupabase(tables: dict[str, list[dict]] | None = None)`; `.table(name) -> FakeQuery` with chainable `select(cols="*")`, `insert(row | list)`, `upsert(row, on_conflict: str | None = None)`, `update(values)`, `delete()`, `eq(col, val)`, `gte`, `lte`, `in_`, `order(col, desc=False)`, `limit(n)`, `execute() -> FakeResponse(data: list[dict])`. Inserts add `id` (uuid4 string), `created_at`, `updated_at`. `upsert` with `on_conflict="a,b"` matches on those columns. Unique-constraint violation raises `FakeUniqueViolation`. `select("*, routine_exercises(*)")`-style embeds are not supported; routers must fetch children with a second query.
 - Produces: pytest fixtures `fake_db` (a `FakeSupabase`), `client` (an `httpx.AsyncClient` on `ASGITransport(app=app)` with `get_supabase_client` overridden to `fake_db` and `get_current_user` overridden to return `{"user_id": "user-a"}`), and `as_user(user_id)` to switch the current user.
 
-- [ ] **Step 1: Write failing test `test_fake_insert_select_filters_by_user`** in `test_harness.py`: insert two meals for `user-a` and one for `user-b` into `fake_db`, then `GET /api/meals?date=2026-01-01` through `client` as `user-a` returns only user-a's rows.
-- [ ] **Step 2: Run** `uv run pytest backend/tests/test_harness.py -v`; expect FAIL (module missing).
-- [ ] **Step 3: Implement `FakeSupabase`, `FakeQuery`, `FakeResponse` in `fakes.py` and the fixtures in `conftest.py`.**
-- [ ] **Step 4: Add `test_fake_upsert_on_conflict_replaces_row` and `test_fake_unique_violation_raises`; run the file; expect PASS.**
-- [ ] **Step 5: Commit** `test: add fake Supabase client and pytest harness`.
+- [x] **Step 1: Write failing test `test_fake_insert_select_filters_by_user`** in `test_harness.py`: insert two meals for `user-a` and one for `user-b` into `fake_db`, then `GET /api/meals?date=2026-01-01` through `client` as `user-a` returns only user-a's rows.
+- [x] **Step 2: Run** `uv run pytest backend/tests/test_harness.py -v`; expect FAIL (module missing).
+- [x] **Step 3: Implement `FakeSupabase`, `FakeQuery`, `FakeResponse` in `fakes.py` and the fixtures in `conftest.py`.**
+- [x] **Step 4: Add `test_fake_upsert_on_conflict_replaces_row` and `test_fake_unique_violation_raises`; run the file; expect PASS.**
+- [x] **Step 5: Commit** `test: add fake Supabase client and pytest harness`.
 
 ### Task 2: Closed lists and limits in one module
 
