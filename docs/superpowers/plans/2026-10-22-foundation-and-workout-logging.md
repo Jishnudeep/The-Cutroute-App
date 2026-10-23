@@ -69,11 +69,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `MuscleGroup`, `MealType`, `CardioType`, `Intensity`, `Gender`, `Goal`, `ActivityLevel` as `StrEnum`s with exactly the values in Global Constraints. Constants `AGE_MIN, AGE_MAX, HEIGHT_CM_MIN, HEIGHT_CM_MAX, WEIGHT_KG_MIN, WEIGHT_KG_MAX, REPS_MAX, SET_WEIGHT_KG_MAX, SETS_PER_EXERCISE_MAX, NAME_MAX, NOTES_MAX`. Annotated types for Pydantic: `Age`, `HeightCm`, `WeightKg`, `Reps`, `SetWeightKg`, `Rpe`, `Name`, `Notes`, each built with `Annotated[..., Field(ge=..., le=...)]` or `StringConstraints`.
 - Consumes: nothing.
 
-- [ ] **Step 1: Write failing tests** (parametrised) in `test_limits.py`: for each annotated type, boundary accepted (`Age` 18 and 100, `HeightCm` 120 and 230, `WeightKg` 35 and 300, `Reps` 0 and 100, `SetWeightKg` 0 and 1000, `Rpe` 1 and 10, `Name` length 1 and 100) and just-outside rejected (17, 101, 119.9, 230.1, 34.9, 300.1, -1, 101, 1000.1, 0, 11, empty string, 101 characters). Plus `test_enum_values_match_spec` asserting the exact value lists from Global Constraints.
-- [ ] **Step 2: Run** `uv run pytest backend/tests/test_limits.py -v`; expect FAIL.
-- [ ] **Step 3: Implement `common.py`.** Use `TypeAdapter(Age).validate_python` in tests.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: add closed lists and input limits`.
+- [x] **Step 1: Write failing tests** (parametrised) in `test_limits.py`: for each annotated type, boundary accepted (`Age` 18 and 100, `HeightCm` 120 and 230, `WeightKg` 35 and 300, `Reps` 0 and 100, `SetWeightKg` 0 and 1000, `Rpe` 1 and 10, `Name` length 1 and 100) and just-outside rejected (17, 101, 119.9, 230.1, 34.9, 300.1, -1, 101, 1000.1, 0, 11, empty string, 101 characters). Plus `test_enum_values_match_spec` asserting the exact value lists from Global Constraints.
+- [x] **Step 2: Run** `uv run pytest backend/tests/test_limits.py -v`; expect FAIL.
+- [x] **Step 3: Implement `common.py`.** Use `TypeAdapter(Age).validate_python` in tests.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: add closed lists and input limits`.
 
 ### Task 3: Calorie plan safety
 
