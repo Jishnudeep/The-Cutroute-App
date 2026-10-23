@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from supabase import AsyncClient
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.exercises import ExerciseCreate, ExerciseOut, ExerciseUpdate
+from backend.schemas.workouts import PreviousOut, PreviousSetOut
 from backend.services.exercise_names import name_key
+from backend.services.workout_stats import HistoryPoint, estimate_1rm, mark_prs, session_volume
 
 router = APIRouter(prefix="/api/exercises", tags=["exercises"])
 
@@ -65,6 +67,127 @@ async def create_exercise(
 
     response.status_code = status.HTTP_201_CREATED
     return insert_res.data[0]
+
+
+@router.get("/{exercise_id}/previous", response_model=PreviousOut | None)
+async def get_exercise_previous(
+    exercise_id: str,
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    ex_res = await supabase_client.table("exercises").select("*").eq("user_id", user_id).eq("id", exercise_id).execute()
+    if not ex_res.data:
+        raise HTTPException(status_code=404, detail="Exercise not found")
+
+    sets_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("exercise_id", exercise_id)
+        .execute()
+    )
+    if not sets_res.data:
+        return None
+
+    session_ids = list({s["session_id"] for s in sets_res.data if s.get("session_id")})
+    if not session_ids:
+        return None
+
+    sess_res = await (
+        supabase_client.table("workout_sessions")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("status", "completed")
+        .in_("id", session_ids)
+        .order("start_time", desc=True)
+        .limit(1)
+        .execute()
+    )
+    if not sess_res.data:
+        return None
+
+    newest_sess = sess_res.data[0]
+    matched_sets = [s for s in sets_res.data if s.get("session_id") == newest_sess["id"]]
+    matched_sets.sort(key=lambda s: s.get("set_number", 0))
+
+    return PreviousOut(
+        local_date=str(newest_sess["local_date"]),
+        sets=[
+            PreviousSetOut(
+                set_number=s.get("set_number", 0),
+                reps=s.get("reps") or 0,
+                weight_kg=float(s.get("weight_kg") or 0.0),
+            )
+            for s in matched_sets
+        ],
+    )
+
+
+@router.get("/{exercise_id}/history", response_model=list[HistoryPoint])
+async def get_exercise_history(
+    exercise_id: str,
+    limit: int = Query(20, ge=1, le=100),
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    ex_res = await supabase_client.table("exercises").select("*").eq("user_id", user_id).eq("id", exercise_id).execute()
+    if not ex_res.data:
+        raise HTTPException(status_code=404, detail="Exercise not found")
+
+    sets_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("exercise_id", exercise_id)
+        .execute()
+    )
+    if not sets_res.data:
+        return []
+
+    sets_by_sess: dict[str, list[dict]] = {}
+    for s in sets_res.data:
+        sid = s.get("session_id")
+        if sid:
+            sets_by_sess.setdefault(sid, []).append(s)
+
+    session_ids = list(sets_by_sess.keys())
+    sess_res = await (
+        supabase_client.table("workout_sessions")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("status", "completed")
+        .in_("id", session_ids)
+        .order("local_date")
+        .execute()
+    )
+    if not sess_res.data:
+        return []
+
+    points: list[HistoryPoint] = []
+    for sess in sess_res.data:
+        sid = sess["id"]
+        sess_sets = sets_by_sess.get(sid, [])
+        if not sess_sets:
+            continue
+        top_weight = max((float(s.get("weight_kg") or 0.0) for s in sess_sets), default=0.0)
+        top_reps = max((int(s.get("reps") or 0) for s in sess_sets), default=0)
+        est_1rm = max((estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0)) for s in sess_sets), default=0.0)
+        vol = session_volume(sess_sets)
+        points.append(HistoryPoint(
+            local_date=str(sess["local_date"]),
+            top_weight_kg=top_weight,
+            top_reps=top_reps,
+            est_1rm_kg=est_1rm,
+            volume_kg=vol,
+            is_pr=False,
+        ))
+
+    points_with_prs = mark_prs(points)
+    if len(points_with_prs) > limit:
+        points_with_prs = points_with_prs[-limit:]
+    return points_with_prs
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)

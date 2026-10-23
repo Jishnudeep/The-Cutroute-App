@@ -1,33 +1,86 @@
-from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import Annotated
+from pydantic import BaseModel, Field
+from backend.schemas.common import MuscleGroup, Reps, SetWeightKg
+from backend.services.workout_stats import HistoryPoint
 
-class WorkoutSessionCreate(BaseModel):
+
+class WorkoutStart(BaseModel):
     routine_id: str | None = None
+    client_id: str
     start_time: datetime | None = None
 
-class WorkoutSessionResponse(BaseModel):
-    id: str
-    user_id: str
-    routine_id: str | None = None
-    start_time: datetime
-    end_time: datetime | None = None
-    status: str
-    created_at: datetime
-    updated_at: datetime
 
-class WorkoutSetCreate(BaseModel):
-    exercise_id: str | None = None
+# Backward compatibility alias
+WorkoutSessionCreate = WorkoutStart
+
+
+class SetIn(BaseModel):
+    client_id: str
+    exercise_id: str
+    set_number: int
+    reps: Reps
+    weight_kg: SetWeightKg
+    rest_seconds: Annotated[int, Field(ge=0, le=3600)] | None = None
+    completed: bool = True
+
+
+class SetOut(BaseModel):
+    id: str
+    session_id: str
+    user_id: str | None = None
+    exercise_id: str
+    exercise_name: str
     set_number: int
     reps: int | None = None
     weight_kg: float | None = None
-    completed: bool = False
+    rest_seconds: int | None = None
+    completed: bool = True
+    client_id: str | None = None
+    logged_at: datetime | str | None = None
+    created_at: datetime | str | None = None
+    updated_at: datetime | str | None = None
 
-class WorkoutSetResponse(WorkoutSetCreate):
+
+WorkoutSetCreate = SetIn
+WorkoutSetResponse = SetOut
+
+
+class WorkoutSessionOut(BaseModel):
     id: str
-    user_id: str
-    session_id: str
-    created_at: datetime
-    updated_at: datetime
+    user_id: str | None = None
+    routine_id: str | None = None
+    client_id: str | None = None
+    start_time: datetime | str
+    end_time: datetime | str | None = None
+    status: str
+    local_date: str
+    duration_minutes: int | None = None
+    sets: list[SetOut] = []
+    created_at: datetime | str | None = None
+    updated_at: datetime | str | None = None
+
+
+WorkoutSessionResponse = WorkoutSessionOut
+
+
+class FinishOut(BaseModel):
+    session: WorkoutSessionOut
+    sets_logged: int
+    duration_minutes: int
+    muscle_groups: list[MuscleGroup]
+
+
+class PreviousSetOut(BaseModel):
+    set_number: int
+    reps: int
+    weight_kg: float
+
+
+class PreviousOut(BaseModel):
+    local_date: str
+    sets: list[PreviousSetOut]
+
 
 class WorkoutFeedbackCreate(BaseModel):
     rpe: int = Field(..., ge=1, le=10)
@@ -35,23 +88,25 @@ class WorkoutFeedbackCreate(BaseModel):
     private_note: str | None = None
     affected_muscle_groups: list[str]
 
+
 class WorkoutFeedbackResponse(WorkoutFeedbackCreate):
     id: str
     user_id: str
     session_id: str
-    created_at: datetime
-    updated_at: datetime
+    created_at: datetime | str
+    updated_at: datetime | str
+
 
 class MuscleRecoveryStateResponse(BaseModel):
     id: str | None = None
     user_id: str
     muscle_group: str
     last_session_id: str | None = None
-    last_trained_at: datetime | None = None
+    last_trained_at: datetime | str | None = None
     last_rpe: int | None = None
-    full_recovery_at: datetime | None = None
+    full_recovery_at: datetime | str | None = None
     base_recovery_hours: int
     effective_recovery_hours: float
     recovery_pct: float
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    created_at: datetime | str | None = None
+    updated_at: datetime | str | None = None

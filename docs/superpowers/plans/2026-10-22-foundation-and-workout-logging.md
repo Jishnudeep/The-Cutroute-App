@@ -186,11 +186,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `GET /api/exercises/{exercise_id}/history?limit=20 -> list[HistoryPoint(local_date, top_weight_kg, top_reps, est_1rm_kg, volume_kg, is_pr)]`; in `workout_stats.py`: `estimate_1rm(weight_kg: float, reps: int) -> float` (Epley, `weight * (1 + reps / 30)`, and `weight` when `reps <= 1`), `session_volume(sets) -> float`, `mark_prs(points) -> list[HistoryPoint]` (a point is a PR when its `est_1rm_kg` beats every earlier point).
 - Produces: `GET /api/workouts/calendar?month=YYYY-MM -> {"dates": list[str]}` using `local_date` and `month_bounds`; `GET /api/workouts/history?days=30` windows by the user's local today.
 
-- [ ] **Step 1: Write failing tests:** start twice with one `client_id` yields one row; a session started at `2026-01-31T18:30:00Z` for a `Asia/Kolkata` profile has `local_date == "2026-02-01"` and appears in the February calendar and not January; the same set resent with one `client_id` yields one row and the original values; logging a set after finish returns 409; finish with zero sets returns `sets_logged == 0`, `muscle_groups == []` and status 200; finishing twice returns equal payloads and does not change `end_time`; discard then log set returns 409; previous for an exercise logged in two different routines returns the newest of them; `estimate_1rm(100, 5) == 116.67` (rounded to 2 places), `estimate_1rm(100, 1) == 100`; `mark_prs` flags only the strictly increasing points; `rest_seconds=3601` returns 422; a set for another user's exercise returns 404.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** with the signatures above. Look up the profile timezone once per request.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: idempotent workout sessions, sets, history and local-date calendar`.
+- [x] **Step 1: Write failing tests:** start twice with one `client_id` yields one row; a session started at `2026-01-31T18:30:00Z` for a `Asia/Kolkata` profile has `local_date == "2026-02-01"` and appears in the February calendar and not January; the same set resent with one `client_id` yields one row and the original values; logging a set after finish returns 409; finish with zero sets returns `sets_logged == 0`, `muscle_groups == []` and status 200; finishing twice returns equal payloads and does not change `end_time`; discard then log set returns 409; previous for an exercise logged in two different routines returns the newest of them; `estimate_1rm(100, 5) == 116.67` (rounded to 2 places), `estimate_1rm(100, 1) == 100`; `mark_prs` flags only the strictly increasing points; `rest_seconds=3601` returns 422; a set for another user's exercise returns 404.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** with the signatures above. Look up the profile timezone once per request.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: idempotent workout sessions, sets, history and local-date calendar`.
 
 ### Task 9: Feedback and recovery from one source
 
