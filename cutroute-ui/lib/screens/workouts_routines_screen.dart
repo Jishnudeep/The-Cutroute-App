@@ -10,6 +10,7 @@ import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
+import '../features/workouts/calendar_strip.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
 
@@ -465,7 +466,6 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     final now = DateTime.now();
     final monthName = _monthName(now.month);
     final year = now.year;
-    final daysInMonth = DateTime(year, now.month + 1, 0).day;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
@@ -499,73 +499,9 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                     .map((d) => d.day)
                     .toSet();
 
-                return SizedBox(
-                  height: 64,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: daysInMonth,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final day = index + 1;
-                      final date = DateTime(year, now.month, day);
-                      final isToday = day == now.day;
-                      final hasWorkout = workoutDays.contains(day);
-                      final weekdayName = _weekdayName(date.weekday);
-
-                      return Container(
-                        width: 44,
-                        decoration: BoxDecoration(
-                          color: isToday
-                              ? AppColors.primaryContainer.withValues(
-                                  alpha: 0.3,
-                                )
-                              : AppColors.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(12),
-                          border: isToday
-                              ? Border.all(color: AppColors.primary, width: 1.5)
-                              : null,
-                        ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              weekdayName,
-                              style: AppTypography.labelSmall.copyWith(
-                                fontSize: 10,
-                                color: isToday
-                                    ? AppColors.primary
-                                    : AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$day',
-                              style: AppTypography.bodyMedium.copyWith(
-                                fontWeight: isToday
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isToday
-                                    ? AppColors.primary
-                                    : AppColors.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            if (hasWorkout)
-                              Container(
-                                width: 5,
-                                height: 5,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.primary,
-                                  shape: BoxShape.circle,
-                                ),
-                              )
-                            else
-                              const SizedBox(height: 5),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                return WorkoutCalendarStrip(
+                  today: now,
+                  workoutDays: workoutDays,
                 );
               },
               loading: () => const SizedBox(height: 64),
@@ -593,10 +529,5 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
       'December',
     ];
     return months[month - 1];
-  }
-
-  static String _weekdayName(int weekday) {
-    const days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    return days[weekday - 1];
   }
 }
