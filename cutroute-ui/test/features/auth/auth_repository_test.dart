@@ -147,5 +147,61 @@ void main() {
       expect(await tokenStore.read(), isNull);
       verify(() => mockClient.postJson('/api/auth/signout', null)).called(1);
     });
+
+    // The backend creates the profile, its timezone and the starter exercises the first
+    // time it sees GET /api/profiles/me, so a new account must make that call.
+    group('profile bootstrap after authenticating', () {
+      setUp(() {
+        when(
+          () => mockClient.getJson('/api/profiles/me'),
+        ).thenAnswer((_) async => {'id': 'u1'});
+      });
+
+      test('signIn asks for the profile once the tokens are stored', () async {
+        when(() => mockClient.postJson('/api/auth/signin', any())).thenAnswer(
+          (_) async => {'access_token': 'acc', 'refresh_token': 'ref'},
+        );
+
+        await repository.signIn('a@example.com', 'password123');
+
+        verify(() => mockClient.getJson('/api/profiles/me')).called(1);
+      });
+
+      test('signIn still succeeds when the profile call fails', () async {
+        when(() => mockClient.postJson('/api/auth/signin', any())).thenAnswer(
+          (_) async => {'access_token': 'acc', 'refresh_token': 'ref'},
+        );
+        when(
+          () => mockClient.getJson('/api/profiles/me'),
+        ).thenThrow(const ApiException(500, 'Something went wrong.'));
+
+        await repository.signIn('a@example.com', 'password123');
+
+        expect((await tokenStore.read())?.access, 'acc');
+      });
+
+      test('signUp that returns tokens asks for the profile', () async {
+        when(() => mockClient.postJson('/api/auth/signup', any())).thenAnswer(
+          (_) async => {'access_token': 'acc', 'refresh_token': 'ref'},
+        );
+
+        await repository.signUp('a@example.com', 'password123');
+
+        verify(() => mockClient.getJson('/api/profiles/me')).called(1);
+      });
+
+      test(
+        'signUp that needs confirmation does not ask for the profile',
+        () async {
+          when(
+            () => mockClient.postJson('/api/auth/signup', any()),
+          ).thenAnswer((_) async => {'status': 'confirmation_required'});
+
+          await repository.signUp('a@example.com', 'password123');
+
+          verifyNever(() => mockClient.getJson(any()));
+        },
+      );
+    });
   });
 }

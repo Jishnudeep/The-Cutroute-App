@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/token_store.dart';
@@ -53,6 +54,18 @@ class DefaultAuthRepository implements AuthRepository {
 
     final tokens = Tokens(access: accessToken, refresh: refreshToken);
     await _tokenStore.write(tokens);
+    await _bootstrapProfile();
+  }
+
+  /// The backend creates the profile, its timezone and the starter exercises the first
+  /// time it sees this call. A failure here must not block signing in: the next app
+  /// start (`restore`) makes the same call again.
+  Future<void> _bootstrapProfile() async {
+    try {
+      await _client.getJson('/api/profiles/me');
+    } catch (error) {
+      debugPrint('Profile bootstrap failed: $error');
+    }
   }
 
   @override
@@ -74,6 +87,7 @@ class DefaultAuthRepository implements AuthRepository {
     if (accessToken != null && refreshToken != null) {
       tokens = Tokens(access: accessToken, refresh: refreshToken);
       await _tokenStore.write(tokens);
+      await _bootstrapProfile();
     }
 
     return SignedUp(
