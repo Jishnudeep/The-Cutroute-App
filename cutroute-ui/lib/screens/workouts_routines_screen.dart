@@ -1,18 +1,90 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
-import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
+import '../core/widgets/kinetic_button.dart';
+import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
+import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
 
-class WorkoutsRoutinesScreen extends StatelessWidget {
+class WorkoutsRoutinesScreen extends ConsumerWidget {
   const WorkoutsRoutinesScreen({super.key});
 
+  void _showRoutinePreview(BuildContext context, Routine routine) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surfaceContainerLow,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                routine.name,
+                style: AppTypography.titleLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              if (routine.notes != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  routine.notes!,
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Text(
+                'Exercises (${routine.exercises.length})',
+                style: AppTypography.labelSmall.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...routine.exercises.map(
+                (e) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(e.name, style: AppTypography.bodyMedium),
+                      Text(
+                        '${e.targetSets} sets',
+                        style: AppTypography.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              KineticButton(
+                text: 'Start workout',
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  context.push('/active-workout');
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final routines = const <Routine>[];
+  Widget build(BuildContext context, WidgetRef ref) {
+    final routinesAsync = ref.watch(routineListControllerProvider);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -56,12 +128,8 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Training History', trailing: 'May 2024'),
-            const SizedBox(height: 16),
-            _buildCalendarStrip(),
-            const SizedBox(height: 16),
             _buildMuscleRecoveryShortcut(context),
-            const SizedBox(height: 48),
+            const SizedBox(height: 32),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -73,7 +141,7 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                   ),
                 ),
                 TextButton.icon(
-                  onPressed: () {},
+                  onPressed: () => context.push('/routine/new'),
                   icon: const Icon(
                     Icons.add_circle,
                     size: 20,
@@ -88,13 +156,57 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            if (routines.isEmpty)
-              _buildEmptyState()
-            else
-              ...routines.map((r) => _buildRoutineCard(r, context)),
-            const SizedBox(height: 48),
-            _buildStatsGrid(),
+            const SizedBox(height: 16),
+            routinesAsync.when(
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: CircularProgressIndicator(),
+                ),
+              ),
+              error: (err, stack) {
+                final message = err is ApiException
+                    ? err.message
+                    : 'Failed to fetch routines';
+                return KineticCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        Text(
+                          message,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: AppColors.error,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.black,
+                          ),
+                          onPressed: () => ref
+                              .read(routineListControllerProvider.notifier)
+                              .refresh(),
+                          child: const Text('Try again'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+              data: (routines) {
+                if (routines.isEmpty) {
+                  return _buildEmptyState(context);
+                }
+                return Column(
+                  children: routines
+                      .map((r) => _buildRoutineCard(r, context))
+                      .toList(),
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -103,167 +215,68 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildSectionHeader(String title, {String? trailing}) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(
-          title.toUpperCase(),
-          style: AppTypography.labelSmall.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 2,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        if (trailing != null)
-          Text(
-            trailing,
-            style: AppTypography.labelSmall.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
+  Widget _buildMuscleRecoveryShortcut(BuildContext context) {
+    return KineticCard(
+      padding: const EdgeInsets.all(16),
+      isInteractive: true,
+      onTap: () => context.push('/muscle-recovery'),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: AppColors.secondary.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.healing_outlined,
+              color: AppColors.secondary,
             ),
           ),
-      ],
-    );
-  }
-
-  Widget _buildCalendarStrip() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _buildCalendarDay('Mon', 12),
-          _buildCalendarDay('Tue', 13, isActive: true, hasSession: true),
-          _buildCalendarDay('Wed', 14),
-          _buildCalendarDay('Thu', 15, isActive: true, hasSession: true),
-          _buildCalendarDay('Fri', 16),
-          _buildCalendarDay('Sat', 17),
-          _buildCalendarDay('Sun', 18),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Muscle Recovery State',
+                  style: AppTypography.titleMedium.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  'View recovery readiness by muscle group',
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: AppColors.onSurfaceVariant),
         ],
       ),
     );
   }
 
-  Widget _buildCalendarDay(
-    String day,
-    int date, {
-    bool isActive = false,
-    bool hasSession = false,
-  }) {
-    return GestureDetector(
-      onTap: () {},
-      behavior: HitTestBehavior.opaque,
-      child: Semantics(
-        button: true,
-        label: 'Select date $day $date',
-        selected: isActive,
-        child: SizedBox(
-          width: 48,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                day.toUpperCase(),
-                style: AppTypography.labelSmall.copyWith(
-                  fontSize: 10,
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: isActive
-                      ? AppColors.primary.withValues(alpha: 0.15)
-                      : Colors.transparent,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Text(
-                      date.toString(),
-                      style: AppTypography.bodyMedium.copyWith(
-                        fontWeight: isActive
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                        color: isActive
-                            ? AppColors.primary
-                            : AppColors.onSurface,
-                      ),
-                    ),
-                    if (hasSession)
-                      Positioned(
-                        bottom: 4,
-                        child: Container(
-                          width: 4,
-                          height: 4,
-                          decoration: const BoxDecoration(
-                            color: AppColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(BuildContext context) {
     return KineticCard(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
         child: Column(
           children: [
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerHighest,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.fitness_center,
-                    color: AppColors.onSurfaceVariant,
-                    size: 32,
-                  ),
-                ),
-                Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.outlineVariant.withValues(alpha: 0.1),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: 120,
-                  height: 120,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppColors.outlineVariant.withValues(alpha: 0.05),
-                    ),
-                  ),
-                ),
-              ],
+            Container(
+              width: 80,
+              height: 80,
+              decoration: const BoxDecoration(
+                color: AppColors.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.fitness_center,
+                color: AppColors.onSurfaceVariant,
+                size: 32,
+              ),
             ),
             const SizedBox(height: 24),
             Text(
@@ -275,7 +288,7 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
             ),
             const SizedBox(height: 32),
             ElevatedButton(
-              onPressed: () {},
+              onPressed: () => context.push('/routine/new'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryContainer,
                 foregroundColor: Colors.white,
@@ -304,7 +317,7 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(20),
       isInteractive: true,
-      onTap: () => context.push('/active-workout'),
+      onTap: () => _showRoutinePreview(context, routine),
       child: Row(
         children: [
           Container(
@@ -329,107 +342,6 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${routine.exercises.length} Exercises',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Icon(Icons.chevron_right, color: AppColors.onSurfaceVariant),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatsGrid() {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildStatCard(
-            '420',
-            'Mins Volume',
-            Icons.timer,
-            AppColors.primary,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _buildStatCard(
-            '12.4k',
-            'Kcal Burnt',
-            Icons.local_fire_department,
-            AppColors.secondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatCard(
-    String value,
-    String label,
-    IconData icon,
-    Color color,
-  ) {
-    return KineticCard(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: color, size: 24),
-          const SizedBox(height: 16),
-          Text(
-            value,
-            style: AppTypography.displaySmall.copyWith(
-              fontSize: 28,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            label.toUpperCase(),
-            style: AppTypography.labelSmall.copyWith(
-              fontSize: 10,
-              letterSpacing: 1.5,
-              color: AppColors.onSurfaceVariant,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMuscleRecoveryShortcut(BuildContext context) {
-    return KineticCard(
-      padding: const EdgeInsets.all(20),
-      isInteractive: true,
-      onTap: () => context.push('/muscle-recovery'),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.psychology, color: AppColors.primary),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Muscle Recovery',
-                  style: AppTypography.titleLarge.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '4 Fatigued · 11 Fresh Groups',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),

@@ -301,11 +301,11 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 - Produces: `RoutineEditorController` (a `Notifier<RoutineDraft>`) with `setName(String)`, `addExercise(Exercise)`, `removeAt(int)`, `reorder(int old, int new)`, `setTargets(int index, {int? sets, int? repsMin, int? repsMax, double? startWeightKg})`, `Future<Routine> save()`. `save()` is disabled (throws `StateError`) with an empty name or no exercises.
 - The exercise picker is a bottom sheet with a search field that calls `searchExercises` and, when nothing matches, a "Create '<typed name>'" row that asks for a muscle group from the closed list (a chip grid) and calls `createExercise`.
 
-- [ ] **Step 1: Write failing tests:** controller refuses to save with no exercises; reordering updates `sort_order`; the editor screen shows the empty state with a working "Add exercise" button; typing "incline" in the picker lists the catalog match; creating a new exercise requires a muscle group before the confirm button enables; saving calls `create` once and pops back to the list showing the new routine; the list shows an error row with "Try again" when the repository throws.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the controllers and screen. Use the existing `KineticCard`, `KineticInput` and `KineticButton`.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: routine list and editor wired to the backend`.
+- [x] **Step 1: Write failing tests:** controller refuses to save with no exercises; reordering updates `sort_order`; the editor screen shows the empty state with a working "Add exercise" button; typing "incline" in the picker lists the catalog match; creating a new exercise requires a muscle group before the confirm button enables; saving calls `create` once and pops back to the list showing the new routine; the list shows an error row with "Try again" when the repository throws.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the controllers and screen. Use the existing `KineticCard`, `KineticInput` and `KineticButton`.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: routine list and editor wired to the backend`.
 
 ### Task 15: The logging screen (decision D1)
 

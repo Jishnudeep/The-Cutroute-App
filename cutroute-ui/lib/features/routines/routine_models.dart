@@ -165,6 +165,8 @@ class Routine {
 
 class RoutineExerciseDraft {
   final String exerciseId;
+  final String? name;
+  final MuscleGroup? muscleGroup;
   final int sortOrder;
   final int targetSets;
   final int? targetRepsMin;
@@ -173,12 +175,36 @@ class RoutineExerciseDraft {
 
   const RoutineExerciseDraft({
     required this.exerciseId,
+    this.name,
+    this.muscleGroup,
     required this.sortOrder,
     required this.targetSets,
     this.targetRepsMin,
     this.targetRepsMax,
     this.startWeightKg,
   });
+
+  RoutineExerciseDraft copyWith({
+    String? exerciseId,
+    String? name,
+    MuscleGroup? muscleGroup,
+    int? sortOrder,
+    int? targetSets,
+    int? targetRepsMin,
+    int? targetRepsMax,
+    double? startWeightKg,
+  }) {
+    return RoutineExerciseDraft(
+      exerciseId: exerciseId ?? this.exerciseId,
+      name: name ?? this.name,
+      muscleGroup: muscleGroup ?? this.muscleGroup,
+      sortOrder: sortOrder ?? this.sortOrder,
+      targetSets: targetSets ?? this.targetSets,
+      targetRepsMin: targetRepsMin ?? this.targetRepsMin,
+      targetRepsMax: targetRepsMax ?? this.targetRepsMax,
+      startWeightKg: startWeightKg ?? this.startWeightKg,
+    );
+  }
 
   Map<String, dynamic> toJson() {
     return {

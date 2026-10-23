@@ -12,6 +12,7 @@ import '../../screens/goal_details_screen.dart';
 import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
+import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
 import '../../screens/welcome_screen.dart';
@@ -69,6 +70,15 @@ List<RouteBase> get appRoutes => [
   GoRoute(
     path: '/workouts',
     builder: (context, state) => const WorkoutsRoutinesScreen(),
+  ),
+  GoRoute(
+    path: '/routine/new',
+    builder: (context, state) => const RoutineEditorScreen(),
+  ),
+  GoRoute(
+    path: '/routine/:id',
+    builder: (context, state) =>
+        RoutineEditorScreen(routineId: state.pathParameters['id']),
   ),
   GoRoute(
     path: '/active-workout',

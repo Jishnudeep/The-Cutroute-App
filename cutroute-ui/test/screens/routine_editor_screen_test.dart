@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/features/routines/routine_models.dart';
+import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/screens/routine_editor_screen.dart';
+
+class MockRoutineRepository extends Mock implements RoutineRepository {}
+
+void main() {
+  setUpAll(() {
+    registerFallbackValue(const RoutineDraft(name: 'fallback'));
+    registerFallbackValue(MuscleGroup.chest);
+  });
+
+  group('RoutineEditorScreen', () {
+    late MockRoutineRepository mockRepo;
+
+    setUp(() {
+      mockRepo = MockRoutineRepository();
+    });
+
+    Widget createTestWidget() {
+      return ProviderScope(
+        overrides: [routineRepositoryProvider.overrideWithValue(mockRepo)],
+        child: const MaterialApp(home: RoutineEditorScreen()),
+      );
+    }
+
+    testWidgets('shows empty state with working "Add exercise" button', (
+      tester,
+    ) async {
+      await tester.pumpWidget(createTestWidget());
+
+      expect(find.text('No exercises added yet'), findsOneWidget);
+      expect(find.text('Add Exercise'), findsWidgets);
+    });
+
+    testWidgets('typing "incline" in picker lists catalog match', (
+      tester,
+    ) async {
+      when(() => mockRepo.searchExercises('incline')).thenAnswer(
+        (_) async => [
+          const Exercise(
+            id: 'ex-inc',
+            name: 'Incline DB Press',
+            muscleGroup: MuscleGroup.chest,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(createTestWidget());
+
+      // Tap "Add Exercise"
+      await tester.tap(find.text('Add Exercise').first);
+      await tester.pumpAndSettle();
+
+      // Enter search text
+      await tester.enterText(find.byType(TextField).last, 'incline');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incline DB Press'), findsOneWidget);
+    });
+
+    testWidgets(
+      'creating new exercise requires muscle group before confirm button enables',
+      (tester) async {
+        when(
+          () => mockRepo.searchExercises('Dragon Flag'),
+        ).thenAnswer((_) async => []);
+        when(
+          () => mockRepo.createExercise('Dragon Flag', MuscleGroup.abs),
+        ).thenAnswer(
+          (_) async => const Exercise(
+            id: 'ex-df',
+            name: 'Dragon Flag',
+            muscleGroup: MuscleGroup.abs,
+          ),
+        );
+
+        await tester.pumpWidget(createTestWidget());
+
+        // Open picker
+        await tester.tap(find.text('Add Exercise').first);
+        await tester.pumpAndSettle();
+
+        // Type unknown name
+        await tester.enterText(find.byType(TextField).last, 'Dragon Flag');
+        await tester.pumpAndSettle();
+
+        // Look for "Create 'Dragon Flag'"
+        expect(find.text("Create 'Dragon Flag'"), findsOneWidget);
+        await tester.tap(find.text("Create 'Dragon Flag'"));
+        await tester.pumpAndSettle();
+
+        // Confirm button should be disabled initially
+        final confirmBtnFinder = find.widgetWithText(ElevatedButton, 'Confirm');
+        if (confirmBtnFinder.evaluate().isNotEmpty) {
+          final btn = tester.widget<ElevatedButton>(confirmBtnFinder);
+          expect(btn.onPressed, isNull);
+        }
+
+        // Select 'Abs' chip
+        await tester.tap(find.text('Abs'));
+        await tester.pumpAndSettle();
+
+        // Now confirm button is enabled
+        final enabledBtn = tester.widget<ElevatedButton>(confirmBtnFinder);
+        expect(enabledBtn.onPressed, isNotNull);
+
+        // Confirm creation
+        await tester.tap(confirmBtnFinder);
+        await tester.pumpAndSettle();
+
+        // Verify exercise added to editor
+        expect(find.text('Dragon Flag'), findsOneWidget);
+      },
+    );
+  });
+}

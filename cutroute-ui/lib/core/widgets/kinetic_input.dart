@@ -10,6 +10,7 @@ class KineticInput extends StatefulWidget {
   final TextInputType keyboardType;
   final bool obscureText;
   final String? Function(String?)? validator;
+  final ValueChanged<String>? onChanged;
 
   const KineticInput({
     super.key,
@@ -20,6 +21,7 @@ class KineticInput extends StatefulWidget {
     this.keyboardType = TextInputType.text,
     this.obscureText = false,
     this.validator,
+    this.onChanged,
   });
 
   @override
@@ -81,6 +83,7 @@ class _KineticInputState extends State<KineticInput> {
             keyboardType: widget.keyboardType,
             obscureText: widget.obscureText,
             validator: widget.validator,
+            onChanged: widget.onChanged,
             style: AppTypography.bodyLarge,
             decoration: InputDecoration(
               hintText: widget.placeholder ?? widget.hintText,
