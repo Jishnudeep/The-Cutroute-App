@@ -1,22 +1,40 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from supabase import AsyncClient
-from backend.schemas.profiles import ProfileUpdate, ProfileResponse
 from backend.dependencies import get_current_user, get_supabase_client
-from backend.services.calorie_calculator import calculate_targets, PlanRefusedError
+from backend.schemas.profiles import ProfileResponse, ProfileUpdate
+from backend.services.calorie_calculator import PlanRefusedError, calculate_targets
+from backend.services.dates import validate_timezone
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
 
 @router.get("/me", response_model=ProfileResponse)
 async def get_profile(
+    x_timezone: str | None = Header(None, alias="X-Timezone"),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
     res = await supabase_client.table("profiles").select("*").eq("id", user_id).execute()
-    if not res.data:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    return res.data[0]
+    if res.data:
+        return res.data[0]
+
+    # First load / bootstrap: create a new profile for this user
+    tz = "UTC"
+    if x_timezone:
+        try:
+            tz = validate_timezone(x_timezone)
+        except ValueError:
+            tz = "UTC"
+
+    new_profile = {
+        "id": user_id,
+        "email": current_user.get("email") or "",
+        "timezone": tz,
+        "onboarding_completed": False,
+    }
+    insert_res = await supabase_client.table("profiles").insert(new_profile).execute()
+    return insert_res.data[0]
 
 
 @router.put("/me", response_model=ProfileResponse)

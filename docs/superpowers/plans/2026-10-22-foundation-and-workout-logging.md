@@ -143,12 +143,12 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `POST /api/auth/signup` returns `TokenResponse` or, when no session comes back, `{"status": "confirmation_required"}` with HTTP 202. `POST /api/auth/signout` deletes nothing server-side except calling the per-call client's `auth.admin`-free `sign_out(scope="global")` with the user's own token; returns 204 even if the upstream call fails (the failure is logged).
 - Produces: `GET /api/profiles/me` upserts a `profiles` row (`id`, `email`, `timezone` from `X-Timezone` header when valid else `'UTC'`) if none exists, then returns it. `PUT /api/profiles/me` validates `timezone` with `validate_timezone`.
 
-- [ ] **Step 1: Write failing tests:** two sign-ins in a row construct two different client objects (`new_anon_client` is called twice, assert on a stub factory); a valid HS256 token passes; an expired token, a wrong audience and a token signed with another secret return 401; an RS256 token whose key comes from a stub JWKS passes and an unknown `kid` triggers exactly one refetch; sign-up with no session returns 202 `confirmation_required`; `GET /api/profiles/me` for a user with no row creates it with `timezone == "Asia/Kolkata"` when `X-Timezone: Asia/Kolkata` is sent, `"UTC"` for a bogus zone; a second call returns the same row and does not insert again.
-- [ ] **Step 2: Run the three files; expect FAIL.**
-- [ ] **Step 3: Implement** the signatures above. Use `python-jose` for both algorithms and `httpx.AsyncClient` for the JWKS fetch.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Read the project's JWT signing type** from the Supabase dashboard setting or `get_project_url` plus the public JWKS URL, set `.env.example` accordingly, and note the result in the commit message.
-- [ ] **Step 6: Commit** `fix: per-call auth clients, multi-algorithm JWT verification, first-load profile`.
+- [x] **Step 1: Write failing tests:** two sign-ins in a row construct two different client objects (`new_anon_client` is called twice, assert on a stub factory); a valid HS256 token passes; an expired token, a wrong audience and a token signed with another secret return 401; an RS256 token whose key comes from a stub JWKS passes and an unknown `kid` triggers exactly one refetch; sign-up with no session returns 202 `confirmation_required`; `GET /api/profiles/me` for a user with no row creates it with `timezone == "Asia/Kolkata"` when `X-Timezone: Asia/Kolkata` is sent, `"UTC"` for a bogus zone; a second call returns the same row and does not insert again.
+- [x] **Step 2: Run the three files; expect FAIL.**
+- [x] **Step 3: Implement** the signatures above. Use `python-jose` for both algorithms and `httpx.AsyncClient` for the JWKS fetch.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Read the project's JWT signing type** from the Supabase dashboard setting or `get_project_url` plus the public JWKS URL, set `.env.example` accordingly, and note the result in the commit message.
+- [x] **Step 6: Commit** `fix: per-call auth clients, multi-algorithm JWT verification, first-load profile`.
 
 ### Task 7: Exercise catalog, starter list and routines
 

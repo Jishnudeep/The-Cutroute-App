@@ -1,14 +1,19 @@
 from supabase import acreate_client, AsyncClient
 from .config import settings
 
-url: str = settings.SUPABASE_URL
-key: str = settings.SUPABASE_KEY
 
-# Lazy initialization of the global async anonymous client
-_anon_client: AsyncClient | None = None
+def get_supabase_url() -> str:
+    return settings.SUPABASE_URL if settings else ""
 
-async def get_anon_client() -> AsyncClient:
-    global _anon_client
-    if _anon_client is None:
-        _anon_client = await acreate_client(url, key)
-    return _anon_client
+
+def get_supabase_key() -> str:
+    return settings.SUPABASE_KEY if settings else ""
+
+
+url: str = get_supabase_url()
+key: str = get_supabase_key()
+
+
+async def new_anon_client() -> AsyncClient:
+    """Builds a fresh async anonymous Supabase client per call."""
+    return await acreate_client(get_supabase_url(), get_supabase_key())

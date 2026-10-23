@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from backend.schemas.common import (
     ActivityLevel,
     Age,
@@ -9,6 +9,7 @@ from backend.schemas.common import (
     Name,
     WeightKg,
 )
+from backend.services.dates import validate_timezone
 
 
 class ProfileBase(BaseModel):
@@ -25,6 +26,13 @@ class ProfileBase(BaseModel):
     weekly_rate_kg: float | None = None
     timezone: str | None = None
     step_goal: int | None = 10000
+
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, v: str | None) -> str | None:
+        if v is not None:
+            return validate_timezone(v)
+        return v
 
 
 class ProfileUpdate(ProfileBase):
