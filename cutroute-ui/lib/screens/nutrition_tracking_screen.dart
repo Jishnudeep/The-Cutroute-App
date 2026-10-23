@@ -269,14 +269,6 @@ class NutritionTrackingScreen extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            if (meals.isEmpty)
-              IconButton(
-                onPressed: () {},
-                icon: const Icon(
-                  Icons.add_circle_outline,
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
           ],
         ),
         const SizedBox(height: 12),

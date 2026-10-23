@@ -96,25 +96,6 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
           widget.routineId != null ? 'Edit Routine' : 'New Routine',
           style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
         ),
-        actions: [
-          TextButton(
-            onPressed:
-                draft.name.trim().isEmpty ||
-                    draft.exercises.isEmpty ||
-                    _isSaving
-                ? null
-                : _handleSave,
-            child: Text(
-              'Save',
-              style: AppTypography.titleMedium.copyWith(
-                color: draft.name.trim().isEmpty || draft.exercises.isEmpty
-                    ? AppColors.onSurfaceVariant.withValues(alpha: 0.4)
-                    : AppColors.primary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -278,6 +259,16 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                     ? () {}
                     : _handleSave,
               ),
+              if (draft.name.trim().isEmpty || draft.exercises.isEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Add a name and at least one exercise to save.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ],
           ),
         ),

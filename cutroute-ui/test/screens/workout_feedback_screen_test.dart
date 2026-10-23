@@ -144,6 +144,32 @@ void main() {
       expect(find.text('Rating already saved.'), findsOneWidget);
     });
 
+    testWidgets('has no separate close button next to "Skip feedback"', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.5;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final container = ProviderContainer(
+        overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: WorkoutFeedbackScreen(finishResult: testFinishResult),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.close), findsNothing);
+      expect(find.text('Skip feedback'), findsOneWidget);
+    });
+
     testWidgets('Skip sends nothing', (tester) async {
       tester.view.physicalSize = const Size(1080, 2400);
       tester.view.devicePixelRatio = 2.5;

@@ -60,6 +60,32 @@ void main() {
       },
     );
 
+    testWidgets('shows one add control while there are no routines', (
+      tester,
+    ) async {
+      when(() => mockRepo.list()).thenAnswer((_) async => []);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add New Routine'), findsOneWidget);
+      expect(find.text('Add'), findsNothing);
+    });
+
+    testWidgets('shows the header Add link once routines exist', (
+      tester,
+    ) async {
+      when(
+        () => mockRepo.list(),
+      ).thenAnswer((_) async => [const Routine(id: 'r-1', name: 'Upper Body')]);
+
+      await tester.pumpWidget(createTestWidget());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Add'), findsOneWidget);
+      expect(find.text('Add New Routine'), findsNothing);
+    });
+
     testWidgets(
       'tapping a routine opens a preview with "Start workout" button',
       (tester) async {

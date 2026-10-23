@@ -38,6 +38,17 @@ void main() {
       expect(find.text('Add Exercise'), findsOneWidget);
     });
 
+    testWidgets('has one Save button and says what is missing', (tester) async {
+      await tester.pumpWidget(createTestWidget());
+
+      expect(find.text('Save'), findsNothing);
+      expect(find.text('Save Routine'), findsOneWidget);
+      expect(
+        find.text('Add a name and at least one exercise to save.'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets(
       'keeps a single "Add Exercise" button once exercises are added',
       (tester) async {

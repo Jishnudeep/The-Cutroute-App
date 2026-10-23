@@ -266,11 +266,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           appBar: AppBar(
             backgroundColor: AppColors.background,
             elevation: 0,
-            leading: IconButton(
-              key: const Key('active-workout-close'),
-              icon: const Icon(Icons.close, color: AppColors.onSurface),
-              onPressed: () => _showConfirmation(context, state),
-            ),
+            // FINISH is the one way out; its sheet offers Keep going and Discard too.
+            automaticallyImplyLeading: false,
             title: Text(
               _formatElapsed(_elapsed),
               style: AppTypography.metricSmall.copyWith(

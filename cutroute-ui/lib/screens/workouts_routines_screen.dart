@@ -160,20 +160,22 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                TextButton.icon(
-                  onPressed: () => context.push('/routine/new'),
-                  icon: const Icon(
-                    Icons.add_circle,
-                    size: 20,
-                    color: AppColors.primary,
-                  ),
-                  label: Text(
-                    'Add',
-                    style: AppTypography.labelLarge.copyWith(
+                // While there are no routines, the empty state has the button.
+                if (routinesAsync.value?.isNotEmpty ?? false)
+                  TextButton.icon(
+                    onPressed: () => context.push('/routine/new'),
+                    icon: const Icon(
+                      Icons.add_circle,
+                      size: 20,
                       color: AppColors.primary,
                     ),
+                    label: Text(
+                      'Add',
+                      style: AppTypography.labelLarge.copyWith(
+                        color: AppColors.primary,
+                      ),
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 16),

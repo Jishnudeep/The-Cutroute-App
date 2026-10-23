@@ -133,7 +133,7 @@ void main() {
     );
 
     testWidgets(
-      'shows 9 chips in strip and close opens confirmation sheet with true set count',
+      'shows 9 chips in strip and FINISH opens confirmation sheet with true set count',
       (tester) async {
         tester.view.physicalSize = const Size(1080, 2400);
         tester.view.devicePixelRatio = 2.5;
@@ -161,10 +161,10 @@ void main() {
           expect(find.byKey(Key('exercise-chip-$i')), findsOneWidget);
         }
 
-        // Tap Close button
-        final closeButton = find.byKey(const Key('active-workout-close'));
-        expect(closeButton, findsOneWidget);
-        await tester.tap(closeButton);
+        // FINISH is the single way to end; there is no separate close button.
+        expect(find.byKey(const Key('active-workout-close')), findsNothing);
+        expect(find.text('FINISH'), findsOneWidget);
+        await tester.tap(find.text('FINISH'));
         await tester.pumpAndSettle();
 
         // Confirmation sheet opens showing sets logged
