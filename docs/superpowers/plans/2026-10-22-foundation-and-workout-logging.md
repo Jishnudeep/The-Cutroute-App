@@ -204,11 +204,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `GET /api/workouts/recovery -> list[MuscleRecoveryStateOut]` for all 16 keys, 100 percent for untrained muscles, `recovery_pct = clamp((now - last_trained_at) / effective_hours, 0, 1) * 100`.
 - Produces: skipping feedback needs no call; a skipped workout does not change recovery.
 
-- [ ] **Step 1: Write failing tests:** a session ended at `T` with chest sets and RPE 8 stores `full_recovery_at == T + 57.6 h` (48 x 1.2); recovery at `T + 28.8 h` is 50.0 percent; a later session replaces the clock (newer wins); feedback twice returns 409; feedback on an in-progress session returns 409; muscles come only from logged sets (a session with only quads sets leaves chest at 100); an unknown muscle can never be stored (the catalog check from Task 5 rejects it); `private_note` is absent from every response other than the owner's own feedback read.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** the changes; delete the Dart-side duplicate in Task 16.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `fix: derive recovery from logged sets and session end time`.
+- [x] **Step 1: Write failing tests:** a session ended at `T` with chest sets and RPE 8 stores `full_recovery_at == T + 57.6 h` (48 x 1.2); recovery at `T + 28.8 h` is 50.0 percent; a later session replaces the clock (newer wins); feedback twice returns 409; feedback on an in-progress session returns 409; muscles come only from logged sets (a session with only quads sets leaves chest at 100); an unknown muscle can never be stored (the catalog check from Task 5 rejects it); `private_note` is absent from every response other than the owner's own feedback read.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** the changes; delete the Dart-side duplicate in Task 16.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `fix: derive recovery from logged sets and session end time`.
 
 ### Task 10: Hosted deployment
 

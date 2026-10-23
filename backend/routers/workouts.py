@@ -4,20 +4,22 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from supabase import AsyncClient
 
 from backend.dependencies import get_current_user, get_supabase_client
+from backend.schemas.common import MuscleGroup
 from backend.schemas.workouts import (
+    FeedbackIn,
+    FeedbackOut,
     FinishOut,
-    MuscleRecoveryStateResponse,
+    MuscleRecoveryStateOut,
     SetIn,
     SetOut,
-    WorkoutFeedbackCreate,
-    WorkoutFeedbackResponse,
     WorkoutSessionOut,
     WorkoutStart,
 )
 from backend.services.dates import local_date, month_bounds, today_in, validate_timezone
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
-    calculate_recovery_hours,
+    calculate_recovery,
+    get_rpe_descriptor,
 )
 
 logger = logging.getLogger("cutroute.workouts")
@@ -71,7 +73,6 @@ async def start_workout(
         if existing.data:
             response.status_code = status.HTTP_200_OK
             session = existing.data[0]
-            # Fetch embedded sets if any
             sets_res = await (
                 supabase_client.table("workout_sets_logged")
                 .select("*")
@@ -151,7 +152,6 @@ async def log_set(
 ):
     user_id = current_user["user_id"]
 
-    # Verify session exists and is in_progress
     sess_res = await supabase_client.table("workout_sessions").select("*").eq("user_id", user_id).eq("id", id).execute()
     if not sess_res.data:
         raise HTTPException(status_code=404, detail="Workout session not found")
@@ -162,7 +162,6 @@ async def log_set(
             detail=f"Cannot log set to session with status {session.get('status')}",
         )
 
-    # Check idempotency via client_id
     if payload.client_id:
         existing_set = await (
             supabase_client.table("workout_sets_logged")
@@ -175,7 +174,6 @@ async def log_set(
             response.status_code = status.HTTP_200_OK
             return existing_set.data[0]
 
-    # Verify exercise in catalog for this user
     ex_res = await (
         supabase_client.table("exercises")
         .select("*")
@@ -223,7 +221,6 @@ async def finish_workout(
     if session.get("status") == "cancelled":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Cannot finish a cancelled workout")
 
-    # Fetch sets logged for this session
     sets_res = await (
         supabase_client.table("workout_sets_logged")
         .select("*")
@@ -235,7 +232,6 @@ async def finish_workout(
     sets = sets_res.data or []
     sets_logged = len(sets)
 
-    # Derive muscle groups from catalog
     exercise_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
     muscle_groups = []
     if exercise_ids:
@@ -251,7 +247,6 @@ async def finish_workout(
 
     st = parse_datetime(str(session["start_time"]))
 
-    # If already completed, idempotent return without changing end_time
     if session.get("status") == "completed":
         et = parse_datetime(str(session["end_time"])) if session.get("end_time") else st
         duration_minutes = max(0, round((et - st).total_seconds() / 60))
@@ -264,7 +259,6 @@ async def finish_workout(
             muscle_groups=muscle_groups,
         )
 
-    # Finish in_progress session
     now = datetime.now(timezone.utc)
     duration_minutes = max(0, round((now - st).total_seconds() / 60))
     upd_res = await (
@@ -371,55 +365,112 @@ async def get_workout_history(
     return data
 
 
-@router.post("/{id}/feedback", response_model=WorkoutFeedbackResponse)
+@router.post("/{id}/feedback", response_model=FeedbackOut)
 async def submit_workout_feedback(
     id: str,
-    payload: WorkoutFeedbackCreate,
+    payload: FeedbackIn,
+    response: Response,
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
 
+    sess_res = await supabase_client.table("workout_sessions").select("*").eq("user_id", user_id).eq("id", id).execute()
+    if not sess_res.data:
+        raise HTTPException(status_code=404, detail="Workout not found")
+    session = sess_res.data[0]
+
+    if session.get("status") != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot submit feedback for workout with status '{session.get('status')}'; session must be completed",
+        )
+
+    # Check if feedback already submitted for this session
+    existing_fb = await (
+        supabase_client.table("workout_feedback")
+        .select("id")
+        .eq("session_id", id)
+        .execute()
+    )
+    if existing_fb.data:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Feedback already exists for this workout session",
+        )
+
+    # Derive affected muscle groups from logged sets via catalog
+    sets_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("exercise_id")
+        .eq("user_id", user_id)
+        .eq("session_id", id)
+        .execute()
+    )
+    sets = sets_res.data or []
+    ex_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
+    affected_muscles = []
+    if ex_ids:
+        exs_res = await (
+            supabase_client.table("exercises")
+            .select("muscle_group")
+            .eq("user_id", user_id)
+            .in_("id", ex_ids)
+            .execute()
+        )
+        if exs_res.data:
+            affected_muscles = sorted(list({e["muscle_group"] for e in exs_res.data if e.get("muscle_group")}))
+
+    rpe_desc = get_rpe_descriptor(payload.rpe)
+    session_end = parse_datetime(str(session.get("end_time") or session.get("start_time")))
+
     feedback_data = {
         "session_id": id,
         "user_id": user_id,
         "rpe": payload.rpe,
-        "rpe_descriptor": payload.rpe_descriptor,
+        "rpe_descriptor": rpe_desc,
         "private_note": payload.private_note,
-        "affected_muscle_groups": payload.affected_muscle_groups,
+        "affected_muscle_groups": affected_muscles,
     }
     fb_res = await supabase_client.table("workout_feedback").insert(feedback_data).execute()
     if not fb_res.data:
         raise HTTPException(status_code=400, detail="Failed to save workout feedback")
 
-    now = datetime.now(tz=timezone.utc)
-    await supabase_client.table("workout_sessions").update({
-        "status": "completed",
-        "end_time": now.isoformat(),
-    }).eq("id", id).eq("user_id", user_id).execute()
-
-    for muscle in payload.affected_muscle_groups:
-        muscle_key = muscle.lower().strip()
-        effective_hours, full_recovery_at = calculate_recovery_hours(muscle_key, payload.rpe)
-        base_hours = BASE_RECOVERY_HOURS.get(muscle_key, 48)
+    # Update recovery clock for each affected muscle anchored on session_end
+    for muscle in affected_muscles:
+        eff_hours, full_rec = calculate_recovery(muscle, payload.rpe, session_end)
+        base_hours = BASE_RECOVERY_HOURS.get(muscle, 48)
 
         recovery_entry = {
             "user_id": user_id,
-            "muscle_group": muscle_key,
+            "muscle_group": muscle,
             "last_session_id": id,
-            "last_trained_at": now.isoformat(),
+            "last_trained_at": session_end.isoformat(),
             "last_rpe": payload.rpe,
-            "full_recovery_at": full_recovery_at.isoformat(),
+            "full_recovery_at": full_rec.isoformat(),
             "base_recovery_hours": base_hours,
-            "effective_recovery_hours": effective_hours,
-            "updated_at": now.isoformat(),
+            "effective_recovery_hours": eff_hours,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
         }
-        await supabase_client.table("muscle_recovery_state").upsert(recovery_entry, on_conflict="user_id,muscle_group").execute()
+        await (
+            supabase_client.table("muscle_recovery_state")
+            .upsert(recovery_entry, on_conflict="user_id,muscle_group")
+            .execute()
+        )
 
-    return fb_res.data[0]
+    response.status_code = status.HTTP_201_CREATED
+    saved = fb_res.data[0]
+    return FeedbackOut(
+        id=saved["id"],
+        session_id=saved["session_id"],
+        rpe=saved["rpe"],
+        rpe_descriptor=saved["rpe_descriptor"],
+        affected_muscle_groups=saved.get("affected_muscle_groups") or [],
+        created_at=saved.get("created_at"),
+    )
 
 
-@router.get("/recovery", response_model=list[MuscleRecoveryStateResponse])
+@router.get("/recovery", response_model=list[MuscleRecoveryStateOut])
 async def get_muscle_recovery(
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
@@ -430,17 +481,15 @@ async def get_muscle_recovery(
     existing_states = {row["muscle_group"]: row for row in res.data} if (res.data is not None) else {}
 
     now = datetime.now(tz=timezone.utc)
-    all_muscles = list(BASE_RECOVERY_HOURS.keys())
+    all_muscles = [m.value for m in MuscleGroup]
     response_list = []
 
     for muscle in all_muscles:
         if muscle in existing_states:
             state = existing_states[muscle]
             try:
-                last_trained_at = parse_datetime(state["last_trained_at"])
-                full_recovery_at = parse_datetime(state["full_recovery_at"])
-                created_at = parse_datetime(state["created_at"])
-                updated_at = parse_datetime(state["updated_at"])
+                last_trained_at = parse_datetime(str(state["last_trained_at"]))
+                full_recovery_at = parse_datetime(str(state["full_recovery_at"]))
             except ValueError as e:
                 logger.error("Database recovery data corrupted for user %s: %s", user_id, str(e))
                 raise HTTPException(
@@ -448,34 +497,35 @@ async def get_muscle_recovery(
                     detail="Database recovery timestamps are corrupted",
                 ) from e
 
-            total_duration = (full_recovery_at - last_trained_at).total_seconds()
-            if total_duration <= 0:
+            eff_hours = float(state["effective_recovery_hours"])
+            if eff_hours <= 0:
                 pct = 100.0
             else:
-                elapsed = (now - last_trained_at).total_seconds()
-                pct = min(100.0, max(0.0, (elapsed / total_duration) * 100.0))
+                elapsed_hours = (now - last_trained_at).total_seconds() / 3600.0
+                pct = min(100.0, max(0.0, (elapsed_hours / eff_hours) * 100.0))
 
-            response_list.append({
-                "id": state["id"],
-                "user_id": user_id,
-                "muscle_group": muscle,
-                "last_session_id": state["last_session_id"],
-                "last_trained_at": last_trained_at,
-                "last_rpe": state["last_rpe"],
-                "full_recovery_at": full_recovery_at,
-                "base_recovery_hours": state["base_recovery_hours"],
-                "effective_recovery_hours": float(state["effective_recovery_hours"]),
-                "recovery_pct": pct,
-                "created_at": created_at,
-                "updated_at": updated_at,
-            })
+            response_list.append(MuscleRecoveryStateOut(
+                id=state.get("id"),
+                user_id=user_id,
+                muscle_group=muscle,
+                last_session_id=state.get("last_session_id"),
+                last_trained_at=last_trained_at,
+                last_rpe=state.get("last_rpe"),
+                full_recovery_at=full_recovery_at,
+                base_recovery_hours=state["base_recovery_hours"],
+                effective_recovery_hours=eff_hours,
+                recovery_pct=round(pct, 1),
+                created_at=state.get("created_at"),
+                updated_at=state.get("updated_at"),
+            ))
         else:
-            response_list.append({
-                "user_id": user_id,
-                "muscle_group": muscle,
-                "base_recovery_hours": BASE_RECOVERY_HOURS[muscle],
-                "effective_recovery_hours": float(BASE_RECOVERY_HOURS[muscle]),
-                "recovery_pct": 100.0,
-            })
+            base_hours = BASE_RECOVERY_HOURS.get(muscle, 48)
+            response_list.append(MuscleRecoveryStateOut(
+                user_id=user_id,
+                muscle_group=muscle,
+                base_recovery_hours=base_hours,
+                effective_recovery_hours=float(base_hours),
+                recovery_pct=100.0,
+            ))
 
     return response_list

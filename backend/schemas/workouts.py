@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated
 from pydantic import BaseModel, Field
-from backend.schemas.common import MuscleGroup, Reps, SetWeightKg
+from backend.schemas.common import MuscleGroup, Notes, Reps, Rpe, SetWeightKg
 from backend.services.workout_stats import HistoryPoint
 
 
@@ -82,6 +82,20 @@ class PreviousOut(BaseModel):
     sets: list[PreviousSetOut]
 
 
+class FeedbackIn(BaseModel):
+    rpe: Rpe
+    private_note: Notes | None = None
+
+
+class FeedbackOut(BaseModel):
+    id: str
+    session_id: str
+    rpe: int
+    rpe_descriptor: str
+    affected_muscle_groups: list[str]
+    created_at: datetime | str | None = None
+
+
 class WorkoutFeedbackCreate(BaseModel):
     rpe: int = Field(..., ge=1, le=10)
     rpe_descriptor: str
@@ -89,15 +103,11 @@ class WorkoutFeedbackCreate(BaseModel):
     affected_muscle_groups: list[str]
 
 
-class WorkoutFeedbackResponse(WorkoutFeedbackCreate):
-    id: str
-    user_id: str
-    session_id: str
-    created_at: datetime | str
-    updated_at: datetime | str
+class WorkoutFeedbackResponse(FeedbackOut):
+    pass
 
 
-class MuscleRecoveryStateResponse(BaseModel):
+class MuscleRecoveryStateOut(BaseModel):
     id: str | None = None
     user_id: str
     muscle_group: str
@@ -110,3 +120,6 @@ class MuscleRecoveryStateResponse(BaseModel):
     recovery_pct: float
     created_at: datetime | str | None = None
     updated_at: datetime | str | None = None
+
+
+MuscleRecoveryStateResponse = MuscleRecoveryStateOut
