@@ -51,4 +51,12 @@ The draft is consistent with the live state and the plan. Recommended changes be
 4. The `ADD CONSTRAINT workout_sets_logged_exercise_id_fkey` and the profile/meals/cardio check constraints are not re-runnable if the transaction is repeated. That is acceptable for a one-shot migration inside `BEGIN ... COMMIT`; do not apply it twice.
 5. Everything else (closed lists, limits, RLS and updated_at triggers on the two new tables, dropping `handle_new_user`) matches the plan and the live state.
 
-**Status:** migration 006 has NOT been applied. It needs the owner's explicit "apply it" after the changes above (plan Task 5, step 4).
+**Status: APPLIED on 2026-10-23** (live migration version `20261023051440`, name `006_cutroute_data_model`), after the owner's explicit "apply it". It was applied through the Supabase connector with the file's `BEGIN;` and `COMMIT;` lines removed (the whole script runs as one transaction). The SQL is otherwise identical to `backend/migrations/006_cutroute_data_model.sql` at commit `9d29d51`. Do not apply it again.
+
+**Verification after applying (read-only):**
+- New tables `exercises` (catalog) and `routine_exercises` exist, both with row-level security on and one own-rows policy each.
+- New columns exist: `profiles.timezone`, `profiles.weekly_rate_kg`, `workout_sessions.local_date`, `workout_sessions.client_id`, `workout_sets_logged.exercise_name`, `.rest_seconds`, `.client_id`, `.logged_at`, `meals.source`, `meals.logged_at`, `cardio_sessions.activity_type`, `.intensity`, `exercises.name_key`, `.is_archived`, and `ai_reviews.review_text` (renamed from `content`).
+- `meals_meal_type_check` now includes `beverage`; `ai_reviews_review_type_check` is `daily_workout`, `daily_meal`, `weekly`.
+- The `on_auth_user_created` trigger on `auth.users` and the `handle_new_user()` function are gone (0 rows each).
+- All CutRoute tables still have 0 rows. The other apps' tables (`journl_*`, `workout_exercises`, `claims`, `results`, `bias_ratings`, `eval_runs`) are still present, unchanged in count and in their row-level-security state.
+- Known and out of scope: `claims`, `results`, `bias_ratings`, `eval_runs` still have row-level security off (see the design doc, section 11).

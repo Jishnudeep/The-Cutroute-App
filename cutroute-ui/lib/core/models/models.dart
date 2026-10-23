@@ -140,7 +140,8 @@ class User {
   final GoalType goalType; // tracking_only | goal_oriented
   final double? targetWeightKg;
   final Goal? goal; // lose_fat | lose_weight | hypertrophy | maintenance
-  final ActivityLevel? activityLevel; // sedentary | lightly_active | moderately_active | very_active
+  final ActivityLevel?
+  activityLevel; // sedentary | lightly_active | moderately_active | very_active
   final int? maintenanceCalories;
   final int? dailyCalorieTarget;
   final DateTime createdAt;
@@ -415,7 +416,8 @@ class CardioSession {
   final String cardioId;
   final String userId;
   final DateTime date;
-  final ActivityType activityType; // walking | running | cycling | swimming | other
+  final ActivityType
+  activityType; // walking | running | cycling | swimming | other
   final int durationMinutes;
   final Intensity intensity; // low | moderate | high
   final int caloriesBurned;
@@ -623,9 +625,27 @@ class MockData {
   );
 
   static final List<WeightLog> weightHistory = [
-    WeightLog(weightLogId: 'w1', userId: 'user_123', weightKg: 80.0, date: DateTime.now().subtract(const Duration(days: 14)), loggedAt: DateTime.now()),
-    WeightLog(weightLogId: 'w2', userId: 'user_123', weightKg: 79.2, date: DateTime.now().subtract(const Duration(days: 7)), loggedAt: DateTime.now()),
-    WeightLog(weightLogId: 'w3', userId: 'user_123', weightKg: 78.5, date: DateTime.now(), loggedAt: DateTime.now()),
+    WeightLog(
+      weightLogId: 'w1',
+      userId: 'user_123',
+      weightKg: 80.0,
+      date: DateTime.now().subtract(const Duration(days: 14)),
+      loggedAt: DateTime.now(),
+    ),
+    WeightLog(
+      weightLogId: 'w2',
+      userId: 'user_123',
+      weightKg: 79.2,
+      date: DateTime.now().subtract(const Duration(days: 7)),
+      loggedAt: DateTime.now(),
+    ),
+    WeightLog(
+      weightLogId: 'w3',
+      userId: 'user_123',
+      weightKg: 78.5,
+      date: DateTime.now(),
+      loggedAt: DateTime.now(),
+    ),
   ];
 
   static final List<Routine> routines = [
@@ -635,8 +655,24 @@ class MockData {
       name: 'Push Day (Hypertrophy)',
       createdAt: DateTime.now().subtract(const Duration(days: 20)),
       exercises: [
-        Exercise(exerciseId: 'e1', routineId: 'r1', name: 'Incline DB Press', muscleGroup: 'Chest', sets: 4, repsPerSet: 10, baselineWeightKg: 32.0),
-        Exercise(exerciseId: 'e2', routineId: 'r1', name: 'Cable Flyes', muscleGroup: 'Chest', sets: 3, repsPerSet: 15, baselineWeightKg: 15.0),
+        Exercise(
+          exerciseId: 'e1',
+          routineId: 'r1',
+          name: 'Incline DB Press',
+          muscleGroup: 'Chest',
+          sets: 4,
+          repsPerSet: 10,
+          baselineWeightKg: 32.0,
+        ),
+        Exercise(
+          exerciseId: 'e2',
+          routineId: 'r1',
+          name: 'Cable Flyes',
+          muscleGroup: 'Chest',
+          sets: 3,
+          repsPerSet: 15,
+          baselineWeightKg: 15.0,
+        ),
       ],
     ),
   ];
@@ -671,7 +707,15 @@ class MockData {
   ];
 
   static final List<CardioSession> recentCardio = [
-    CardioSession(cardioId: 'c1', userId: 'user_123', date: DateTime.now().subtract(const Duration(days: 1)), activityType: ActivityType.running, durationMinutes: 30, intensity: Intensity.moderate, caloriesBurned: 420),
+    CardioSession(
+      cardioId: 'c1',
+      userId: 'user_123',
+      date: DateTime.now().subtract(const Duration(days: 1)),
+      activityType: ActivityType.running,
+      durationMinutes: 30,
+      intensity: Intensity.moderate,
+      caloriesBurned: 420,
+    ),
   ];
 
   static final List<AIReview> reviews = [
@@ -681,7 +725,8 @@ class MockData {
       date: DateTime.now(),
       reviewType: ReviewType.dailyWorkout,
       inputSnapshot: {},
-      reviewText: 'Strength output exceeded previous baseline by 4.2%. Your rest intervals during the heavy compounds were optimal, though anaerobic fatigue peaked earlier in the accessory block.',
+      reviewText:
+          'Strength output exceeded previous baseline by 4.2%. Your rest intervals during the heavy compounds were optimal, though anaerobic fatigue peaked earlier in the accessory block.',
       generatedAt: DateTime.now().subtract(const Duration(hours: 2)),
     ),
   ];
@@ -692,7 +737,9 @@ class MockData {
       muscleGroup: 'Chest',
       recoveryPct: 88.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 62)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 62)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 62))
+          .add(const Duration(hours: 48)),
       lastRpe: 8,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.2,
@@ -702,7 +749,9 @@ class MockData {
       muscleGroup: 'Lats',
       recoveryPct: 62.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 30)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 30)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 30))
+          .add(const Duration(hours: 48)),
       lastRpe: 7,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.0,
@@ -712,7 +761,9 @@ class MockData {
       muscleGroup: 'Traps',
       recoveryPct: 46.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 30)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 30)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 30))
+          .add(const Duration(hours: 48)),
       lastRpe: 8,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.2,
@@ -722,7 +773,9 @@ class MockData {
       muscleGroup: 'Shoulders',
       recoveryPct: 56.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 30)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 30)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 30))
+          .add(const Duration(hours: 48)),
       lastRpe: 7,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.0,
@@ -732,7 +785,9 @@ class MockData {
       muscleGroup: 'Rear Delts',
       recoveryPct: 56.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 30)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 30)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 30))
+          .add(const Duration(hours: 48)),
       lastRpe: 7,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.0,
@@ -742,7 +797,9 @@ class MockData {
       muscleGroup: 'Lower Back',
       recoveryPct: 76.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 38)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 38)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 38))
+          .add(const Duration(hours: 48)),
       lastRpe: 7,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.0,
@@ -752,7 +809,9 @@ class MockData {
       muscleGroup: 'Glutes',
       recoveryPct: 88.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 54)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 54)).add(const Duration(hours: 48)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 54))
+          .add(const Duration(hours: 48)),
       lastRpe: 8,
       baseRecoveryHours: 48,
       effectiveRecoveryHours: 48 * 1.2,
@@ -762,7 +821,9 @@ class MockData {
       muscleGroup: 'Quads',
       recoveryPct: 98.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 78)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 78)).add(const Duration(hours: 72)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 78))
+          .add(const Duration(hours: 72)),
       lastRpe: 8,
       baseRecoveryHours: 72,
       effectiveRecoveryHours: 72 * 1.2,
@@ -772,7 +833,9 @@ class MockData {
       muscleGroup: 'Hamstrings',
       recoveryPct: 93.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 54)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 54)).add(const Duration(hours: 72)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 54))
+          .add(const Duration(hours: 72)),
       lastRpe: 8,
       baseRecoveryHours: 72,
       effectiveRecoveryHours: 72 * 1.2,
@@ -782,7 +845,9 @@ class MockData {
       muscleGroup: 'Biceps',
       recoveryPct: 67.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 14)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 14)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 14))
+          .add(const Duration(hours: 24)),
       lastRpe: 6,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 1.0,
@@ -792,7 +857,9 @@ class MockData {
       muscleGroup: 'Triceps',
       recoveryPct: 72.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 14)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 14)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 14))
+          .add(const Duration(hours: 24)),
       lastRpe: 6,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 1.0,
@@ -802,7 +869,9 @@ class MockData {
       muscleGroup: 'Forearms',
       recoveryPct: 93.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 38)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 38)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 38))
+          .add(const Duration(hours: 24)),
       lastRpe: 4,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 0.85,
@@ -812,7 +881,9 @@ class MockData {
       muscleGroup: 'Abs',
       recoveryPct: 74.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 18)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 18)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 18))
+          .add(const Duration(hours: 24)),
       lastRpe: 7,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 1.0,
@@ -822,7 +893,9 @@ class MockData {
       muscleGroup: 'Obliques',
       recoveryPct: 85.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 18)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 18)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 18))
+          .add(const Duration(hours: 24)),
       lastRpe: 7,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 1.0,
@@ -832,7 +905,9 @@ class MockData {
       muscleGroup: 'Calves',
       recoveryPct: 95.0,
       lastTrainedAt: DateTime.now().subtract(const Duration(hours: 54)),
-      fullRecoveryAt: DateTime.now().subtract(const Duration(hours: 54)).add(const Duration(hours: 24)),
+      fullRecoveryAt: DateTime.now()
+          .subtract(const Duration(hours: 54))
+          .add(const Duration(hours: 24)),
       lastRpe: 5,
       baseRecoveryHours: 24,
       effectiveRecoveryHours: 24 * 0.85,

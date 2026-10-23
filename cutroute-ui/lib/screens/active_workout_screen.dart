@@ -82,26 +82,42 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           children: [
             Text(
               routine.name.toUpperCase(),
-              style: AppTypography.labelSmall.copyWith(fontSize: 10, letterSpacing: 2, color: AppColors.onSurfaceVariant),
+              style: AppTypography.labelSmall.copyWith(
+                fontSize: 10,
+                letterSpacing: 2,
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
             Text(
               '00:24:15',
-              style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold, color: AppColors.primary),
+              style: AppTypography.titleLarge.copyWith(
+                fontWeight: FontWeight.bold,
+                color: AppColors.primary,
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () {
-              context.go('/workout-feedback', extra: {
-                'durationMinutes': 24,
-                'totalVolumeKg': 1955.0,
-                'setsCompleted': 7,
-                'setsTotal': 7,
-                'affectedMuscleGroups': ['Chest', 'Shoulders', 'Triceps'],
-              });
+              context.go(
+                '/workout-feedback',
+                extra: {
+                  'durationMinutes': 24,
+                  'totalVolumeKg': 1955.0,
+                  'setsCompleted': 7,
+                  'setsTotal': 7,
+                  'affectedMuscleGroups': ['Chest', 'Shoulders', 'Triceps'],
+                },
+              );
             },
-            child: Text('FINISH', style: AppTypography.labelLarge.copyWith(color: AppColors.primary, fontWeight: FontWeight.bold)),
+            child: Text(
+              'FINISH',
+              style: AppTypography.labelLarge.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
           const SizedBox(width: 8),
         ],
@@ -157,17 +173,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           children: [
             Text(
               exercise.muscleGroup.toUpperCase(),
-              style: AppTypography.labelSmall.copyWith(color: AppColors.primary, letterSpacing: 1.5),
+              style: AppTypography.labelSmall.copyWith(
+                color: AppColors.primary,
+                letterSpacing: 1.5,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
               exercise.name,
-              style: AppTypography.displaySmall.copyWith(fontSize: 28, fontWeight: FontWeight.bold),
+              style: AppTypography.displaySmall.copyWith(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
         IconButton(
-          icon: const Icon(Icons.info_outline, color: AppColors.onSurfaceVariant),
+          icon: const Icon(
+            Icons.info_outline,
+            color: AppColors.onSurfaceVariant,
+          ),
           onPressed: () {},
         ),
       ],
@@ -181,16 +206,54 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              SizedBox(width: 40, child: Text('SET', style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant))),
-              Expanded(child: Center(child: Text('PREVIOUS', style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant)))),
-              Expanded(child: Center(child: Text('WEIGHT', style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant)))),
-              Expanded(child: Center(child: Text('REPS', style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant)))),
+              SizedBox(
+                width: 40,
+                child: Text(
+                  'SET',
+                  style: AppTypography.labelSmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'PREVIOUS',
+                    style: AppTypography.labelSmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'WEIGHT',
+                    style: AppTypography.labelSmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: Text(
+                    'REPS',
+                    style: AppTypography.labelSmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(width: 40),
             ],
           ),
         ),
         const Divider(color: AppColors.outlineVariant, height: 1),
-        ...List.generate(exercise.sets, (index) => _buildSetRow(index + 1, exercise)),
+        ...List.generate(
+          exercise.sets,
+          (index) => _buildSetRow(index + 1, exercise),
+        ),
       ],
     );
   }
@@ -201,13 +264,17 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       () => List.filled(exercise.sets, false),
     );
     final bool isDone = setsList[setNum - 1];
-    
+
     return Container(
       height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: isDone ? AppColors.primary.withValues(alpha: 0.05) : Colors.transparent,
-        border: const Border(bottom: BorderSide(color: AppColors.outlineVariant, width: 0.5)),
+        color: isDone
+            ? AppColors.primary.withValues(alpha: 0.05)
+            : Colors.transparent,
+        border: const Border(
+          bottom: BorderSide(color: AppColors.outlineVariant, width: 0.5),
+        ),
       ),
       child: Row(
         children: [
@@ -215,14 +282,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             width: 40,
             child: Text(
               setNum.toString(),
-              style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold, color: isDone ? AppColors.primary : AppColors.onSurface),
+              style: AppTypography.bodyLarge.copyWith(
+                fontWeight: FontWeight.bold,
+                color: isDone ? AppColors.primary : AppColors.onSurface,
+              ),
             ),
           ),
           Expanded(
             child: Center(
               child: Text(
                 '${exercise.baselineWeightKg}kg x ${exercise.repsPerSet}',
-                style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -230,7 +302,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             child: Center(
               child: Text(
                 '${exercise.baselineWeightKg}',
-                style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                style: AppTypography.bodyLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -238,7 +312,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             child: Center(
               child: Text(
                 '${exercise.repsPerSet}',
-                style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                style: AppTypography.bodyLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -255,12 +331,16 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: isDone ? AppColors.primary : AppColors.surfaceContainerHighest,
+                  color: isDone
+                      ? AppColors.primary
+                      : AppColors.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   Icons.check,
-                  color: isDone ? AppColors.onPrimary : AppColors.onSurfaceVariant.withValues(alpha: 0.3),
+                  color: isDone
+                      ? AppColors.onPrimary
+                      : AppColors.onSurfaceVariant.withValues(alpha: 0.3),
                   size: 20,
                 ),
               ),
@@ -280,16 +360,21 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             height: 140,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.primary.withValues(alpha: 0.1), width: 8),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.1),
+                width: 8,
+              ),
             ),
             child: Stack(
               alignment: Alignment.center,
               children: [
-                 SizedBox(
+                SizedBox(
                   width: 124,
                   height: 124,
                   child: CircularProgressIndicator(
-                    value: _totalRestDuration > 0 ? _restTimeRemaining / _totalRestDuration : 0.0,
+                    value: _totalRestDuration > 0
+                        ? _restTimeRemaining / _totalRestDuration
+                        : 0.0,
                     strokeWidth: 8,
                     color: AppColors.primary,
                     backgroundColor: Colors.transparent,
@@ -299,8 +384,21 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('REST', style: AppTypography.labelSmall.copyWith(fontSize: 10, letterSpacing: 2, color: AppColors.onSurfaceVariant)),
-                    Text(_formatTime(_restTimeRemaining), style: AppTypography.displaySmall.copyWith(fontSize: 32, fontWeight: FontWeight.bold)),
+                    Text(
+                      'REST',
+                      style: AppTypography.labelSmall.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 2,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      _formatTime(_restTimeRemaining),
+                      style: AppTypography.displaySmall.copyWith(
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -340,9 +438,17 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.5)),
+        border: Border.all(
+          color: AppColors.outlineVariant.withValues(alpha: 0.5),
+        ),
       ),
-      child: Text(label, style: AppTypography.labelLarge.copyWith(fontSize: 12, fontWeight: FontWeight.bold)),
+      child: Text(
+        label,
+        style: AppTypography.labelLarge.copyWith(
+          fontSize: 12,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
     );
   }
 
@@ -351,22 +457,31 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLow,
-        border: const Border(top: BorderSide(color: AppColors.outlineVariant, width: 0.5)),
+        border: const Border(
+          top: BorderSide(color: AppColors.outlineVariant, width: 0.5),
+        ),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           IconButton(
-            onPressed: _currentExerciseIndex > 0 ? () => setState(() => _currentExerciseIndex--) : null,
+            onPressed: _currentExerciseIndex > 0
+                ? () => setState(() => _currentExerciseIndex--)
+                : null,
             icon: const Icon(Icons.arrow_back_ios, size: 20),
             color: AppColors.onSurface,
           ),
           Text(
             'EXERCISE ${_currentExerciseIndex + 1} OF $total',
-            style: AppTypography.labelSmall.copyWith(letterSpacing: 1, fontWeight: FontWeight.bold),
+            style: AppTypography.labelSmall.copyWith(
+              letterSpacing: 1,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           IconButton(
-            onPressed: _currentExerciseIndex < total - 1 ? () => setState(() => _currentExerciseIndex++) : null,
+            onPressed: _currentExerciseIndex < total - 1
+                ? () => setState(() => _currentExerciseIndex++)
+                : null,
             icon: const Icon(Icons.arrow_forward_ios, size: 20),
             color: AppColors.onSurface,
           ),

@@ -27,7 +27,8 @@ class NutritionTrackingScreen extends StatelessWidget {
         title: Row(
           children: [
             const KineticProfileAvatar(
-              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuA-6_vO9nZt-Wp99b4z1Y1w0j_vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d',
+              imageUrl:
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuA-6_vO9nZt-Wp99b4z1Y1w0j_vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d8E-PzZ8vL3SgY0_v8Q_Z-VzE_P-Z-vX7d',
               size: 32,
             ),
             const SizedBox(width: 12),
@@ -50,7 +51,12 @@ class NutritionTrackingScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 120),
+        padding: const EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: 120,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -101,7 +107,9 @@ class NutritionTrackingScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.secondary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.secondary.withValues(alpha: 0.2)),
+                border: Border.all(
+                  color: AppColors.secondary.withValues(alpha: 0.2),
+                ),
               ),
               child: const Icon(Icons.psychology, color: AppColors.secondary),
             ),
@@ -124,12 +132,17 @@ class NutritionTrackingScreen extends StatelessWidget {
                 children: [
                   Text(
                     'Calories Remaining',
-                    style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant),
+                    style: AppTypography.labelSmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     remaining.toString(),
-                    style: AppTypography.displaySmall.copyWith(fontSize: 40, fontWeight: FontWeight.w900),
+                    style: AppTypography.displaySmall.copyWith(
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
                 ],
               ),
@@ -138,12 +151,18 @@ class NutritionTrackingScreen extends StatelessWidget {
                 height: 64,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.secondary.withValues(alpha: 0.2), width: 4),
+                  border: Border.all(
+                    color: AppColors.secondary.withValues(alpha: 0.2),
+                    width: 4,
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   '${((total / 2200) * 100).toInt()}%',
-                  style: AppTypography.labelLarge.copyWith(color: AppColors.secondary, fontWeight: FontWeight.bold),
+                  style: AppTypography.labelLarge.copyWith(
+                    color: AppColors.secondary,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -152,18 +171,34 @@ class NutritionTrackingScreen extends StatelessWidget {
         const SizedBox(height: 16),
         Row(
           children: [
-            Expanded(child: _buildMacroCard('Protein', '142g', '92%', AppColors.secondary)),
+            Expanded(
+              child: _buildMacroCard(
+                'Protein',
+                '142g',
+                '92%',
+                AppColors.secondary,
+              ),
+            ),
             const SizedBox(width: 12),
-            Expanded(child: _buildMacroCard('Carbs', '210g', '78%', AppColors.primary)),
+            Expanded(
+              child: _buildMacroCard('Carbs', '210g', '78%', AppColors.primary),
+            ),
             const SizedBox(width: 12),
-            Expanded(child: _buildMacroCard('Fats', '54g', '62%', AppColors.tertiary)),
+            Expanded(
+              child: _buildMacroCard('Fats', '54g', '62%', AppColors.tertiary),
+            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildMacroCard(String label, String value, String percent, Color color) {
+  Widget _buildMacroCard(
+    String label,
+    String value,
+    String percent,
+    Color color,
+  ) {
     return KineticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -171,12 +206,18 @@ class NutritionTrackingScreen extends StatelessWidget {
         children: [
           Text(
             label.toUpperCase(),
-            style: AppTypography.labelSmall.copyWith(fontSize: 8, letterSpacing: 1, color: AppColors.onSurfaceVariant),
+            style: AppTypography.labelSmall.copyWith(
+              fontSize: 8,
+              letterSpacing: 1,
+              color: AppColors.onSurfaceVariant,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
             value,
-            style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+            style: AppTypography.bodyLarge.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           LinearProgressIndicator(
@@ -193,7 +234,7 @@ class NutritionTrackingScreen extends StatelessWidget {
 
   Widget _buildDailyLogs(List<Meal> meals) {
     final types = MealType.values;
-    
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -216,7 +257,7 @@ class NutritionTrackingScreen extends StatelessWidget {
 
   Widget _buildMealSection(MealType type, List<Meal> meals) {
     final title = type.name[0].toUpperCase() + type.name.substring(1);
-    
+
     return Column(
       children: [
         Row(
@@ -224,12 +265,17 @@ class NutritionTrackingScreen extends StatelessWidget {
           children: [
             Text(
               title,
-              style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+              style: AppTypography.titleLarge.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
             if (meals.isEmpty)
               IconButton(
                 onPressed: () {},
-                icon: const Icon(Icons.add_circle_outline, color: AppColors.onSurfaceVariant),
+                icon: const Icon(
+                  Icons.add_circle_outline,
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
           ],
         ),
@@ -256,7 +302,11 @@ class NutritionTrackingScreen extends StatelessWidget {
               color: AppColors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.restaurant, color: AppColors.secondary, size: 20),
+            child: const Icon(
+              Icons.restaurant,
+              color: AppColors.secondary,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -265,24 +315,34 @@ class NutritionTrackingScreen extends StatelessWidget {
               children: [
                 Text(
                   meal.name,
-                  style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTypography.bodyLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${meal.proteinG}g Protein • ${meal.carbsG}g Carbs',
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
           ),
           Text(
             '${meal.calories}',
-            style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold, color: AppColors.secondary),
+            style: AppTypography.bodyLarge.copyWith(
+              fontWeight: FontWeight.bold,
+              color: AppColors.secondary,
+            ),
           ),
           const SizedBox(width: 4),
           Text(
             'kcal',
-            style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant, fontSize: 10),
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.onSurfaceVariant,
+              fontSize: 10,
+            ),
           ),
         ],
       ),
@@ -296,15 +356,24 @@ class NutritionTrackingScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLow.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.2), style: BorderStyle.solid),
+        border: Border.all(
+          color: AppColors.outlineVariant.withValues(alpha: 0.2),
+          style: BorderStyle.solid,
+        ),
       ),
       child: Column(
         children: [
-          Icon(Icons.add_circle_outline, color: AppColors.onSurfaceVariant.withValues(alpha: 0.4), size: 24),
+          Icon(
+            Icons.add_circle_outline,
+            color: AppColors.onSurfaceVariant.withValues(alpha: 0.4),
+            size: 24,
+          ),
           const SizedBox(height: 8),
           Text(
             'Add Meal',
-            style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant.withValues(alpha: 0.6)),
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ),

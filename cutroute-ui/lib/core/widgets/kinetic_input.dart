@@ -55,7 +55,9 @@ class _KineticInputState extends State<KineticInput> {
           Text(
             widget.label,
             style: AppTypography.labelSmall.copyWith(
-              color: _isFocused ? AppColors.primary : AppColors.onSurfaceVariant,
+              color: _isFocused
+                  ? AppColors.primary
+                  : AppColors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 8),
@@ -69,7 +71,7 @@ class _KineticInputState extends State<KineticInput> {
                       color: AppColors.primary.withValues(alpha: 0.2),
                       blurRadius: 10,
                       spreadRadius: 2,
-                    )
+                    ),
                   ]
                 : [],
           ),

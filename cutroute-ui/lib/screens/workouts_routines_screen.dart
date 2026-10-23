@@ -23,7 +23,8 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
         title: Row(
           children: [
             const KineticProfileAvatar(
-              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAzt3VOrq7dd0iH3W7SsewN3YXTeXbTSsrKRDtxFROOoZA_n7Myr5Ch7qlMgF5NNMcWuMl7kf97tUd14BSy7vV-FDjh5l7WRDZT1J_P_RPYwQRBbU_3Yv1OOKuZ9k7u3WvwnXatUZc5O3uT8CDrPnk7rFajRmL57xb4Ac_Zx6_QI7qDf7BMyT5jrd6OsxgcdlGYtaFzpejzXwLYyzHcIruBapZsGebEbD4MFC9mL6o8uWP64K0xgW7qAldw6dnUYVWISGhODvMZfs8',
+              imageUrl:
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuAzt3VOrq7dd0iH3W7SsewN3YXTeXbTSsrKRDtxFROOoZA_n7Myr5Ch7qlMgF5NNMcWuMl7kf97tUd14BSy7vV-FDjh5l7WRDZT1J_P_RPYwQRBbU_3Yv1OOKuZ9k7u3WvwnXatUZc5O3uT8CDrPnk7rFajRmL57xb4Ac_Zx6_QI7qDf7BMyT5jrd6OsxgcdlGYtaFzpejzXwLYyzHcIruBapZsGebEbD4MFC9mL6o8uWP64K0xgW7qAldw6dnUYVWISGhODvMZfs8',
               size: 32,
             ),
             const SizedBox(width: 12),
@@ -46,7 +47,12 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 120),
+        padding: const EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: 120,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -61,12 +67,24 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
               children: [
                 Text(
                   'My Routines',
-                  style: AppTypography.displaySmall.copyWith(fontSize: 24, fontWeight: FontWeight.bold),
+                  style: AppTypography.displaySmall.copyWith(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () {},
-                  icon: const Icon(Icons.add_circle, size: 20, color: AppColors.primary),
-                  label: Text('Add', style: AppTypography.labelLarge.copyWith(color: AppColors.primary)),
+                  icon: const Icon(
+                    Icons.add_circle,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  label: Text(
+                    'Add',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: AppColors.primary,
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -131,7 +149,12 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCalendarDay(String day, int date, {bool isActive = false, bool hasSession = false}) {
+  Widget _buildCalendarDay(
+    String day,
+    int date, {
+    bool isActive = false,
+    bool hasSession = false,
+  }) {
     return GestureDetector(
       onTap: () {},
       behavior: HitTestBehavior.opaque,
@@ -156,7 +179,9 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: isActive ? AppColors.primary.withValues(alpha: 0.15) : Colors.transparent,
+                  color: isActive
+                      ? AppColors.primary.withValues(alpha: 0.15)
+                      : Colors.transparent,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
@@ -166,8 +191,12 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                     Text(
                       date.toString(),
                       style: AppTypography.bodyMedium.copyWith(
-                        fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
-                        color: isActive ? AppColors.primary : AppColors.onSurface,
+                        fontWeight: isActive
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: isActive
+                            ? AppColors.primary
+                            : AppColors.onSurface,
                       ),
                     ),
                     if (hasSession)
@@ -208,14 +237,20 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                     color: AppColors.surfaceContainerHighest,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.fitness_center, color: AppColors.onSurfaceVariant, size: 32),
+                  child: const Icon(
+                    Icons.fitness_center,
+                    color: AppColors.onSurfaceVariant,
+                    size: 32,
+                  ),
                 ),
                 Container(
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.1)),
+                    border: Border.all(
+                      color: AppColors.outlineVariant.withValues(alpha: 0.1),
+                    ),
                   ),
                 ),
                 Container(
@@ -223,7 +258,9 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                   height: 120,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.05)),
+                    border: Border.all(
+                      color: AppColors.outlineVariant.withValues(alpha: 0.05),
+                    ),
                   ),
                 ),
               ],
@@ -232,7 +269,9 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
             Text(
               'No routines yet. Build your first program to start tracking.',
               textAlign: TextAlign.center,
-              style: AppTypography.bodyLarge.copyWith(color: AppColors.onSurfaceVariant),
+              style: AppTypography.bodyLarge.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 32),
             ElevatedButton(
@@ -241,12 +280,17 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
                 backgroundColor: AppColors.primaryContainer,
                 foregroundColor: Colors.white,
                 minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 elevation: 0,
               ),
               child: Text(
                 'Add New Routine',
-                style: AppTypography.displaySmall.copyWith(fontSize: 16, fontWeight: FontWeight.bold),
+                style: AppTypography.displaySmall.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -278,12 +322,16 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
               children: [
                 Text(
                   routine.name,
-                  style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTypography.titleLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${routine.exercises.length} Exercises',
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -298,17 +346,32 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _buildStatCard('420', 'Mins Volume', Icons.timer, AppColors.primary),
+          child: _buildStatCard(
+            '420',
+            'Mins Volume',
+            Icons.timer,
+            AppColors.primary,
+          ),
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: _buildStatCard('12.4k', 'Kcal Burnt', Icons.local_fire_department, AppColors.secondary),
+          child: _buildStatCard(
+            '12.4k',
+            'Kcal Burnt',
+            Icons.local_fire_department,
+            AppColors.secondary,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildStatCard(String value, String label, IconData icon, Color color) {
+  Widget _buildStatCard(
+    String value,
+    String label,
+    IconData icon,
+    Color color,
+  ) {
     return KineticCard(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -318,7 +381,10 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             value,
-            style: AppTypography.displaySmall.copyWith(fontSize: 28, fontWeight: FontWeight.w900),
+            style: AppTypography.displaySmall.copyWith(
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+            ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -357,12 +423,16 @@ class WorkoutsRoutinesScreen extends StatelessWidget {
               children: [
                 Text(
                   'Muscle Recovery',
-                  style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTypography.titleLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '4 Fatigued · 11 Fresh Groups',
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),

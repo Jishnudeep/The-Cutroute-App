@@ -2,11 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../theme/typography.dart';
 
-enum KineticButtonVariant {
-  primary,
-  secondary,
-  cardio
-}
+enum KineticButtonVariant { primary, secondary, cardio }
 
 class KineticButton extends StatelessWidget {
   final String text;
@@ -84,7 +80,9 @@ class KineticButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(24),
           color: Colors.transparent,
           border: Border.all(
-            color: AppColors.outlineVariant.withValues(alpha: 0.15), // Ghost border
+            color: AppColors.outlineVariant.withValues(
+              alpha: 0.15,
+            ), // Ghost border
             width: 1,
           ),
         );

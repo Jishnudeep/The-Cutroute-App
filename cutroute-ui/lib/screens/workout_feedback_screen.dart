@@ -55,21 +55,24 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
     1: RpeLevel(
       tag: "Barely There",
       title: "A breath of movement.",
-      body: "Body awake, effort minimal. Think of this as priming, not training.",
+      body:
+          "Body awake, effort minimal. Think of this as priming, not training.",
       color: const Color(0xFFA7C8FF),
       accent: const Color(0x35A7C8FF),
     ),
     2: RpeLevel(
       tag: "Very Easy",
       title: "Warm-up pace.",
-      body: "You could carry a conversation without pause. Almost no resistance felt.",
+      body:
+          "You could carry a conversation without pause. Almost no resistance felt.",
       color: const Color(0xFFA7C8FF),
       accent: const Color(0x35A7C8FF),
     ),
     3: RpeLevel(
       tag: "Easy",
       title: "Flowing through.",
-      body: "Movement feels light. You could go on like this for an hour without strain.",
+      body:
+          "Movement feels light. You could go on like this for an hour without strain.",
       color: const Color(0xFFA7C8FF),
       accent: const Color(0x38A7C8FF),
     ),
@@ -83,7 +86,8 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
     5: RpeLevel(
       tag: "Steady Work",
       title: "Breaking a sweat.",
-      body: "The effort is real now. Sentences still come easily, but you're earning them.",
+      body:
+          "The effort is real now. Sentences still come easily, but you're earning them.",
       color: const Color(0xFFC0C8DD),
       accent: const Color(0x40C0C8DD),
     ),
@@ -97,28 +101,32 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
     7: RpeLevel(
       tag: "Hard",
       title: "Pushing through.",
-      body: "Breathing heavy, form holding. The last reps took real effort — you're in the meaningful zone.",
+      body:
+          "Breathing heavy, form holding. The last reps took real effort — you're in the meaningful zone.",
       color: const Color(0xFFFFB4A9),
       accent: const Color(0x45FFB4A9),
     ),
     8: RpeLevel(
       tag: "Very Hard",
       title: "Form on the edge.",
-      body: "Teeth set, breathing shallow. Each set demands full attention to keep mechanics clean.",
+      body:
+          "Teeth set, breathing shallow. Each set demands full attention to keep mechanics clean.",
       color: const Color(0xFFFFB4A9),
       accent: const Color(0x55FFB4A9),
     ),
     9: RpeLevel(
       tag: "Max Effort",
       title: "Last-rep warrior.",
-      body: "You left one in reserve, maybe. Any more weight would have broken the rep.",
+      body:
+          "You left one in reserve, maybe. Any more weight would have broken the rep.",
       color: const Color(0xFFDE7062),
       accent: const Color(0x55DE7062),
     ),
     10: RpeLevel(
       tag: "All Out",
       title: "Empty tank.",
-      body: "There was nothing left. If you'd tried one more rep, it wouldn't have moved.",
+      body:
+          "There was nothing left. If you'd tried one more rep, it wouldn't have moved.",
       color: const Color(0xFFDE7062),
       accent: const Color(0x70DE7062),
     ),
@@ -138,13 +146,13 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
 
   void _saveFeedback() {
     // Add dummy record to mock storage to simulate update
-    
+
     // Add feedback mock if needed, then update recovery states
     for (var muscle in widget.affectedMuscleGroups) {
       final index = MockData.muscleRecoveryStates.indexWhere(
-        (element) => element.muscleGroup.toLowerCase() == muscle.toLowerCase()
+        (element) => element.muscleGroup.toLowerCase() == muscle.toLowerCase(),
       );
-      
+
       double multiplier = 1.0;
       if (_selectedRpe <= 3) {
         multiplier = 0.5;
@@ -161,9 +169,17 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
       }
 
       int baseHours = 48;
-      if (muscle.toLowerCase() == 'quads' || muscle.toLowerCase() == 'hamstrings') {
+      if (muscle.toLowerCase() == 'quads' ||
+          muscle.toLowerCase() == 'hamstrings') {
         baseHours = 72;
-      } else if (['biceps', 'triceps', 'forearms', 'abs', 'obliques', 'calves'].contains(muscle.toLowerCase())) {
+      } else if ([
+        'biceps',
+        'triceps',
+        'forearms',
+        'abs',
+        'obliques',
+        'calves',
+      ].contains(muscle.toLowerCase())) {
         baseHours = 24;
       }
 
@@ -173,7 +189,9 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
         muscleGroup: muscle,
         recoveryPct: 15.0, // immediately fatigued
         lastTrainedAt: DateTime.now(),
-        fullRecoveryAt: DateTime.now().add(Duration(hours: (baseHours * multiplier).round())),
+        fullRecoveryAt: DateTime.now().add(
+          Duration(hours: (baseHours * multiplier).round()),
+        ),
         lastRpe: _selectedRpe,
         baseRecoveryHours: baseHours,
         effectiveRecoveryHours: baseHours * multiplier,
@@ -222,7 +240,11 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                         color: AppColors.surfaceContainerHigh,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.close, color: AppColors.onSurface, size: 22),
+                      child: const Icon(
+                        Icons.close,
+                        color: AppColors.onSurface,
+                        size: 22,
+                      ),
                     ),
                   ),
                   Column(
@@ -258,7 +280,7 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                             ),
                           ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ],
@@ -269,9 +291,21 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildMetricColumn('DURATION', '${widget.durationMinutes}', 'min'),
-                  _buildMetricColumn('VOLUME', widget.totalVolumeKg.toStringAsFixed(0), 'kg'),
-                  _buildMetricColumn('SETS', '${widget.setsCompleted}', '/ ${widget.setsTotal}'),
+                  _buildMetricColumn(
+                    'DURATION',
+                    '${widget.durationMinutes}',
+                    'min',
+                  ),
+                  _buildMetricColumn(
+                    'VOLUME',
+                    widget.totalVolumeKg.toStringAsFixed(0),
+                    'kg',
+                  ),
+                  _buildMetricColumn(
+                    'SETS',
+                    '${widget.setsCompleted}',
+                    '/ ${widget.setsTotal}',
+                  ),
                 ],
               ),
               const SizedBox(height: 48),
@@ -371,9 +405,14 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: activeLevel.color.withValues(alpha: 0.12),
+                                  color: activeLevel.color.withValues(
+                                    alpha: 0.12,
+                                  ),
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
@@ -439,40 +478,46 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                           child: Container(
                             color: Colors.transparent, // expand hit area
                             child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              Text(
-                                level.toString().padLeft(2, '0'),
-                                style: GoogleFonts.inter(
-                                  fontSize: 9,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                  color: isSelected ? color : AppColors.outlineVariant,
-                                  letterSpacing: 0.5,
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  level.toString().padLeft(2, '0'),
+                                  style: GoogleFonts.inter(
+                                    fontSize: 9,
+                                    fontWeight: isSelected
+                                        ? FontWeight.bold
+                                        : FontWeight.normal,
+                                    color: isSelected
+                                        ? color
+                                        : AppColors.outlineVariant,
+                                    letterSpacing: 0.5,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                width: isSelected ? 4.0 : 2.0,
-                                height: barHeight,
-                                decoration: BoxDecoration(
-                                  color: color,
-                                  borderRadius: BorderRadius.circular(99),
-                                  boxShadow: isSelected
-                                      ? [
-                                          BoxShadow(
-                                            color: color.withValues(alpha: 0.6),
-                                            blurRadius: 4.0 + level * 1.2,
-                                          )
-                                        ]
-                                      : null,
+                                const SizedBox(height: 6),
+                                Container(
+                                  width: isSelected ? 4.0 : 2.0,
+                                  height: barHeight,
+                                  decoration: BoxDecoration(
+                                    color: color,
+                                    borderRadius: BorderRadius.circular(99),
+                                    boxShadow: isSelected
+                                        ? [
+                                            BoxShadow(
+                                              color: color.withValues(
+                                                alpha: 0.6,
+                                              ),
+                                              blurRadius: 4.0 + level * 1.2,
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  );
+                    );
                   }),
                 ),
               ),
@@ -480,7 +525,13 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('EASY', style: AppTypography.labelSmall.copyWith(fontSize: 10, color: AppColors.onSurfaceVariant)),
+                  Text(
+                    'EASY',
+                    style: AppTypography.labelSmall.copyWith(
+                      fontSize: 10,
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
                   Text(
                     'drag or tap',
                     style: GoogleFonts.fraunces(
@@ -489,7 +540,13 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                       color: AppColors.onSurfaceVariant.withValues(alpha: 0.7),
                     ),
                   ),
-                  Text('ALL OUT', style: AppTypography.labelSmall.copyWith(fontSize: 10, color: const Color(0xFFDE7062))),
+                  Text(
+                    'ALL OUT',
+                    style: AppTypography.labelSmall.copyWith(
+                      fontSize: 10,
+                      color: const Color(0xFFDE7062),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 48),
@@ -497,7 +554,11 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
               // Private Notes
               Row(
                 children: [
-                  const Icon(Icons.lock_outline, size: 14, color: AppColors.onSurfaceVariant),
+                  const Icon(
+                    Icons.lock_outline,
+                    size: 14,
+                    color: AppColors.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     'PRIVATE NOTES',
@@ -517,7 +578,9 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                 style: AppTypography.bodyLarge,
                 decoration: InputDecoration(
                   hintText: 'What felt off? What clicked?',
-                  hintStyle: AppTypography.bodyMedium.copyWith(color: AppColors.outlineVariant),
+                  hintStyle: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.outlineVariant,
+                  ),
                   fillColor: Colors.transparent,
                   contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   border: const UnderlineInputBorder(
@@ -527,7 +590,10 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                     borderSide: BorderSide(color: AppColors.outlineVariant),
                   ),
                   focusedBorder: const UnderlineInputBorder(
-                    borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+                    borderSide: BorderSide(
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
                   ),
                 ),
               ),
@@ -549,7 +615,10 @@ class _WorkoutFeedbackScreenState extends State<WorkoutFeedbackScreen> {
                 runSpacing: 8,
                 children: widget.affectedMuscleGroups.map((muscle) {
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceContainerHigh,
                       borderRadius: BorderRadius.circular(99),

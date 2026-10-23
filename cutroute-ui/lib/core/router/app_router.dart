@@ -16,14 +16,8 @@ import '../../screens/muscle_recovery_screen.dart';
 final GoRouter appRouter = GoRouter(
   initialLocation: '/', // Start at Welcome Screen
   routes: [
-    GoRoute(
-      path: '/',
-      builder: (context, state) => const WelcomeScreen(),
-    ),
-    GoRoute(
-      path: '/signup',
-      builder: (context, state) => const SignUpScreen(),
-    ),
+    GoRoute(path: '/', builder: (context, state) => const WelcomeScreen()),
+    GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
     GoRoute(
       path: '/onboarding',
       builder: (context, state) => const OnboardingScreen(),
@@ -54,10 +48,14 @@ final GoRouter appRouter = GoRouter(
         final extra = state.extra as Map<String, dynamic>?;
         return WorkoutFeedbackScreen(
           durationMinutes: extra?['durationMinutes'] as int? ?? 48,
-          totalVolumeKg: (extra?['totalVolumeKg'] as num?)?.toDouble() ?? 7420.0,
+          totalVolumeKg:
+              (extra?['totalVolumeKg'] as num?)?.toDouble() ?? 7420.0,
           setsCompleted: extra?['setsCompleted'] as int? ?? 18,
           setsTotal: extra?['setsTotal'] as int? ?? 18,
-          affectedMuscleGroups: List<String>.from(extra?['affectedMuscleGroups'] as List? ?? const ['Abs', 'Obliques', 'Lower Back']),
+          affectedMuscleGroups: List<String>.from(
+            extra?['affectedMuscleGroups'] as List? ??
+                const ['Abs', 'Obliques', 'Lower Back'],
+          ),
         );
       },
     ),

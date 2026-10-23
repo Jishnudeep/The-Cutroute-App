@@ -68,7 +68,9 @@ class AppPurposeScreen extends StatelessWidget {
                           value: 0.5,
                           minHeight: 4,
                           backgroundColor: AppColors.surfaceContainerHighest,
-                          valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                          valueColor: const AlwaysStoppedAnimation(
+                            AppColors.primary,
+                          ),
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ],
@@ -123,7 +125,11 @@ class AppPurposeScreen extends StatelessWidget {
 
                   TextButton.icon(
                     onPressed: () {},
-                    icon: const Icon(Icons.help_outline, size: 20, color: AppColors.onSurfaceVariant),
+                    icon: const Icon(
+                      Icons.help_outline,
+                      size: 20,
+                      color: AppColors.onSurfaceVariant,
+                    ),
                     label: Text(
                       'How do calculations work?',
                       style: AppTypography.bodyMedium,
@@ -158,7 +164,9 @@ class AppPurposeScreen extends StatelessWidget {
         : 'Get personalized targets and deficit calculations. Ideal for weight loss, muscle gain, or performance milestones.';
     final icon = isOption1 ? Icons.insights : Icons.track_changes;
     final iconColor = isOption1 ? AppColors.primary : Colors.white;
-    final iconBgColor = isOption1 ? AppColors.surfaceContainerHighest : AppColors.primaryContainer;
+    final iconBgColor = isOption1
+        ? AppColors.surfaceContainerHighest
+        : AppColors.primaryContainer;
 
     return KineticCard(
       isInteractive: true,
@@ -189,7 +197,7 @@ class AppPurposeScreen extends StatelessWidget {
                       color: AppColors.primary.withValues(alpha: 0.15),
                       blurRadius: 60,
                       spreadRadius: 20,
-                    )
+                    ),
                   ],
                 ),
               ),
@@ -205,10 +213,12 @@ class AppPurposeScreen extends StatelessWidget {
                   boxShadow: !isOption1
                       ? [
                           BoxShadow(
-                            color: AppColors.primaryContainer.withValues(alpha: 0.4),
+                            color: AppColors.primaryContainer.withValues(
+                              alpha: 0.4,
+                            ),
                             blurRadius: 15,
                             offset: const Offset(0, 4),
-                          )
+                          ),
                         ]
                       : [],
                 ),
@@ -217,13 +227,12 @@ class AppPurposeScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Text(
                 title,
-                style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                style: AppTypography.titleLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 12),
-              Text(
-                description,
-                style: AppTypography.bodyMedium,
-              ),
+              Text(description, style: AppTypography.bodyMedium),
               const SizedBox(height: 24),
               Row(
                 children: [
@@ -235,7 +244,11 @@ class AppPurposeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const Icon(Icons.arrow_forward, size: 16, color: AppColors.primary),
+                  const Icon(
+                    Icons.arrow_forward,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                 ],
               ),
             ],

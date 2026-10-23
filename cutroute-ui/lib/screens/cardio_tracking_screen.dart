@@ -23,7 +23,8 @@ class CardioTrackingScreen extends StatelessWidget {
         title: Row(
           children: [
             const KineticProfileAvatar(
-              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBCu9Rz-O7-O7-O7',
+              imageUrl:
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuBCu9Rz-O7-O7-O7',
               size: 32,
             ),
             const SizedBox(width: 12),
@@ -46,7 +47,12 @@ class CardioTrackingScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 120),
+        padding: const EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: 120,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -89,12 +95,17 @@ class CardioTrackingScreen extends StatelessWidget {
                     children: [
                       Text(
                         'Total Steps',
-                        style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant),
+                        style: AppTypography.labelSmall.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         '8,420',
-                        style: AppTypography.displaySmall.copyWith(fontSize: 48, fontWeight: FontWeight.w900),
+                        style: AppTypography.displaySmall.copyWith(
+                          fontSize: 48,
+                          fontWeight: FontWeight.w900,
+                        ),
                       ),
                     ],
                   ),
@@ -106,14 +117,24 @@ class CardioTrackingScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: List.generate(7, (index) {
-                        final height = [20.0, 35.0, 25.0, 45.0, 30.0, 50.0, 40.0][index];
+                        final height = [
+                          20.0,
+                          35.0,
+                          25.0,
+                          45.0,
+                          30.0,
+                          50.0,
+                          40.0,
+                        ][index];
                         final isToday = index == 6;
                         return Container(
                           width: 8,
                           height: height,
                           margin: const EdgeInsets.only(left: 4),
                           decoration: BoxDecoration(
-                            color: isToday ? AppColors.primary : AppColors.primary.withValues(alpha: 0.2),
+                            color: isToday
+                                ? AppColors.primary
+                                : AppColors.primary.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         );
@@ -125,9 +146,13 @@ class CardioTrackingScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Row(
                 children: [
-                  Expanded(child: _buildMiniStat('Duration', '42 min', Icons.timer)),
+                  Expanded(
+                    child: _buildMiniStat('Duration', '42 min', Icons.timer),
+                  ),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildMiniStat('Intensity', 'Moderate', Icons.bolt)),
+                  Expanded(
+                    child: _buildMiniStat('Intensity', 'Moderate', Icons.bolt),
+                  ),
                 ],
               ),
             ],
@@ -153,14 +178,19 @@ class CardioTrackingScreen extends StatelessWidget {
               const SizedBox(width: 4),
               Text(
                 label.toUpperCase(),
-                style: AppTypography.labelSmall.copyWith(fontSize: 8, color: AppColors.onSurfaceVariant),
+                style: AppTypography.labelSmall.copyWith(
+                  fontSize: 8,
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
             value,
-            style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+            style: AppTypography.bodyLarge.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ],
       ),
@@ -187,7 +217,9 @@ class CardioTrackingScreen extends StatelessWidget {
             children: [
               Text(
                 'Activity Type',
-                style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant),
+                style: AppTypography.labelSmall.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(
@@ -195,17 +227,29 @@ class CardioTrackingScreen extends StatelessWidget {
                 runSpacing: 12,
                 alignment: WrapAlignment.start,
                 children: [
-                   Container(
+                  Container(
                     constraints: const BoxConstraints(minWidth: 70),
-                    child: _buildActivityIcon(Icons.directions_walk, 'Walking', true),
+                    child: _buildActivityIcon(
+                      Icons.directions_walk,
+                      'Walking',
+                      true,
+                    ),
                   ),
                   Container(
                     constraints: const BoxConstraints(minWidth: 70),
-                    child: _buildActivityIcon(Icons.directions_run, 'Running', false),
+                    child: _buildActivityIcon(
+                      Icons.directions_run,
+                      'Running',
+                      false,
+                    ),
                   ),
                   Container(
                     constraints: const BoxConstraints(minWidth: 70),
-                    child: _buildActivityIcon(Icons.pedal_bike, 'Cycling', false),
+                    child: _buildActivityIcon(
+                      Icons.pedal_bike,
+                      'Cycling',
+                      false,
+                    ),
                   ),
                   Container(
                     constraints: const BoxConstraints(minWidth: 70),
@@ -222,7 +266,9 @@ class CardioTrackingScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Duration (min)',
-                          style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant),
+                          style: AppTypography.labelSmall.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         KineticInput(
@@ -239,7 +285,9 @@ class CardioTrackingScreen extends StatelessWidget {
                       children: [
                         Text(
                           'Intensity',
-                          style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant),
+                          style: AppTypography.labelSmall.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
                         ),
                         const SizedBox(height: 8),
                         Container(
@@ -256,9 +304,16 @@ class CardioTrackingScreen extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text('Moderate', style: AppTypography.bodyLarge),
+                                Text(
+                                  'Moderate',
+                                  style: AppTypography.bodyLarge,
+                                ),
                                 const SizedBox(width: 8),
-                                const Icon(Icons.expand_more, color: AppColors.onSurfaceVariant, size: 20),
+                                const Icon(
+                                  Icons.expand_more,
+                                  color: AppColors.onSurfaceVariant,
+                                  size: 20,
+                                ),
                               ],
                             ),
                           ),
@@ -275,12 +330,17 @@ class CardioTrackingScreen extends StatelessWidget {
                   backgroundColor: AppColors.primary,
                   foregroundColor: AppColors.onPrimary,
                   minimumSize: const Size(double.infinity, 56),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                   elevation: 0,
                 ),
                 child: Text(
                   'Record Activity',
-                  style: AppTypography.displaySmall.copyWith(fontSize: 16, fontWeight: FontWeight.bold),
+                  style: AppTypography.displaySmall.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -297,14 +357,21 @@ class CardioTrackingScreen extends StatelessWidget {
           width: 56,
           height: 56,
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary.withValues(alpha: 0.1) : AppColors.surfaceContainerLow,
+            color: isSelected
+                ? AppColors.primary.withValues(alpha: 0.1)
+                : AppColors.surfaceContainerLow,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: isSelected ? AppColors.primary.withValues(alpha: 0.5) : Colors.transparent,
+              color: isSelected
+                  ? AppColors.primary.withValues(alpha: 0.5)
+                  : Colors.transparent,
               width: 1,
             ),
           ),
-          child: Icon(icon, color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant),
+          child: Icon(
+            icon,
+            color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
@@ -338,7 +405,9 @@ class CardioTrackingScreen extends StatelessWidget {
               padding: const EdgeInsets.all(40),
               child: Text(
                 'No sessions logged this week.',
-                style: AppTypography.bodyLarge.copyWith(color: AppColors.onSurfaceVariant),
+                style: AppTypography.bodyLarge.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -347,7 +416,9 @@ class CardioTrackingScreen extends StatelessWidget {
   }
 
   Widget _buildCardioLog(CardioSession session) {
-    final icon = session.activityType == ActivityType.running ? Icons.directions_run : Icons.directions_walk;
+    final icon = session.activityType == ActivityType.running
+        ? Icons.directions_run
+        : Icons.directions_walk;
 
     return KineticCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -369,13 +440,18 @@ class CardioTrackingScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  session.activityType.name[0].toUpperCase() + session.activityType.name.substring(1),
-                  style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                  session.activityType.name[0].toUpperCase() +
+                      session.activityType.name.substring(1),
+                  style: AppTypography.bodyLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${session.durationMinutes} minutes • ${session.intensity.name.toUpperCase()}',
-                  style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant),
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
@@ -385,11 +461,17 @@ class CardioTrackingScreen extends StatelessWidget {
             children: [
               Text(
                 '${session.caloriesBurned}',
-                style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold, color: AppColors.primary),
+                style: AppTypography.bodyLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
               ),
               Text(
                 'kcal',
-                style: AppTypography.labelSmall.copyWith(color: AppColors.onSurfaceVariant, fontSize: 10),
+                style: AppTypography.labelSmall.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  fontSize: 10,
+                ),
               ),
             ],
           ),

@@ -1,0 +1,278 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
+import 'package:cutroute/core/api/api_client.dart';
+import 'package:cutroute/core/api/api_config.dart';
+import 'package:cutroute/core/api/api_exception.dart';
+import 'package:cutroute/core/api/token_store.dart';
+
+class MockAdapter implements HttpClientAdapter {
+  final Future<ResponseBody> Function(RequestOptions options) handler;
+
+  MockAdapter(this.handler);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return handler(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+void main() {
+  group('ApiConfig', () {
+    test('baseUrl defaults to http://10.0.2.2:8000', () {
+      expect(ApiConfig.baseUrl, 'http://10.0.2.2:8000');
+    });
+  });
+
+  group('ApiClient', () {
+    late InMemoryTokenStore tokenStore;
+
+    setUp(() {
+      tokenStore = InMemoryTokenStore();
+    });
+
+    test('headers include Authorization and X-Timezone', () async {
+      await tokenStore.write(
+        const Tokens(
+          access: 'initial-access-token',
+          refresh: 'initial-refresh-token',
+        ),
+      );
+
+      RequestOptions? recordedOptions;
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+      dio.httpClientAdapter = MockAdapter((options) async {
+        recordedOptions = options;
+        return ResponseBody.fromString(
+          jsonEncode({'data': 'ok'}),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+
+      final client = ApiClient(
+        dio: dio,
+        store: tokenStore,
+        refresh: (_) async => throw UnimplementedError(),
+        onSignedOut: () {},
+        timezone: 'Asia/Kolkata',
+      );
+
+      final res = await client.getJson('/test');
+      expect(res, {'data': 'ok'});
+      expect(
+        recordedOptions?.headers['Authorization'],
+        'Bearer initial-access-token',
+      );
+      expect(recordedOptions?.headers['X-Timezone'], 'Asia/Kolkata');
+    });
+
+    test(
+      '401 then 200 results in one refresh and retry with same JSON body',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'expired-access', refresh: 'valid-refresh'),
+        );
+
+        var callCount = 0;
+        final recordedBodies = <dynamic>[];
+        final recordedAuthHeaders = <String?>[];
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+        dio.httpClientAdapter = MockAdapter((options) async {
+          callCount++;
+          recordedBodies.add(options.data);
+          recordedAuthHeaders.add(options.headers['Authorization'] as String?);
+
+          if (callCount == 1) {
+            // First attempt fails with 401
+            return ResponseBody.fromString(
+              jsonEncode({'detail': 'Token expired'}),
+              401,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          } else {
+            // Retry succeeds with 200
+            return ResponseBody.fromString(
+              jsonEncode({'result': 'success'}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+        });
+
+        var refreshCallCount = 0;
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (refresh) async {
+            refreshCallCount++;
+            expect(refresh, 'valid-refresh');
+            return const Tokens(
+              access: 'new-access-token',
+              refresh: 'new-refresh-token',
+            );
+          },
+          onSignedOut: () {},
+        );
+
+        final body = {'action': 'log_set', 'weight': 80.0};
+        final res = await client.postJson('/log', body);
+
+        expect(res, {'result': 'success'});
+        expect(refreshCallCount, 1);
+        expect(callCount, 2);
+        expect(recordedBodies.length, 2);
+        expect(recordedBodies[0], body);
+        expect(recordedBodies[1], body);
+        expect(recordedAuthHeaders[0], 'Bearer expired-access');
+        expect(recordedAuthHeaders[1], 'Bearer new-access-token');
+
+        // Verify token store updated
+        final updatedTokens = await tokenStore.read();
+        expect(updatedTokens?.access, 'new-access-token');
+        expect(updatedTokens?.refresh, 'new-refresh-token');
+      },
+    );
+
+    test('two simultaneous 401s trigger only one refresh call', () async {
+      await tokenStore.write(
+        const Tokens(access: 'expired-access', refresh: 'valid-refresh'),
+      );
+
+      var requestCount = 0;
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+      dio.httpClientAdapter = MockAdapter((options) async {
+        requestCount++;
+        final currentAuth = options.headers['Authorization'];
+        if (currentAuth == 'Bearer expired-access') {
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Token expired'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        } else {
+          return ResponseBody.fromString(
+            jsonEncode({'data': 'ok'}),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        }
+      });
+
+      var refreshCalls = 0;
+      final client = ApiClient(
+        dio: dio,
+        store: tokenStore,
+        refresh: (refresh) async {
+          refreshCalls++;
+          await Future.delayed(const Duration(milliseconds: 50));
+          return const Tokens(access: 'fresh-access', refresh: 'fresh-refresh');
+        },
+        onSignedOut: () {},
+      );
+
+      final results = await Future.wait<Map<String, dynamic>>([
+        client.getJson('/req1'),
+        client.getJson('/req2'),
+      ]);
+
+      expect(results[0], {'data': 'ok'});
+      expect(results[1], {'data': 'ok'});
+      expect(requestCount, 4); // 2 initial attempts + 2 retries
+      expect(refreshCalls, 1);
+    });
+
+    test('failed refresh clears store and calls onSignedOut once', () async {
+      await tokenStore.write(
+        const Tokens(access: 'bad-access', refresh: 'bad-refresh'),
+      );
+
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+      dio.httpClientAdapter = MockAdapter((options) async {
+        return ResponseBody.fromString(
+          jsonEncode({'detail': 'Invalid token'}),
+          401,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+
+      var signedOutCalls = 0;
+      final client = ApiClient(
+        dio: dio,
+        store: tokenStore,
+        refresh: (_) async => throw Exception('Refresh failed: invalid grant'),
+        onSignedOut: () {
+          signedOutCalls++;
+        },
+      );
+
+      expect(() => client.getJson('/secure'), throwsA(isA<ApiException>()));
+
+      // Wait a tick for async error handling
+      await Future.delayed(const Duration(milliseconds: 10));
+
+      expect(signedOutCalls, 1);
+      final tokensAfter = await tokenStore.read();
+      expect(tokensAfter, isNull);
+    });
+
+    test(
+      '422 body with detail becomes ApiException with that message',
+      () async {
+        final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+        dio.httpClientAdapter = MockAdapter((options) async {
+          return ResponseBody.fromString(
+            jsonEncode({
+              'detail': 'Target weight cannot be greater than current weight',
+            }),
+            422,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (_) async => throw UnimplementedError(),
+          onSignedOut: () {},
+        );
+
+        expect(
+          () => client.postJson('/calculate', {}),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 422)
+                .having(
+                  (e) => e.message,
+                  'message',
+                  'Target weight cannot be greater than current weight',
+                ),
+          ),
+        );
+      },
+    );
+  });
+}

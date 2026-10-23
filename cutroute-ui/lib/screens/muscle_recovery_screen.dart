@@ -18,21 +18,36 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
 
   // Custom recovery advice dictionary
   final Map<String, String> _muscleAdvice = {
-    'chest': 'Push possible, but keep intensity moderate. Spare accessory fatigue.',
-    'back': 'Latissimus tissue is in late recovery. Choose vertical pulls over heavy rows.',
-    'lats': 'Push possible, but not optimal. Consider light accessory work or switch to fresh group.',
-    'traps': 'Upper traps fatigued. Avoid heavy overhead presses or direct shrugging today.',
-    'shoulders': 'Anterior delts partially fatigued. Keep press angles low or switch to side raises.',
-    'rear delts': 'Posterior chain is recovering. Pull-aparts are acceptable, heavy rows are not.',
-    'lower back': 'Spine stabilisers have high fatigue load. Avoid deadlifts or back squats.',
-    'glutes': 'Glutes are mostly fresh. Heavy leg compounds can be targeted safely.',
-    'quads': 'Quadriceps are fully primed. High volume squatting or leg pressing is recommended.',
-    'hamstrings': 'Posterior chain is fresh and elastic. Ready for high-intensity work.',
-    'biceps': 'Biceps are partially fatigued. Avoid heavy pull-ups; light curling is fine.',
-    'triceps': 'Triceps are in recovery window. Focus on chest work, limit direct extensions.',
-    'forearms': 'Grip strength fully restored. Ready for heavy pulling compounds.',
-    'abs': 'Core stabilisers are recovering. Focus on isometric holds rather than flexion.',
-    'obliques': 'Rotational core tissue is fresh. High stability exercises can be performed.',
+    'chest':
+        'Push possible, but keep intensity moderate. Spare accessory fatigue.',
+    'back':
+        'Latissimus tissue is in late recovery. Choose vertical pulls over heavy rows.',
+    'lats':
+        'Push possible, but not optimal. Consider light accessory work or switch to fresh group.',
+    'traps':
+        'Upper traps fatigued. Avoid heavy overhead presses or direct shrugging today.',
+    'shoulders':
+        'Anterior delts partially fatigued. Keep press angles low or switch to side raises.',
+    'rear delts':
+        'Posterior chain is recovering. Pull-aparts are acceptable, heavy rows are not.',
+    'lower back':
+        'Spine stabilisers have high fatigue load. Avoid deadlifts or back squats.',
+    'glutes':
+        'Glutes are mostly fresh. Heavy leg compounds can be targeted safely.',
+    'quads':
+        'Quadriceps are fully primed. High volume squatting or leg pressing is recommended.',
+    'hamstrings':
+        'Posterior chain is fresh and elastic. Ready for high-intensity work.',
+    'biceps':
+        'Biceps are partially fatigued. Avoid heavy pull-ups; light curling is fine.',
+    'triceps':
+        'Triceps are in recovery window. Focus on chest work, limit direct extensions.',
+    'forearms':
+        'Grip strength fully restored. Ready for heavy pulling compounds.',
+    'abs':
+        'Core stabilisers are recovering. Focus on isometric holds rather than flexion.',
+    'obliques':
+        'Rotational core tissue is fresh. High stability exercises can be performed.',
     'calves': 'Calf complex is fully recovered. Ready for direct loading.',
   };
 
@@ -88,14 +103,23 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     // Derived statistics
-    int freshCount = MockData.muscleRecoveryStates.where((m) => m.recoveryPct >= 85.0).length;
-    int fatiguedCount = MockData.muscleRecoveryStates.where((m) => m.recoveryPct < 55.0).length;
+    int freshCount = MockData.muscleRecoveryStates
+        .where((m) => m.recoveryPct >= 85.0)
+        .length;
+    int fatiguedCount = MockData.muscleRecoveryStates
+        .where((m) => m.recoveryPct < 55.0)
+        .length;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.only(left: 24, right: 24, top: 16, bottom: 40),
+          padding: const EdgeInsets.only(
+            left: 24,
+            right: 24,
+            top: 16,
+            bottom: 40,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -112,7 +136,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                         color: AppColors.surfaceContainerHigh,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.arrow_back, color: AppColors.onSurface, size: 22),
+                      child: const Icon(
+                        Icons.arrow_back,
+                        color: AppColors.onSurface,
+                        size: 22,
+                      ),
                     ),
                   ),
                   Text(
@@ -131,7 +159,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                       color: AppColors.surfaceContainerHigh,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.info_outline, color: AppColors.onSurface, size: 20),
+                    child: const Icon(
+                      Icons.info_outline,
+                      color: AppColors.onSurface,
+                      size: 20,
+                    ),
                   ),
                 ],
               ),
@@ -171,7 +203,10 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
               const SizedBox(height: 16),
               Text(
                 'Muscle recovery is tracked from your last session — intensity and volume included. Train ready tissue, spare the fatigued.',
-                style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant, height: 1.4),
+                style: AppTypography.bodyMedium.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 32),
 
@@ -179,15 +214,30 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: _buildSummaryCard('Last Trained', '18h', 'ago', AppColors.onSurfaceVariant),
+                    child: _buildSummaryCard(
+                      'Last Trained',
+                      '18h',
+                      'ago',
+                      AppColors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _buildSummaryCard('Fresh', '$freshCount', 'groups', AppColors.secondary),
+                    child: _buildSummaryCard(
+                      'Fresh',
+                      '$freshCount',
+                      'groups',
+                      AppColors.secondary,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: _buildSummaryCard('Fatigued', '$fatiguedCount', 'groups', AppColors.tertiary),
+                    child: _buildSummaryCard(
+                      'Fatigued',
+                      '$fatiguedCount',
+                      'groups',
+                      AppColors.tertiary,
+                    ),
                   ),
                 ],
               ),
@@ -205,8 +255,16 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                     ),
                     child: Row(
                       children: [
-                        _buildTabButton('Silhouette', _showSilhouette, () => setState(() => _showSilhouette = true)),
-                        _buildTabButton('Breakdown', !_showSilhouette, () => setState(() => _showSilhouette = false)),
+                        _buildTabButton(
+                          'Silhouette',
+                          _showSilhouette,
+                          () => setState(() => _showSilhouette = true),
+                        ),
+                        _buildTabButton(
+                          'Breakdown',
+                          !_showSilhouette,
+                          () => setState(() => _showSilhouette = false),
+                        ),
                       ],
                     ),
                   ),
@@ -226,7 +284,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                         style: GoogleFonts.fraunces(
                           fontStyle: FontStyle.italic,
                           fontSize: 12,
-                          color: AppColors.onSurfaceVariant.withValues(alpha: 0.8),
+                          color: AppColors.onSurfaceVariant.withValues(
+                            alpha: 0.8,
+                          ),
                         ),
                       ),
                     ],
@@ -300,7 +360,10 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                     const SizedBox(height: 12),
                     Text(
                       "Your posterior chain absorbed the hardest effort this week. Upper-body push is the path of least interference for progression.",
-                      style: AppTypography.bodySmall.copyWith(color: AppColors.onSurfaceVariant, height: 1.4),
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        height: 1.4,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     Row(
@@ -315,7 +378,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                           ),
                         ),
                         const SizedBox(width: 4),
-                        const Icon(Icons.arrow_forward, color: AppColors.primary, size: 14),
+                        const Icon(
+                          Icons.arrow_forward,
+                          color: AppColors.primary,
+                          size: 14,
+                        ),
                       ],
                     ),
                   ],
@@ -328,7 +395,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
     );
   }
 
-  Widget _buildSilhouettePane(TextTheme textTheme, String status, Color statusColor) {
+  Widget _buildSilhouettePane(
+    TextTheme textTheme,
+    String status,
+    Color statusColor,
+  ) {
     return Column(
       children: [
         // Silhouette Bodies Card
@@ -374,17 +445,49 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(width: 5, height: 5, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.tertiary)),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.tertiary,
+                            ),
+                          ),
                           const SizedBox(width: 4),
-                          Text('FATIGUED', style: AppTypography.labelSmall.copyWith(fontSize: 9, color: AppColors.tertiary)),
+                          Text(
+                            'FATIGUED',
+                            style: AppTypography.labelSmall.copyWith(
+                              fontSize: 9,
+                              color: AppColors.tertiary,
+                            ),
+                          ),
                         ],
                       ),
-                      Text('RECOVERING', style: AppTypography.labelSmall.copyWith(fontSize: 9, color: AppColors.onSurfaceVariant)),
+                      Text(
+                        'RECOVERING',
+                        style: AppTypography.labelSmall.copyWith(
+                          fontSize: 9,
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
                       Row(
                         children: [
-                          Text('FRESH', style: AppTypography.labelSmall.copyWith(fontSize: 9, color: AppColors.secondary)),
+                          Text(
+                            'FRESH',
+                            style: AppTypography.labelSmall.copyWith(
+                              fontSize: 9,
+                              color: AppColors.secondary,
+                            ),
+                          ),
                           const SizedBox(width: 4),
-                          Container(width: 5, height: 5, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.secondary)),
+                          Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.secondary,
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -407,7 +510,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
     final hoursSince = state.lastTrainedAt != null
         ? '${DateTime.now().difference(state.lastTrainedAt!).inHours}h'
         : '--h';
-    final hoursFull = state.fullRecoveryAt != null && state.fullRecoveryAt!.isAfter(DateTime.now())
+    final hoursFull =
+        state.fullRecoveryAt != null &&
+            state.fullRecoveryAt!.isAfter(DateTime.now())
         ? 'in ${state.fullRecoveryAt!.difference(DateTime.now()).inHours}h'
         : 'Fully recovered';
 
@@ -442,7 +547,10 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(99),
@@ -522,10 +630,21 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
 
           // Stats
           _buildFocusDetailRow('Last Trained', hoursSince),
-          const Divider(color: AppColors.outlineVariant, height: 1, thickness: 0.5),
+          const Divider(
+            color: AppColors.outlineVariant,
+            height: 1,
+            thickness: 0.5,
+          ),
           _buildFocusDetailRow('Estimated Full', hoursFull),
-          const Divider(color: AppColors.outlineVariant, height: 1, thickness: 0.5),
-          _buildFocusDetailRow('Last Effort', state.lastRpe != null ? '${state.lastRpe}/10' : '--/10'),
+          const Divider(
+            color: AppColors.outlineVariant,
+            height: 1,
+            thickness: 0.5,
+          ),
+          _buildFocusDetailRow(
+            'Last Effort',
+            state.lastRpe != null ? '${state.lastRpe}/10' : '--/10',
+          ),
           const SizedBox(height: 24),
 
           // Advisory Card Inside Focus
@@ -538,7 +657,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.psychology, color: AppColors.primary, size: 20),
+                const Icon(
+                  Icons.psychology,
+                  color: AppColors.primary,
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -553,7 +676,8 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                           ),
                           children: [
                             TextSpan(
-                              text: '${_muscleAdvice[state.muscleGroup.toLowerCase().replaceAll('_', ' ')] ?? "Train when ready."} ',
+                              text:
+                                  '${_muscleAdvice[state.muscleGroup.toLowerCase().replaceAll('_', ' ')] ?? "Train when ready."} ',
                               style: GoogleFonts.fraunces(
                                 fontStyle: FontStyle.italic,
                                 color: AppColors.onSurface,
@@ -602,9 +726,11 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
   Widget _buildSilhouetteColumn(String label, bool isAnterior) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double width = (constraints.maxWidth > 140.0) ? 140.0 : constraints.maxWidth;
+        final double width = (constraints.maxWidth > 140.0)
+            ? 140.0
+            : constraints.maxWidth;
         final double height = width * (356.0 / 140.0);
-        
+
         return Column(
           children: [
             Text(
@@ -622,9 +748,15 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                 final Offset localOffset = details.localPosition;
                 final double scaleX = width / 220.0;
                 final double scaleY = height / 560.0;
-                final Offset normalizedOffset = Offset(localOffset.dx / scaleX, localOffset.dy / scaleY);
-                
-                final tappedMuscle = _detectMuscleTapped(normalizedOffset, isAnterior);
+                final Offset normalizedOffset = Offset(
+                  localOffset.dx / scaleX,
+                  localOffset.dy / scaleY,
+                );
+
+                final tappedMuscle = _detectMuscleTapped(
+                  normalizedOffset,
+                  isAnterior,
+                );
                 if (tappedMuscle != null) {
                   setState(() {
                     _selectedMuscle = tappedMuscle;
@@ -632,7 +764,8 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                 }
               },
               child: Semantics(
-                label: '$label muscle recovery silhouette diagram. Tap parts to select muscle in focus.',
+                label:
+                    '$label muscle recovery silhouette diagram. Tap parts to select muscle in focus.',
                 child: CustomPaint(
                   size: Size(width, height),
                   painter: SilhouettePainter(
@@ -645,37 +778,86 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
             ),
           ],
         );
-      }
+      },
     );
   }
 
   String? _detectMuscleTapped(Offset localOffset, bool isAnterior) {
     if (isAnterior) {
-      if (_getShoulderPath(true).contains(localOffset) || _getShoulderPath(false).contains(localOffset)) return 'Shoulders';
-      if (_getChestPath(true).contains(localOffset) || _getChestPath(false).contains(localOffset)) return 'Chest';
-      if (_getAbsPath().contains(localOffset)) return 'Abs';
-      if (_getObliquesPath(true).contains(localOffset) || _getObliquesPath(false).contains(localOffset)) return 'Obliques';
-      if (_getBicepsPath(true).contains(localOffset) || _getBicepsPath(false).contains(localOffset)) return 'Biceps';
-      if (_getForearmsPath(true).contains(localOffset) || _getForearmsPath(false).contains(localOffset)) return 'Forearms';
-      if (_getQuadsPath(true).contains(localOffset) || _getQuadsPath(false).contains(localOffset)) return 'Quads';
-      if (_getCalvesPath(true, true).contains(localOffset) || _getCalvesPath(false, true).contains(localOffset)) return 'Calves';
+      if (_getShoulderPath(true).contains(localOffset) ||
+          _getShoulderPath(false).contains(localOffset)) {
+        return 'Shoulders';
+      }
+      if (_getChestPath(true).contains(localOffset) ||
+          _getChestPath(false).contains(localOffset)) {
+        return 'Chest';
+      }
+      if (_getAbsPath().contains(localOffset)) {
+        return 'Abs';
+      }
+      if (_getObliquesPath(true).contains(localOffset) ||
+          _getObliquesPath(false).contains(localOffset)) {
+        return 'Obliques';
+      }
+      if (_getBicepsPath(true).contains(localOffset) ||
+          _getBicepsPath(false).contains(localOffset)) {
+        return 'Biceps';
+      }
+      if (_getForearmsPath(true).contains(localOffset) ||
+          _getForearmsPath(false).contains(localOffset)) {
+        return 'Forearms';
+      }
+      if (_getQuadsPath(true).contains(localOffset) ||
+          _getQuadsPath(false).contains(localOffset)) {
+        return 'Quads';
+      }
+      if (_getCalvesPath(true, true).contains(localOffset) ||
+          _getCalvesPath(false, true).contains(localOffset)) {
+        return 'Calves';
+      }
     } else {
-      if (_getTrapsPath().contains(localOffset)) return 'Traps';
-      if (_getRearDeltsPath(true).contains(localOffset) || _getRearDeltsPath(false).contains(localOffset)) return 'Rear Delts';
-      if (_getLatsPath(true).contains(localOffset) || _getLatsPath(false).contains(localOffset)) return 'Lats';
-      if (_getLowerBackPath().contains(localOffset)) return 'Lower Back';
-      if (_getTricepsPath(true).contains(localOffset) || _getTricepsPath(false).contains(localOffset)) return 'Triceps';
-      if (_getForearmsPath(true).contains(localOffset) || _getForearmsPath(false).contains(localOffset)) return 'Forearms';
-      if (_getGlutesPath(true).contains(localOffset) || _getGlutesPath(false).contains(localOffset)) return 'Glutes';
-      if (_getHamstringsPath(true).contains(localOffset) || _getHamstringsPath(false).contains(localOffset)) return 'Hamstrings';
-      if (_getCalvesPath(true, false).contains(localOffset) || _getCalvesPath(false, false).contains(localOffset)) return 'Calves';
+      if (_getTrapsPath().contains(localOffset)) {
+        return 'Traps';
+      }
+      if (_getRearDeltsPath(true).contains(localOffset) ||
+          _getRearDeltsPath(false).contains(localOffset)) {
+        return 'Rear Delts';
+      }
+      if (_getLatsPath(true).contains(localOffset) ||
+          _getLatsPath(false).contains(localOffset)) {
+        return 'Lats';
+      }
+      if (_getLowerBackPath().contains(localOffset)) {
+        return 'Lower Back';
+      }
+      if (_getTricepsPath(true).contains(localOffset) ||
+          _getTricepsPath(false).contains(localOffset)) {
+        return 'Triceps';
+      }
+      if (_getForearmsPath(true).contains(localOffset) ||
+          _getForearmsPath(false).contains(localOffset)) {
+        return 'Forearms';
+      }
+      if (_getGlutesPath(true).contains(localOffset) ||
+          _getGlutesPath(false).contains(localOffset)) {
+        return 'Glutes';
+      }
+      if (_getHamstringsPath(true).contains(localOffset) ||
+          _getHamstringsPath(false).contains(localOffset)) {
+        return 'Hamstrings';
+      }
+      if (_getCalvesPath(true, false).contains(localOffset) ||
+          _getCalvesPath(false, false).contains(localOffset)) {
+        return 'Calves';
+      }
     }
     return null;
   }
 
   Widget _buildBreakdownPane() {
-    final sortedStates = List<MuscleRecoveryState>.from(MockData.muscleRecoveryStates)
-      ..sort((a, b) => a.recoveryPct.compareTo(b.recoveryPct));
+    final sortedStates = List<MuscleRecoveryState>.from(
+      MockData.muscleRecoveryStates,
+    )..sort((a, b) => a.recoveryPct.compareTo(b.recoveryPct));
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
@@ -704,7 +886,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                   const SizedBox(height: 4),
                   Text(
                     'By Muscle Group',
-                    style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                    style: AppTypography.titleLarge.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ],
               ),
@@ -731,7 +915,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
               final detailHours = item.lastTrainedAt != null
                   ? '${DateTime.now().difference(item.lastTrainedAt!).inHours}h since session'
                   : 'Not trained yet';
-              final recoveryTime = item.fullRecoveryAt != null && item.fullRecoveryAt!.isAfter(DateTime.now())
+              final recoveryTime =
+                  item.fullRecoveryAt != null &&
+                      item.fullRecoveryAt!.isAfter(DateTime.now())
                   ? 'Full in ${item.fullRecoveryAt!.difference(DateTime.now()).inHours}h'
                   : 'Ready';
 
@@ -753,11 +939,16 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                             children: [
                               Text(
                                 item.muscleGroup,
-                                style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                                style: AppTypography.bodyLarge.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                _muscleDescriptions[item.muscleGroup.toLowerCase().replaceAll('_', ' ')] ?? '',
+                                _muscleDescriptions[item.muscleGroup
+                                        .toLowerCase()
+                                        .replaceAll('_', ' ')] ??
+                                    '',
                                 style: GoogleFonts.fraunces(
                                   fontStyle: FontStyle.italic,
                                   fontSize: 11,
@@ -769,9 +960,14 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                           Row(
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
-                                  color: _getStatusChipColor(statusStr).withValues(alpha: 0.1),
+                                  color: _getStatusChipColor(
+                                    statusStr,
+                                  ).withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
@@ -827,17 +1023,22 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                         children: [
                           Text(
                             '$detailHours · effort ${item.lastRpe ?? "--"}/10',
-                            style: AppTypography.bodySmall.copyWith(fontSize: 11, color: AppColors.onSurfaceVariant),
+                            style: AppTypography.bodySmall.copyWith(
+                              fontSize: 11,
+                              color: AppColors.onSurfaceVariant,
+                            ),
                           ),
                           Text(
                             recoveryTime,
                             style: AppTypography.bodySmall.copyWith(
-                              fontSize: 11, 
-                              color: item.recoveryPct >= 85.0 ? AppColors.secondary : AppColors.onSurfaceVariant,
+                              fontSize: 11,
+                              color: item.recoveryPct >= 85.0
+                                  ? AppColors.secondary
+                                  : AppColors.onSurfaceVariant,
                             ),
                           ),
                         ],
-                      )
+                      ),
                     ],
                   ),
                 ),
@@ -873,7 +1074,12 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
     );
   }
 
-  Widget _buildSummaryCard(String title, String value, String unit, Color valueColor) {
+  Widget _buildSummaryCard(
+    String title,
+    String value,
+    String unit,
+    Color valueColor,
+  ) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -902,7 +1108,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
                 style: AppTypography.displaySmall.copyWith(
                   fontSize: 24,
                   fontWeight: FontWeight.w900,
-                  color: valueColor == AppColors.onSurfaceVariant ? null : valueColor,
+                  color: valueColor == AppColors.onSurfaceVariant
+                      ? null
+                      : valueColor,
                 ),
               ),
               const SizedBox(width: 2),
@@ -925,7 +1133,9 @@ class _MuscleRecoveryScreenState extends State<MuscleRecoveryScreen> {
 Path _getBodyOutline() {
   Path path = Path();
   // head
-  path.addOval(Rect.fromCenter(center: const Offset(110, 48), width: 60, height: 68));
+  path.addOval(
+    Rect.fromCenter(center: const Offset(110, 48), width: 60, height: 68),
+  );
   // neck
   path.moveTo(95, 78);
   path.quadraticBezierTo(110, 90, 125, 78);
@@ -996,7 +1206,8 @@ Path _getBodyOutline() {
 
 Path _getShoulderPath(bool isLeft) {
   final double cx = isLeft ? 72 : 148;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 118), width: 32, height: 26));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 118), width: 32, height: 26));
 }
 
 Path _getChestPath(bool isLeft) {
@@ -1018,9 +1229,24 @@ Path _getChestPath(bool isLeft) {
 
 Path _getAbsPath() {
   Path path = Path();
-  path.addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(99, 170, 22, 16), const Radius.circular(3)));
-  path.addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(99, 190, 22, 16), const Radius.circular(3)));
-  path.addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(99, 210, 22, 16), const Radius.circular(3)));
+  path.addRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(99, 170, 22, 16),
+      const Radius.circular(3),
+    ),
+  );
+  path.addRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(99, 190, 22, 16),
+      const Radius.circular(3),
+    ),
+  );
+  path.addRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(99, 210, 22, 16),
+      const Radius.circular(3),
+    ),
+  );
   return path;
 }
 
@@ -1043,12 +1269,14 @@ Path _getObliquesPath(bool isLeft) {
 
 Path _getBicepsPath(bool isLeft) {
   final double cx = isLeft ? 49 : 171;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 170), width: 20, height: 40));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 170), width: 20, height: 40));
 }
 
 Path _getForearmsPath(bool isLeft) {
   final double cx = isLeft ? 45 : 175;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 238), width: 18, height: 48));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 238), width: 18, height: 48));
 }
 
 Path _getQuadsPath(bool isLeft) {
@@ -1072,7 +1300,8 @@ Path _getCalvesPath(bool isLeft, bool isAnterior) {
   final double cx = isLeft ? 90 : 130;
   final double rx = isAnterior ? 14 : 16;
   final double ry = isAnterior ? 44 : 56;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 465), width: rx, height: ry));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 465), width: rx, height: ry));
 }
 
 Path _getTrapsPath() {
@@ -1087,7 +1316,8 @@ Path _getTrapsPath() {
 
 Path _getRearDeltsPath(bool isLeft) {
   final double cx = isLeft ? 72 : 148;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 118), width: 32, height: 26));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 118), width: 32, height: 26));
 }
 
 Path _getLatsPath(bool isLeft) {
@@ -1113,13 +1343,19 @@ Path _getLatsPath(bool isLeft) {
 
 Path _getLowerBackPath() {
   Path path = Path();
-  path.addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(95, 228, 30, 40), const Radius.circular(6)));
+  path.addRRect(
+    RRect.fromRectAndRadius(
+      const Rect.fromLTWH(95, 228, 30, 40),
+      const Radius.circular(6),
+    ),
+  );
   return path;
 }
 
 Path _getTricepsPath(bool isLeft) {
   final double cx = isLeft ? 49 : 171;
-  return Path()..addOval(Rect.fromCenter(center: Offset(cx, 170), width: 20, height: 44));
+  return Path()
+    ..addOval(Rect.fromCenter(center: Offset(cx, 170), width: 20, height: 44));
 }
 
 Path _getGlutesPath(bool isLeft) {
@@ -1285,7 +1521,12 @@ class SilhouettePainter extends CustomPainter {
 
       // Hamstrings
       _paintMuscle(canvas, _getHamstringsPath(true), 'Hamstrings', musclePaint);
-      _paintMuscle(canvas, _getHamstringsPath(false), 'Hamstrings', musclePaint);
+      _paintMuscle(
+        canvas,
+        _getHamstringsPath(false),
+        'Hamstrings',
+        musclePaint,
+      );
 
       // Calves
       _paintMuscle(canvas, _getCalvesPath(true, false), 'Calves', musclePaint);

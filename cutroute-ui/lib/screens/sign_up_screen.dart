@@ -70,7 +70,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     color: AppColors.primary.withValues(alpha: 0.05),
                     blurRadius: 100,
                     spreadRadius: 50,
-                  )
+                  ),
                 ],
               ),
             ),
@@ -89,19 +89,22 @@ class _SignUpScreenState extends State<SignUpScreen> {
                     color: AppColors.tertiary.withValues(alpha: 0.05),
                     blurRadius: 100,
                     spreadRadius: 50,
-                  )
+                  ),
                 ],
               ),
             ),
           ),
-          
+
           SafeArea(
             child: Row(
               children: [
                 Expanded(
                   child: Center(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 32,
+                      ),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 400),
                         child: Column(
@@ -158,10 +161,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                     children: [
                                       TextSpan(
                                         text: 'Sign In',
-                                        style: AppTypography.bodyMedium.copyWith(
-                                          color: AppColors.primary,
-                                          fontWeight: FontWeight.w600,
-                                        ),
+                                        style: AppTypography.bodyMedium
+                                            .copyWith(
+                                              color: AppColors.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                       ),
                                     ],
                                   ),
@@ -169,7 +173,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                               ),
                             ),
                             const SizedBox(height: 64),
-                            
+
                             // Performance First Banner
                             KineticCard(
                               padding: const EdgeInsets.all(16),
@@ -190,9 +194,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   const SizedBox(width: 16),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Text('Performance First', style: AppTypography.titleMedium),
+                                        Text(
+                                          'Performance First',
+                                          style: AppTypography.titleMedium,
+                                        ),
                                         Text(
                                           'Access personalized route analytics and metabolic tracking instantly.',
                                           style: AppTypography.labelSmall,
@@ -202,7 +210,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   ),
                                 ],
                               ),
-                            )
+                            ),
                           ],
                         ),
                       ),
@@ -229,12 +237,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                 fit: BoxFit.cover,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
-                                  return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+                                  return const Center(
+                                    child: CircularProgressIndicator(
+                                      color: AppColors.primary,
+                                    ),
+                                  );
                                 },
                                 errorBuilder: (context, error, stackTrace) {
                                   return Container(
                                     color: AppColors.surfaceContainerHighest,
-                                    child: const Icon(Icons.image, color: AppColors.onSurfaceVariant, size: 48),
+                                    child: const Icon(
+                                      Icons.image,
+                                      color: AppColors.onSurfaceVariant,
+                                      size: 48,
+                                    ),
                                   );
                                 },
                               ),
@@ -245,7 +261,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                             width: 250,
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceContainerHighest.withValues(alpha: 0.5),
+                              color: AppColors.surfaceContainerHighest
+                                  .withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(24),
                             ),
                             child: Column(
@@ -260,7 +277,10 @@ class _SignUpScreenState extends State<SignUpScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text('Kinetic Core Online', style: AppTypography.bodyMedium),
+                                Text(
+                                  'Kinetic Core Online',
+                                  style: AppTypography.bodyMedium,
+                                ),
                               ],
                             ),
                           ),
@@ -270,7 +290,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                   ),
               ],
             ),
-          )
+          ),
         ],
       ),
     );

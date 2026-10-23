@@ -29,7 +29,7 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
     'Lightly',
     'Moderately',
     'Very Active',
-    'Athlete'
+    'Athlete',
   ];
 
   @override
@@ -72,7 +72,11 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 shape: BoxShape.circle,
                 color: AppColors.primary.withValues(alpha: 0.05),
                 boxShadow: [
-                  BoxShadow(color: AppColors.primary.withValues(alpha: 0.05), blurRadius: 120, spreadRadius: 40)
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.05),
+                    blurRadius: 120,
+                    spreadRadius: 40,
+                  ),
                 ],
               ),
             ),
@@ -87,18 +91,25 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 shape: BoxShape.circle,
                 color: AppColors.secondary.withValues(alpha: 0.05),
                 boxShadow: [
-                  BoxShadow(color: AppColors.secondary.withValues(alpha: 0.05), blurRadius: 100, spreadRadius: 30)
+                  BoxShadow(
+                    color: AppColors.secondary.withValues(alpha: 0.05),
+                    blurRadius: 100,
+                    spreadRadius: 30,
+                  ),
                 ],
               ),
             ),
           ),
-          
+
           SafeArea(
             child: Column(
               children: [
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 16,
+                    ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 600),
@@ -111,7 +122,9 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                               children: [
                                 Text(
                                   'STEP 3 OF 4',
-                                  style: AppTypography.labelSmall.copyWith(letterSpacing: 2),
+                                  style: AppTypography.labelSmall.copyWith(
+                                    letterSpacing: 2,
+                                  ),
                                 ),
                                 Text(
                                   '75% COMPLETE',
@@ -127,8 +140,11 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                             LinearProgressIndicator(
                               value: 0.75,
                               minHeight: 6,
-                              backgroundColor: AppColors.surfaceContainerHighest,
-                              valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                              backgroundColor:
+                                  AppColors.surfaceContainerHighest,
+                              valueColor: const AlwaysStoppedAnimation(
+                                AppColors.primary,
+                              ),
                               borderRadius: BorderRadius.circular(3),
                             ),
                             const SizedBox(height: 48),
@@ -136,7 +152,10 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                             RichText(
                               text: TextSpan(
                                 text: 'Define your ',
-                                style: AppTypography.displayLarge.copyWith(fontSize: 40, height: 1.1),
+                                style: AppTypography.displayLarge.copyWith(
+                                  fontSize: 40,
+                                  height: 1.1,
+                                ),
                                 children: [
                                   TextSpan(
                                     text: 'target.',
@@ -152,7 +171,9 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                             const SizedBox(height: 16),
                             Text(
                               'Precision is the foundation of high-performance. Provide your specific metrics to calibrate your personalized atelier plan.',
-                              style: AppTypography.bodyLarge.copyWith(color: AppColors.onSurfaceVariant),
+                              style: AppTypography.bodyLarge.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
                             ),
                             const SizedBox(height: 48),
 
@@ -163,38 +184,61 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
                                         'TARGET WEIGHT',
-                                        style: AppTypography.labelSmall.copyWith(letterSpacing: 1.5, fontWeight: FontWeight.bold),
+                                        style: AppTypography.labelSmall
+                                            .copyWith(
+                                              letterSpacing: 1.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                       ),
-                                      const Icon(Icons.monitor_weight_outlined, color: AppColors.primary, size: 24),
+                                      const Icon(
+                                        Icons.monitor_weight_outlined,
+                                        color: AppColors.primary,
+                                        size: 24,
+                                      ),
                                     ],
                                   ),
                                   const SizedBox(height: 16),
                                   Row(
-                                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
                                     textBaseline: TextBaseline.alphabetic,
                                     children: [
                                       Expanded(
                                         child: TextField(
                                           controller: _weightController,
-                                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                          style: AppTypography.displayLarge.copyWith(fontSize: 56),
+                                          keyboardType:
+                                              const TextInputType.numberWithOptions(
+                                                decimal: true,
+                                              ),
+                                          style: AppTypography.displayLarge
+                                              .copyWith(fontSize: 56),
                                           decoration: InputDecoration(
                                             border: InputBorder.none,
                                             hintText: '00.0',
-                                            hintStyle: AppTypography.displayLarge.copyWith(
-                                              fontSize: 56,
-                                              color: AppColors.surfaceContainerHighest,
-                                            ),
+                                            hintStyle: AppTypography
+                                                .displayLarge
+                                                .copyWith(
+                                                  fontSize: 56,
+                                                  color: AppColors
+                                                      .surfaceContainerHighest,
+                                                ),
                                           ),
                                         ),
                                       ),
-                                      Text('kg', style: AppTypography.headlineMedium.copyWith(color: AppColors.onSurfaceVariant)),
+                                      Text(
+                                        'kg',
+                                        style: AppTypography.headlineMedium
+                                            .copyWith(
+                                              color: AppColors.onSurfaceVariant,
+                                            ),
+                                      ),
                                     ],
-                                  )
+                                  ),
                                 ],
                               ),
                             ),
@@ -208,45 +252,72 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                 children: [
                                   Text(
                                     'OBJECTIVE STRATEGY',
-                                    style: AppTypography.labelSmall.copyWith(letterSpacing: 1.5, fontWeight: FontWeight.bold),
+                                    style: AppTypography.labelSmall.copyWith(
+                                      letterSpacing: 1.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                   const SizedBox(height: 24),
                                   GridView.count(
                                     crossAxisCount: 2,
                                     shrinkWrap: true,
-                                    physics: const NeverScrollableScrollPhysics(),
+                                    physics:
+                                        const NeverScrollableScrollPhysics(),
                                     mainAxisSpacing: 12,
                                     crossAxisSpacing: 12,
                                     childAspectRatio: 1.5,
                                     children: _objectives.map((obj) {
-                                      final isSelected = _selectedObjective == obj['title'];
+                                      final isSelected =
+                                          _selectedObjective == obj['title'];
                                       return GestureDetector(
-                                        onTap: () => setState(() => _selectedObjective = obj['title']),
+                                        onTap: () => setState(
+                                          () =>
+                                              _selectedObjective = obj['title'],
+                                        ),
                                         child: AnimatedContainer(
-                                          duration: const Duration(milliseconds: 200),
+                                          duration: const Duration(
+                                            milliseconds: 200,
+                                          ),
                                           decoration: BoxDecoration(
-                                            color: isSelected ? AppColors.surfaceContainerHighest : AppColors.surfaceContainerLow,
-                                            borderRadius: BorderRadius.circular(12),
+                                            color: isSelected
+                                                ? AppColors
+                                                      .surfaceContainerHighest
+                                                : AppColors.surfaceContainerLow,
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
                                             border: Border.all(
-                                              color: isSelected ? AppColors.primary : Colors.transparent,
+                                              color: isSelected
+                                                  ? AppColors.primary
+                                                  : Colors.transparent,
                                               width: 2,
                                             ),
                                           ),
                                           child: Column(
-                                            mainAxisAlignment: MainAxisAlignment.center,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
                                             children: [
                                               Icon(
                                                 obj['icon'],
-                                                color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
+                                                color: isSelected
+                                                    ? AppColors.primary
+                                                    : AppColors
+                                                          .onSurfaceVariant,
                                                 size: 28,
                                               ),
                                               const SizedBox(height: 8),
                                               Text(
                                                 obj['title'],
-                                                style: AppTypography.titleMedium.copyWith(
-                                                  color: isSelected ? AppColors.onSurface : AppColors.onSurfaceVariant,
-                                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                                ),
+                                                style: AppTypography.titleMedium
+                                                    .copyWith(
+                                                      color: isSelected
+                                                          ? AppColors.onSurface
+                                                          : AppColors
+                                                                .onSurfaceVariant,
+                                                      fontWeight: isSelected
+                                                          ? FontWeight.bold
+                                                          : FontWeight.normal,
+                                                    ),
                                               ),
                                             ],
                                           ),
@@ -266,26 +337,40 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
                                         'ACTIVITY LEVEL',
-                                        style: AppTypography.labelSmall.copyWith(letterSpacing: 1.5, fontWeight: FontWeight.bold),
+                                        style: AppTypography.labelSmall
+                                            .copyWith(
+                                              letterSpacing: 1.5,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                       ),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 4,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: AppColors.secondaryContainer,
-                                          borderRadius: BorderRadius.circular(16),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
                                         ),
                                         child: Text(
-                                          _activityLabels[_activityLevel.toInt() - 1].toUpperCase(),
-                                          style: AppTypography.labelSmall.copyWith(
-                                            color: AppColors.secondary,
-                                            fontWeight: FontWeight.bold,
-                                            letterSpacing: 1,
-                                            fontSize: 10,
-                                          ),
+                                          _activityLabels[_activityLevel
+                                                      .toInt() -
+                                                  1]
+                                              .toUpperCase(),
+                                          style: AppTypography.labelSmall
+                                              .copyWith(
+                                                color: AppColors.secondary,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 1,
+                                                fontSize: 10,
+                                              ),
                                         ),
                                       ),
                                     ],
@@ -294,9 +379,11 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                   SliderTheme(
                                     data: SliderTheme.of(context).copyWith(
                                       activeTrackColor: AppColors.primary,
-                                      inactiveTrackColor: AppColors.surfaceContainerHighest,
+                                      inactiveTrackColor:
+                                          AppColors.surfaceContainerHighest,
                                       thumbColor: AppColors.primary,
-                                      overlayColor: AppColors.primary.withValues(alpha: 0.2),
+                                      overlayColor: AppColors.primary
+                                          .withValues(alpha: 0.2),
                                       trackHeight: 6,
                                     ),
                                     child: Slider(
@@ -312,19 +399,26 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                     ),
                                   ),
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
                                     children: List.generate(5, (index) {
-                                      final isSelected = index + 1 == _activityLevel.toInt();
+                                      final isSelected =
+                                          index + 1 == _activityLevel.toInt();
                                       return Text(
                                         _activityLabels[index],
-                                        style: AppTypography.labelSmall.copyWith(
-                                          fontSize: 10,
-                                          color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
-                                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                        ),
+                                        style: AppTypography.labelSmall
+                                            .copyWith(
+                                              fontSize: 10,
+                                              color: isSelected
+                                                  ? AppColors.primary
+                                                  : AppColors.onSurfaceVariant,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
+                                            ),
                                       );
                                     }),
-                                  )
+                                  ),
                                 ],
                               ),
                             ),
@@ -339,24 +433,37 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                   Container(
                                     padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
-                                      color: AppColors.primary.withValues(alpha: 0.1),
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.1,
+                                      ),
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    child: const Icon(Icons.psychology, color: AppColors.primary),
+                                    child: const Icon(
+                                      Icons.psychology,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
                                   const SizedBox(width: 16),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         Text(
                                           'Dynamic Calculation',
-                                          style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
+                                          style: AppTypography.titleMedium
+                                              .copyWith(
+                                                fontWeight: FontWeight.bold,
+                                              ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
                                           'Our kinetic engine uses your Basal Metabolic Rate (BMR) and activity thermogenesis to architect the optimal macronutrient split for your specific physique goal.',
-                                          style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+                                          style: AppTypography.bodyMedium
+                                              .copyWith(
+                                                color:
+                                                    AppColors.onSurfaceVariant,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -393,7 +500,7 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                 ),
               ],
             ),
-          )
+          ),
         ],
       ),
     );

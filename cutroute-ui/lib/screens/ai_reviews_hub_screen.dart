@@ -22,7 +22,8 @@ class AiReviewsHubScreen extends StatelessWidget {
         title: Row(
           children: [
             const KineticProfileAvatar(
-              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V',
+              imageUrl:
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuB_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V_u8V',
               size: 32,
             ),
             const SizedBox(width: 12),
@@ -45,7 +46,12 @@ class AiReviewsHubScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 120),
+        padding: const EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: 120,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -53,9 +59,21 @@ class AiReviewsHubScreen extends StatelessWidget {
             const SizedBox(height: 32),
             _buildActionGrid(),
             const SizedBox(height: 48),
-            _buildReviewSection('Daily Workout Review', reviews.where((r) => r.reviewType == ReviewType.dailyWorkout).toList(), AppColors.primary),
+            _buildReviewSection(
+              'Daily Workout Review',
+              reviews
+                  .where((r) => r.reviewType == ReviewType.dailyWorkout)
+                  .toList(),
+              AppColors.primary,
+            ),
             const SizedBox(height: 32),
-            _buildReviewSection('Daily Meal Review', reviews.where((r) => r.reviewType == ReviewType.dailyMeal).toList(), AppColors.secondary),
+            _buildReviewSection(
+              'Daily Meal Review',
+              reviews
+                  .where((r) => r.reviewType == ReviewType.dailyMeal)
+                  .toList(),
+              AppColors.secondary,
+            ),
             const SizedBox(height: 48),
             _buildWeeklyPerformance(),
           ],
@@ -81,12 +99,17 @@ class AiReviewsHubScreen extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           'AI Agent Reviews',
-          style: AppTypography.displaySmall.copyWith(fontSize: 32, fontWeight: FontWeight.bold),
+          style: AppTypography.displaySmall.copyWith(
+            fontSize: 32,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         const SizedBox(height: 8),
         Text(
           'Your performance, distilled through neural analysis. Precision insights for the elite athlete.',
-          style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+          style: AppTypography.bodyMedium.copyWith(
+            color: AppColors.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -96,17 +119,32 @@ class AiReviewsHubScreen extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: _buildActionCard('Review Workout', 'Manual Trigger', Icons.fitness_center, AppColors.primary),
+          child: _buildActionCard(
+            'Review Workout',
+            'Manual Trigger',
+            Icons.fitness_center,
+            AppColors.primary,
+          ),
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: _buildActionCard('Review Meals', 'Snapshot Audit', Icons.restaurant, AppColors.secondary),
+          child: _buildActionCard(
+            'Review Meals',
+            'Snapshot Audit',
+            Icons.restaurant,
+            AppColors.secondary,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildActionCard(String title, String subtitle, IconData icon, Color color) {
+  Widget _buildActionCard(
+    String title,
+    String subtitle,
+    IconData icon,
+    Color color,
+  ) {
     return KineticCard(
       padding: const EdgeInsets.all(20),
       isInteractive: true,
@@ -120,20 +158,30 @@ class AiReviewsHubScreen extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               title,
-              style: AppTypography.titleMedium.copyWith(fontWeight: FontWeight.bold),
+              style: AppTypography.titleMedium.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle.toUpperCase(),
-            style: AppTypography.labelSmall.copyWith(fontSize: 8, letterSpacing: 1.5, color: AppColors.onSurfaceVariant.withValues(alpha: 0.6)),
+            style: AppTypography.labelSmall.copyWith(
+              fontSize: 8,
+              letterSpacing: 1.5,
+              color: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildReviewSection(String title, List<AIReview> reviews, Color color) {
+  Widget _buildReviewSection(
+    String title,
+    List<AIReview> reviews,
+    Color color,
+  ) {
     return Column(
       children: [
         Row(
@@ -142,7 +190,9 @@ class AiReviewsHubScreen extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                style: AppTypography.titleLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -150,7 +200,10 @@ class AiReviewsHubScreen extends StatelessWidget {
             const SizedBox(width: 8),
             Text(
               'TODAY, 08:45 AM',
-              style: AppTypography.labelSmall.copyWith(fontSize: 10, color: AppColors.onSurfaceVariant),
+              style: AppTypography.labelSmall.copyWith(
+                fontSize: 10,
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -189,7 +242,10 @@ class AiReviewsHubScreen extends StatelessWidget {
               Expanded(
                 child: Text(
                   '"${review.reviewText}"',
-                  style: AppTypography.bodyLarge.copyWith(fontStyle: FontStyle.italic, color: AppColors.onSurface),
+                  style: AppTypography.bodyLarge.copyWith(
+                    fontStyle: FontStyle.italic,
+                    color: AppColors.onSurface,
+                  ),
                 ),
               ),
             ],
@@ -222,7 +278,10 @@ class AiReviewsHubScreen extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               label.toUpperCase(),
-              style: AppTypography.labelSmall.copyWith(fontSize: 8, color: AppColors.onSurfaceVariant),
+              style: AppTypography.labelSmall.copyWith(
+                fontSize: 8,
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -230,7 +289,10 @@ class AiReviewsHubScreen extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: AppTypography.bodySmall.copyWith(fontWeight: FontWeight.bold, color: color),
+              style: AppTypography.bodySmall.copyWith(
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
           ),
         ],
@@ -248,7 +310,9 @@ class AiReviewsHubScreen extends StatelessWidget {
           Expanded(
             child: Text(
               'No reviews generated yet.',
-              style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -266,13 +330,18 @@ class AiReviewsHubScreen extends StatelessWidget {
             Expanded(
               child: Text(
                 'Weekly Performance',
-                style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+                style: AppTypography.titleLarge.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             Text(
               'TREND ANALYSIS',
-              style: AppTypography.labelSmall.copyWith(fontSize: 10, color: AppColors.onSurfaceVariant),
+              style: AppTypography.labelSmall.copyWith(
+                fontSize: 10,
+                color: AppColors.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -293,11 +362,18 @@ class AiReviewsHubScreen extends StatelessWidget {
                               children: [
                                 TextSpan(
                                   text: '9.2',
-                                  style: AppTypography.displaySmall.copyWith(fontSize: 36, fontWeight: FontWeight.w900, color: AppColors.onSurface),
+                                  style: AppTypography.displaySmall.copyWith(
+                                    fontSize: 36,
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.onSurface,
+                                  ),
                                 ),
                                 TextSpan(
                                   text: '/10',
-                                  style: AppTypography.displaySmall.copyWith(fontSize: 16, color: AppColors.primary),
+                                  style: AppTypography.displaySmall.copyWith(
+                                    fontSize: 16,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ],
                             ),
@@ -308,17 +384,34 @@ class AiReviewsHubScreen extends StatelessWidget {
                           flex: 2,
                           child: Text(
                             'Exceptional progression across all vectors this week.',
-                            style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurfaceVariant),
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 32),
-                    _buildTrendRow('Training Volume', '+12%', Icons.trending_up, AppColors.primary),
+                    _buildTrendRow(
+                      'Training Volume',
+                      '+12%',
+                      Icons.trending_up,
+                      AppColors.primary,
+                    ),
                     const SizedBox(height: 16),
-                    _buildTrendRow('Sleep Quality', '-3%', Icons.trending_down, AppColors.tertiary),
+                    _buildTrendRow(
+                      'Sleep Quality',
+                      '-3%',
+                      Icons.trending_down,
+                      AppColors.tertiary,
+                    ),
                     const SizedBox(height: 16),
-                    _buildTrendRow('Metabolic Rate', 'Stable', Icons.remove, AppColors.secondary),
+                    _buildTrendRow(
+                      'Metabolic Rate',
+                      'Stable',
+                      Icons.remove,
+                      AppColors.secondary,
+                    ),
                   ],
                 ),
               ),
@@ -346,18 +439,32 @@ class AiReviewsHubScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildTrendRow(String label, String value, IconData icon, Color color) {
+  Widget _buildTrendRow(
+    String label,
+    String value,
+    IconData icon,
+    Color color,
+  ) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Expanded(child: Text(label, style: AppTypography.bodyLarge, overflow: TextOverflow.ellipsis)),
+        Expanded(
+          child: Text(
+            label,
+            style: AppTypography.bodyLarge,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
         const SizedBox(width: 8),
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
               value,
-              style: AppTypography.bodyLarge.copyWith(fontWeight: FontWeight.bold, color: color),
+              style: AppTypography.bodyLarge.copyWith(
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
             const SizedBox(width: 8),
             Icon(icon, size: 16, color: color),
@@ -382,11 +489,36 @@ class SparklinePainter extends CustomPainter {
 
     final path = Path();
     path.moveTo(0, size.height * 0.8);
-    path.quadraticBezierTo(size.width * 0.1, size.height * 0.2, size.width * 0.2, size.height * 0.6);
-    path.quadraticBezierTo(size.width * 0.3, size.height * 0.8, size.width * 0.4, size.height * 0.4);
-    path.quadraticBezierTo(size.width * 0.5, size.height * 0.2, size.width * 0.6, size.height * 0.5);
-    path.quadraticBezierTo(size.width * 0.7, size.height * 0.7, size.width * 0.8, size.height * 0.3);
-    path.quadraticBezierTo(size.width * 0.9, size.height * 0.1, size.width, size.height * 0.4);
+    path.quadraticBezierTo(
+      size.width * 0.1,
+      size.height * 0.2,
+      size.width * 0.2,
+      size.height * 0.6,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.3,
+      size.height * 0.8,
+      size.width * 0.4,
+      size.height * 0.4,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.5,
+      size.height * 0.2,
+      size.width * 0.6,
+      size.height * 0.5,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.7,
+      size.height * 0.7,
+      size.width * 0.8,
+      size.height * 0.3,
+    );
+    path.quadraticBezierTo(
+      size.width * 0.9,
+      size.height * 0.1,
+      size.width,
+      size.height * 0.4,
+    );
 
     canvas.drawPath(path, paint);
   }

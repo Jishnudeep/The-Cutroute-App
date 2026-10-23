@@ -30,32 +30,28 @@ class KineticCard extends StatelessWidget {
               color: AppColors.onSurface.withValues(alpha: 0.04),
               blurRadius: 40,
               offset: const Offset(0, 10),
-            )
+            ),
           ]
         : null;
 
     final Widget cardContent = Container(
       margin: margin,
-      decoration: decoration ?? BoxDecoration(
-        color: AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16), // lg / 16px corner radii
-        boxShadow: shadows,
-      ),
+      decoration:
+          decoration ??
+          BoxDecoration(
+            color: AppColors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(16), // lg / 16px corner radii
+            boxShadow: shadows,
+          ),
       child: Material(
         color: Colors.transparent,
         child: isInteractive
             ? InkWell(
                 onTap: onTap,
                 borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: padding,
-                  child: child,
-                ),
+                child: Padding(padding: padding, child: child),
               )
-            : Padding(
-                padding: padding,
-                child: child,
-              ),
+            : Padding(padding: padding, child: child),
       ),
     );
 

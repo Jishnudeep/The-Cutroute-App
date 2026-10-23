@@ -16,7 +16,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   String _selectedGender = 'Male';
   final _ageController = TextEditingController();
   final _heightController = TextEditingController();
-  
+
   // Weight Slider State
   double _currentWeight = 78.5;
   late ScrollController _weightScrollController;
@@ -32,7 +32,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // or 1 unit = 1kg.
     // Let's go with 0.1kg per unit (itemWidth) for high precision.
     double initialOffset = (_currentWeight - _minWeight) * 10 * _itemWidth;
-    _weightScrollController = ScrollController(initialScrollOffset: initialOffset);
+    _weightScrollController = ScrollController(
+      initialScrollOffset: initialOffset,
+    );
     _weightScrollController.addListener(_onWeightScroll);
   }
 
@@ -41,7 +43,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     double weight = _minWeight + (offset / (_itemWidth * 10));
     if (weight < _minWeight) weight = _minWeight;
     if (weight > _maxWeight) weight = _maxWeight;
-    
+
     if ((weight - _currentWeight).abs() > 0.01) {
       setState(() {
         _currentWeight = weight;
@@ -70,7 +72,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                   // Step Indicator
+                  // Step Indicator
                   Row(
                     children: [
                       Expanded(child: _buildStepIndicator(true)),
@@ -88,37 +90,52 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ],
                   ),
                   const SizedBox(height: 40),
-                  
+
                   Text(
                     'Let\'s personalize\nyour plan',
-                    style: AppTypography.displayLarge.copyWith(fontSize: 40, height: 1.1),
+                    style: AppTypography.displayLarge.copyWith(
+                      fontSize: 40,
+                      height: 1.1,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'We use these metrics to calculate your basal metabolic rate and optimize your workout intensity.',
-                    style: AppTypography.bodyLarge.copyWith(color: AppColors.onSurfaceVariant),
+                    style: AppTypography.bodyLarge.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 48),
-                  
+
                   // Gender Segmented Control
-                  Text('GENDER', style: AppTypography.labelSmall.copyWith(letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+                  Text(
+                    'GENDER',
+                    style: AppTypography.labelSmall.copyWith(
+                      letterSpacing: 1.5,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.1)),
+                      border: Border.all(
+                        color: AppColors.outlineVariant.withValues(alpha: 0.1),
+                      ),
                     ),
                     child: Row(
                       children: [
                         Expanded(child: _buildGenderButton('Male', Icons.male)),
-                        Expanded(child: _buildGenderButton('Female', Icons.female)),
+                        Expanded(
+                          child: _buildGenderButton('Female', Icons.female),
+                        ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 24),
-                  
+
                   // Age & Height Row
                   Row(
                     children: [
@@ -148,19 +165,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('WEIGHT', style: AppTypography.labelSmall.copyWith(letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+                      Text(
+                        'WEIGHT',
+                        style: AppTypography.labelSmall.copyWith(
+                          letterSpacing: 1.5,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
                           Text(
-                            _currentWeight.toStringAsFixed(1), 
-                            style: AppTypography.displayLarge.copyWith(fontSize: 32, color: AppColors.primary),
+                            _currentWeight.toStringAsFixed(1),
+                            style: AppTypography.displayLarge.copyWith(
+                              fontSize: 32,
+                              color: AppColors.primary,
+                            ),
                           ),
                           const SizedBox(width: 4),
                           Text('kg', style: AppTypography.bodyMedium),
                         ],
-                      )
+                      ),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -170,7 +196,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.outlineVariant.withValues(alpha: 0.1)),
+                      border: Border.all(
+                        color: AppColors.outlineVariant.withValues(alpha: 0.1),
+                      ),
                     ),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
@@ -183,12 +211,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                               scrollDirection: Axis.horizontal,
                               physics: const BouncingScrollPhysics(),
                               // Add padding to center the initial/final values based on container width
-                              padding: EdgeInsets.symmetric(horizontal: constraints.maxWidth / 2 - (_itemWidth / 2)),
-                              itemCount: ((_maxWeight - _minWeight) * 10).toInt() + 1,
+                              padding: EdgeInsets.symmetric(
+                                horizontal:
+                                    constraints.maxWidth / 2 - (_itemWidth / 2),
+                              ),
+                              itemCount:
+                                  ((_maxWeight - _minWeight) * 10).toInt() + 1,
                               itemBuilder: (context, index) {
                                 final bool isMajor = index % 10 == 0;
                                 final bool isHalf = index % 5 == 0 && !isMajor;
-                                
+
                                 return Container(
                                   width: _itemWidth,
                                   alignment: Alignment.center,
@@ -197,14 +229,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     children: [
                                       Container(
                                         width: isMajor ? 2 : 1,
-                                        height: isMajor ? 32 : (isHalf ? 24 : 16),
-                                        color: AppColors.onSurfaceVariant.withValues(alpha: isMajor ? 0.6 : 0.3),
+                                        height: isMajor
+                                            ? 32
+                                            : (isHalf ? 24 : 16),
+                                        color: AppColors.onSurfaceVariant
+                                            .withValues(
+                                              alpha: isMajor ? 0.6 : 0.3,
+                                            ),
                                       ),
                                       if (isMajor) ...[
                                         const SizedBox(height: 4),
                                         Text(
                                           '${(_minWeight + index / 10).toInt()}',
-                                          style: AppTypography.labelSmall.copyWith(fontSize: 8, color: AppColors.onSurfaceVariant),
+                                          style: AppTypography.labelSmall
+                                              .copyWith(
+                                                fontSize: 8,
+                                                color:
+                                                    AppColors.onSurfaceVariant,
+                                              ),
                                         ),
                                       ],
                                     ],
@@ -222,7 +264,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                   borderRadius: BorderRadius.circular(2),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: AppColors.primary.withValues(alpha: 0.6),
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.6,
+                                      ),
                                       blurRadius: 15,
                                     ),
                                   ],
@@ -234,7 +278,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       },
                     ),
                   ),
-                  
+
                   const SizedBox(height: 64),
                   KineticButton(
                     text: 'Next Step',
@@ -267,7 +311,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       decoration: BoxDecoration(
         color: isActive ? AppColors.primary : AppColors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(3),
-        boxShadow: isActive ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.4), blurRadius: 10)] : null,
+        boxShadow: isActive
+            ? [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.4),
+                  blurRadius: 10,
+                ),
+              ]
+            : null,
       ),
     );
   }
@@ -280,18 +331,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         duration: const Duration(milliseconds: 300),
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.surfaceContainerHigh : Colors.transparent,
+          color: isSelected
+              ? AppColors.surfaceContainerHigh
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, size: 20, color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant),
+            Icon(
+              icon,
+              size: 20,
+              color: isSelected
+                  ? AppColors.primary
+                  : AppColors.onSurfaceVariant,
+            ),
             const SizedBox(width: 8),
             Text(
               text,
               style: AppTypography.titleMedium.copyWith(
-                color: isSelected ? AppColors.primary : AppColors.onSurfaceVariant,
+                color: isSelected
+                    ? AppColors.primary
+                    : AppColors.onSurfaceVariant,
               ),
             ),
           ],

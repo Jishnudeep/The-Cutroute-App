@@ -21,7 +21,8 @@ class DashboardScreen extends StatelessWidget {
         title: Row(
           children: [
             const KineticProfileAvatar(
-              imageUrl: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB85ms0rsn4EAZr2juBxhaLHWAdn8qN2vz6Ja27SmmxhIl06QsCv_pk1vAMMoEX0ZEmJLcEmnm6gzJCYV8Rq3gJxavcnIBu65MOQu0en1AzLFENJ1A9tbABnvA0r_I_9cB8tze4VW1b9csxmDCM3L_XJI3hy6B40SreGUIm4PeZPiyAKZMdTQ6ibK0jPCyg4WlYIRa9I0q6NBnic27nDB7q3toxe9hI2JNk9bjHvzhuZezhwDJnQ1jIEHiwQ-24TDitq035TJGhONg',
+              imageUrl:
+                  'https://lh3.googleusercontent.com/aida-public/AB6AXuB85ms0rsn4EAZr2juBxhaLHWAdn8qN2vz6Ja27SmmxhIl06QsCv_pk1vAMMoEX0ZEmJLcEmnm6gzJCYV8Rq3gJxavcnIBu65MOQu0en1AzLFENJ1A9tbABnvA0r_I_9cB8tze4VW1b9csxmDCM3L_XJI3hy6B40SreGUIm4PeZPiyAKZMdTQ6ibK0jPCyg4WlYIRa9I0q6NBnic27nDB7q3toxe9hI2JNk9bjHvzhuZezhwDJnQ1jIEHiwQ-24TDitq035TJGhONg',
               size: 40,
               borderWidth: 2,
             ),
@@ -29,7 +30,7 @@ class DashboardScreen extends StatelessWidget {
             Text(
               'Dashboard',
               style: AppTypography.displaySmall.copyWith(
-                fontSize: 18, 
+                fontSize: 18,
                 color: AppColors.primary,
               ),
             ),
@@ -50,7 +51,11 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 IconButton(
-                  icon: const Icon(Icons.settings, color: AppColors.primary, size: 20),
+                  icon: const Icon(
+                    Icons.settings,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
                   onPressed: () {},
                 ),
               ],
@@ -59,7 +64,12 @@ class DashboardScreen extends StatelessWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(left: 24, right: 24, top: 24, bottom: 120),
+        padding: const EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: 120,
+        ),
         child: Column(
           children: [
             _buildHeroWeightCard(context),
@@ -112,7 +122,7 @@ class DashboardScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 400;
-                
+
                 final content = [
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -171,12 +181,9 @@ class DashboardScreen extends StatelessWidget {
                   ),
                   if (isWide) const Spacer(),
                   if (!isWide) const SizedBox(height: 24),
-                  KineticButton(
-                    text: 'Update Weight',
-                    onPressed: () {},
-                  ),
+                  KineticButton(text: 'Update Weight', onPressed: () {}),
                 ];
-                
+
                 if (isWide) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -211,11 +218,7 @@ class DashboardScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.psychology,
-                color: AppColors.primary,
-                size: 20,
-              ),
+              const Icon(Icons.psychology, color: AppColors.primary, size: 20),
               const SizedBox(width: 8),
               Text(
                 'AI Insights',
@@ -313,31 +316,43 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const Icon(
-                Icons.restaurant,
-                color: AppColors.secondary,
-              ),
+              const Icon(Icons.restaurant, color: AppColors.secondary),
             ],
           ),
           const SizedBox(height: 24),
           LayoutBuilder(
             builder: (context, constraints) {
               final useVerticalLayout = constraints.maxWidth < 280;
-              
+
               if (useVerticalLayout) {
                 return Column(
                   children: [
                     Center(child: _buildCircularProgress(size: 140)),
                     const SizedBox(height: 24),
-                    _buildMacroBar('Protein', '145g / 180g', 0.8, AppColors.secondary),
+                    _buildMacroBar(
+                      'Protein',
+                      '145g / 180g',
+                      0.8,
+                      AppColors.secondary,
+                    ),
                     const SizedBox(height: 12),
-                    _buildMacroBar('Carbs', '210g / 250g', 0.84, AppColors.primary),
+                    _buildMacroBar(
+                      'Carbs',
+                      '210g / 250g',
+                      0.84,
+                      AppColors.primary,
+                    ),
                     const SizedBox(height: 12),
-                    _buildMacroBar('Fats', '55g / 70g', 0.78, AppColors.tertiary),
+                    _buildMacroBar(
+                      'Fats',
+                      '55g / 70g',
+                      0.78,
+                      AppColors.tertiary,
+                    ),
                   ],
                 );
               }
-              
+
               return Row(
                 children: [
                   _buildCircularProgress(size: 100),
@@ -345,11 +360,26 @@ class DashboardScreen extends StatelessWidget {
                   Expanded(
                     child: Column(
                       children: [
-                        _buildMacroBar('Protein', '145 / 180g', 0.8, AppColors.secondary),
+                        _buildMacroBar(
+                          'Protein',
+                          '145 / 180g',
+                          0.8,
+                          AppColors.secondary,
+                        ),
                         const SizedBox(height: 14),
-                        _buildMacroBar('Carbs', '210 / 250g', 0.84, AppColors.primary),
+                        _buildMacroBar(
+                          'Carbs',
+                          '210 / 250g',
+                          0.84,
+                          AppColors.primary,
+                        ),
                         const SizedBox(height: 14),
-                        _buildMacroBar('Fats', '55 / 70g', 0.78, AppColors.tertiary),
+                        _buildMacroBar(
+                          'Fats',
+                          '55 / 70g',
+                          0.78,
+                          AppColors.tertiary,
+                        ),
                       ],
                     ),
                   ),
@@ -385,7 +415,9 @@ class DashboardScreen extends StatelessWidget {
             children: [
               Text(
                 '1,850',
-                style: AppTypography.displayMedium.copyWith(fontSize: size * 0.2),
+                style: AppTypography.displayMedium.copyWith(
+                  fontSize: size * 0.2,
+                ),
               ),
               Text(
                 '/ 2,200 KCAL',
@@ -401,7 +433,12 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildMacroBar(String title, String value, double progress, Color color) {
+  Widget _buildMacroBar(
+    String title,
+    String value,
+    double progress,
+    Color color,
+  ) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -410,7 +447,7 @@ class DashboardScreen extends StatelessWidget {
             Text(
               title.toUpperCase(),
               style: AppTypography.labelLarge.copyWith(
-                fontSize: 11, 
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 0.5,
               ),
@@ -419,7 +456,7 @@ class DashboardScreen extends StatelessWidget {
             Text(
               value,
               style: AppTypography.labelLarge.copyWith(
-                fontSize: 11, 
+                fontSize: 11,
                 color: color,
                 fontWeight: FontWeight.w600,
               ),
@@ -441,10 +478,7 @@ class DashboardScreen extends StatelessWidget {
                 color: color,
                 borderRadius: BorderRadius.circular(4),
                 boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: 0.2),
-                    blurRadius: 4,
-                  ),
+                  BoxShadow(color: color.withValues(alpha: 0.2), blurRadius: 4),
                 ],
               ),
             ),
@@ -466,75 +500,79 @@ class DashboardScreen extends StatelessWidget {
       ),
       child: Column(
         children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Flexible(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'STRENGTH TRAINING',
-                        style: AppTypography.labelLarge.copyWith(
-                          fontSize: 12,
-                          color: AppColors.onSurfaceVariant,
-                          letterSpacing: 2.0,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'STRENGTH TRAINING',
+                      style: AppTypography.labelLarge.copyWith(
+                        fontSize: 12,
+                        color: AppColors.onSurfaceVariant,
+                        letterSpacing: 2.0,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Volume per Muscle',
-                        style: AppTypography.displaySmall.copyWith(
-                          fontSize: 18,
-                          color: AppColors.primary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Volume per Muscle',
+                      style: AppTypography.displaySmall.copyWith(
+                        fontSize: 18,
+                        color: AppColors.primary,
                       ),
-                    ],
-                  ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Flexible(
-                  flex: 2,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        'TOTAL VOLUME',
-                        style: AppTypography.labelLarge.copyWith(
-                          fontSize: 10,
-                          color: AppColors.onSurfaceVariant,
-                          letterSpacing: 1.5,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'TOTAL VOLUME',
+                      style: AppTypography.labelLarge.copyWith(
+                        fontSize: 10,
+                        color: AppColors.onSurfaceVariant,
+                        letterSpacing: 1.5,
                       ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              '12.8k',
-                              style: AppTypography.displaySmall.copyWith(fontSize: 18),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            '12.8k',
+                            style: AppTypography.displaySmall.copyWith(
+                              fontSize: 18,
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              'kg',
-                              style: AppTypography.bodyMedium.copyWith(fontSize: 12),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'kg',
+                            style: AppTypography.bodyMedium.copyWith(
+                              fontSize: 12,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
+          ),
           const SizedBox(height: 32),
           SizedBox(
             height: 160,
@@ -548,7 +586,7 @@ class DashboardScreen extends StatelessWidget {
                 _buildStrengthBar('ARMS', 0.3),
               ],
             ),
-          )
+          ),
         ],
       ),
     );
@@ -574,7 +612,9 @@ class DashboardScreen extends StatelessWidget {
                   child: Container(
                     decoration: BoxDecoration(
                       color: AppColors.primary,
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(8),
+                      ),
                       boxShadow: [
                         BoxShadow(
                           color: AppColors.primary.withValues(alpha: 0.3),
@@ -624,10 +664,7 @@ class DashboardScreen extends StatelessWidget {
                   letterSpacing: 2.0,
                 ),
               ),
-              const Icon(
-                Icons.speed,
-                color: AppColors.tertiary,
-              ),
+              const Icon(Icons.speed, color: AppColors.tertiary),
             ],
           ),
           const SizedBox(height: 16),
@@ -708,7 +745,9 @@ class DashboardScreen extends StatelessWidget {
                       children: [
                         Text(
                           '64',
-                          style: AppTypography.displaySmall.copyWith(fontSize: 18),
+                          style: AppTypography.displaySmall.copyWith(
+                            fontSize: 18,
+                          ),
                         ),
                         const SizedBox(width: 4),
                         Text(

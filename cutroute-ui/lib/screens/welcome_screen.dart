@@ -37,7 +37,10 @@ class WelcomeScreen extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [AppColors.surface, AppColors.surface.withValues(alpha: 0.4)],
+                  colors: [
+                    AppColors.surface,
+                    AppColors.surface.withValues(alpha: 0.4),
+                  ],
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   stops: const [0.5, 1.0],
@@ -45,11 +48,13 @@ class WelcomeScreen extends StatelessWidget {
               ),
             ),
           ),
-          
+
           SafeArea(
             child: SingleChildScrollView(
               padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 64.0 : 24.0, vertical: 32.0),
+                horizontal: isDesktop ? 64.0 : 24.0,
+                vertical: 32.0,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -62,7 +67,10 @@ class WelcomeScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(12),
                           gradient: const LinearGradient(
-                            colors: [AppColors.primary, AppColors.primaryContainer],
+                            colors: [
+                              AppColors.primary,
+                              AppColors.primaryContainer,
+                            ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -98,7 +106,10 @@ class WelcomeScreen extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.surfaceContainerHigh,
                                 borderRadius: BorderRadius.circular(16),
@@ -132,7 +143,8 @@ class WelcomeScreen extends StatelessWidget {
                                 'optimized.',
                                 style: AppTypography.displayLarge.copyWith(
                                   fontSize: isDesktop ? 72 : 48,
-                                  color: Colors.white, // Required for ShaderMask
+                                  color:
+                                      Colors.white, // Required for ShaderMask
                                   height: 0.9,
                                 ),
                               ),
@@ -170,13 +182,13 @@ class WelcomeScreen extends StatelessWidget {
                                       ),
                                     ),
                                   ),
-                                )
+                                ),
                               ],
                             ),
                           ],
                         ),
                       ),
-                      
+
                       // Kinetic Widgets preview hidden on smaller mobile, visible on tablet+
                       if (screenWidth > 768)
                         ConstrainedBox(
@@ -189,7 +201,9 @@ class WelcomeScreen extends StatelessWidget {
                                   color: AppColors.surfaceContainerLow,
                                   borderRadius: BorderRadius.circular(24),
                                   border: Border.all(
-                                    color: AppColors.primary.withValues(alpha: 0.1),
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.1,
+                                    ),
                                     width: 1,
                                   ),
                                 ),
@@ -197,27 +211,45 @@ class WelcomeScreen extends StatelessWidget {
                                 child: Column(
                                   children: [
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Icon(Icons.analytics, color: AppColors.primary),
-                                        Text('Live Metrics', style: AppTypography.labelSmall),
+                                        const Icon(
+                                          Icons.analytics,
+                                          color: AppColors.primary,
+                                        ),
+                                        Text(
+                                          'Live Metrics',
+                                          style: AppTypography.labelSmall,
+                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 32),
                                     LinearProgressIndicator(
                                       value: 0.85,
                                       minHeight: 8,
-                                      backgroundColor: AppColors.surfaceContainerHighest,
-                                      valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+                                      backgroundColor:
+                                          AppColors.surfaceContainerHighest,
+                                      valueColor: const AlwaysStoppedAnimation(
+                                        AppColors.primary,
+                                      ),
                                       borderRadius: BorderRadius.circular(4),
                                     ),
                                     const SizedBox(height: 12),
                                     Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
                                       children: [
-                                        Text('2,840', style: AppTypography.headlineMedium),
-                                        Text('kcal / 3,200', style: AppTypography.bodyMedium),
+                                        Text(
+                                          '2,840',
+                                          style: AppTypography.headlineMedium,
+                                        ),
+                                        Text(
+                                          'kcal / 3,200',
+                                          style: AppTypography.bodyMedium,
+                                        ),
                                       ],
                                     ),
                                   ],
@@ -231,7 +263,7 @@ class WelcomeScreen extends StatelessWidget {
                 ],
               ),
             ),
-          )
+          ),
         ],
       ),
     );

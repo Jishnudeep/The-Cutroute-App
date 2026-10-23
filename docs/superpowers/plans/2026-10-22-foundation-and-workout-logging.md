@@ -248,11 +248,11 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 - Produces: `class ApiClient { ApiClient({required Dio dio, required TokenStore store, required Future<Tokens> Function(String refresh) refresh, required void Function() onSignedOut}); Future<Map<String, dynamic>> getJson(String path, {Map<String, dynamic>? query}); Future<Map<String, dynamic>> postJson(String path, Object? body); putJson; delete; }`. It attaches `Authorization: Bearer`, sends `X-Timezone` (the device IANA zone), and on a 401 refreshes once (serialising concurrent refreshes), retries the same request with the same body, and on refresh failure clears the store and calls `onSignedOut`. Non-2xx other than the retried 401 throw `ApiException(status, message)` with the server's `detail`.
 - Produces: `final apiClientProvider = Provider<ApiClient>(...)`.
 
-- [ ] **Step 1: Write failing tests** with a Dio adapter stub: a 401 then 200 results in one refresh and a retry carrying the same JSON body; two simultaneous 401s trigger one refresh call; a failed refresh clears the store and calls `onSignedOut` once; a 422 body `{"detail": "..."}` becomes `ApiException` with that message; `Authorization` and `X-Timezone` headers are present.
-- [ ] **Step 2: Run** `flutter test test/core/api/api_client_test.dart`; expect FAIL.
-- [ ] **Step 3: Implement** with a Dio `QueuedInterceptor` for the refresh. Add the Android `INTERNET` permission if missing and allow cleartext traffic for `10.0.2.2` only in the debug manifest.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: API client with token refresh and secure token store`.
+- [x] **Step 1: Write failing tests** with a Dio adapter stub: a 401 then 200 results in one refresh and a retry carrying the same JSON body; two simultaneous 401s trigger one refresh call; a failed refresh clears the store and calls `onSignedOut` once; a 422 body `{"detail": "..."}` becomes `ApiException` with that message; `Authorization` and `X-Timezone` headers are present.
+- [x] **Step 2: Run** `flutter test test/core/api/api_client_test.dart`; expect FAIL.
+- [x] **Step 3: Implement** with a Dio `QueuedInterceptor` for the refresh. Add the Android `INTERNET` permission if missing and allow cleartext traffic for `10.0.2.2` only in the debug manifest.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: API client with token refresh and secure token store`.
 
 ### Task 12: Auth screens, session state and route guard
 
