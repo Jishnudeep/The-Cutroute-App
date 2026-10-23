@@ -1,7 +1,9 @@
 import logging
 import os
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from postgrest.exceptions import APIError
 from backend.config import settings
 from backend.routers import auth, cardio, exercises, meals, profiles, routines, weight, workouts
 
@@ -41,6 +43,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Postgres error codes that are the caller's fault, mapped to a status and a plain message.
+# Database messages are logged, never returned.
+_DB_CLIENT_ERRORS: dict[str, tuple[int, str]] = {
+    "22P02": (422, "A value or identifier has the wrong format."),
+    "23505": (409, "That already exists."),
+    "23503": (422, "That refers to something that does not exist."),
+    "23514": (422, "A value is outside the allowed range or list."),
+    "23502": (422, "A required value is missing."),
+}
+
+
+@app.exception_handler(APIError)
+async def postgrest_error_handler(request: Request | None, exc: APIError) -> JSONResponse:
+    status, detail = _DB_CLIENT_ERRORS.get(
+        exc.code or "", (500, "Something went wrong. Please try again.")
+    )
+    log = logger.warning if status < 500 else logger.error
+    log("Database error %s -> HTTP %s: %s", exc.code, status, exc.message)
+    return JSONResponse(status_code=status, content={"detail": detail})
+
 
 app.include_router(auth.router)
 app.include_router(profiles.router)

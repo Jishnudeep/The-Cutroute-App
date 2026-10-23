@@ -25,6 +25,7 @@ import os
 import secrets
 import sys
 import time
+import uuid
 
 import httpx
 
@@ -203,7 +204,7 @@ def main() -> None:
 
     # Step 5: Start a workout
     print("\n[Step 5/11] Starting a workout session...")
-    workout_client_id = f"slice-workout-{timestamp}"
+    workout_client_id = str(uuid.uuid4())
     res = client.post(
         "/api/workouts/start",
         json={"client_id": workout_client_id, "routine_id": routine_id},
@@ -216,7 +217,7 @@ def main() -> None:
 
     # Step 6: Log three sets (with duplicate resend)
     print("\n[Step 6/11] Logging sets (including idempotent duplicate client_id)...")
-    set1_client_id = f"slice-set-1-{timestamp}"
+    set1_client_id = str(uuid.uuid4())
     set1_data = {
         "client_id": set1_client_id,
         "exercise_id": ex1_id,
@@ -236,7 +237,7 @@ def main() -> None:
     print("  Duplicate Set 1 request accepted idempotently.")
 
     # Set 2
-    set2_client_id = f"slice-set-2-{timestamp}"
+    set2_client_id = str(uuid.uuid4())
     set2_data = {
         "client_id": set2_client_id,
         "exercise_id": ex1_id,
@@ -250,7 +251,7 @@ def main() -> None:
     print("  Set 2 logged successfully.")
 
     # Set 3
-    set3_client_id = f"slice-set-3-{timestamp}"
+    set3_client_id = str(uuid.uuid4())
     set3_data = {
         "client_id": set3_client_id,
         "exercise_id": ex2_id,
