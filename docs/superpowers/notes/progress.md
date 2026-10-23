@@ -15,3 +15,16 @@ Started: 2026-10-23
 | Task 8 | Implemented idempotent workout sessions (`POST /start`, `GET /active`, `PUT /finish`, `DELETE`), set logging with bounds and catalog check (`POST /{id}/sets`), exercise previous performance and history with PR tracking (`workout_stats.py`, `estimate_1rm`, `session_volume`, `mark_prs`), and calendar/history windowed by profile local dates. | `pytest backend/tests -q`: 90 passed in 1.23s | Clean Red-Green TDD cycle. |
 | Task 9 | Derived muscle recovery from logged sets and session end time. Updated `calculate_recovery` to anchor on `session_end`. Updated `POST /api/workouts/{id}/feedback` with `FeedbackIn`/`FeedbackOut` (omits `private_note`, 409 if not completed or already submitted). Updated `GET /api/workouts/recovery` for all 16 muscle groups (100% for untrained, elapsed-time proportional). | `pytest backend/tests -q`: 96 passed in 1.72s | Clean Red-Green TDD cycle. |
 | Task 10 | Added `GET /health` unauthenticated health check, dynamic `CORS_ALLOW_ORIGINS`, exported `requirements.txt` via `uv export`, created `backend/Dockerfile` and `backend/.dockerignore`, and drafted `docs/deploy.md`. Waiting at Gate 2 for owner hosting account/deployment. | `pytest backend/tests -q`: 97 passed in 1.37s | Clean Red-Green TDD cycle. |
+
+## Part A End-of-Part Review
+- **Diff & Code Review Pass:**
+  - Checked all files against Global Constraints: closed lists used everywhere (`MuscleGroup`, `MealType`, `CardioType`, etc.), numeric limits strictly enforced via Pydantic annotations (`Age`, `HeightCm`, `WeightKg`, `Reps`, `SetWeightKg`, `Rpe`, `rest_seconds` 0..3600), string bounds on `Name` (1..100) and `Notes` (max 2000).
+  - Timezone safety: No naive datetimes generated or accepted without conversion. All local dates derived via `local_date(moment, profile.timezone)`.
+  - Secrets safety: No keys or passwords hardcoded or committed. Default env-less configuration with optional JWKS or secret fallback.
+  - Auth safety: Token verification supports HS256, RS256, and ES256 with 10-minute caching. Global sign-out without service role escalation.
+  - Recovery safety: Single source of truth in backend derived from logged sets and session end time.
+- **Suite Verification:** `uv run pytest backend/tests -q` -> 97 passed, 0 failed.
+- **Stop-and-Ask Gates Status:**
+  - Gate 1: Supabase migration 006 is prepared and held for owner approval to apply to live database.
+  - Gate 2: Task 10 containerization & deployment notes prepared; held for owner hosting account credentials/direction.
+
