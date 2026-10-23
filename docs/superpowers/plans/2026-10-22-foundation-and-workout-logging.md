@@ -85,11 +85,11 @@ Inputs and conditions the spec implies but the feature tasks do not otherwise ex
 - Produces: `calculate_targets(gender: Gender, age: int, height_cm: float, weight_kg: float, activity_level: ActivityLevel, goal: Goal, target_weight_kg: float | None = None, weekly_rate_kg: float | None = None) -> CalorieTargets` where `CalorieTargets` gains `floor_applied: bool`, `weekly_rate_kg: float`. Raises `PlanRefusedError(reason: str)` (defined in the same module) for: target BMI under 18.5 at `height_cm`; a "lose" goal with target at or above current weight.
 - Rate rule: for `lose_*`, `weekly_rate_kg` defaults to 0.5, is capped at `min(1.0, 0.01 * weight_kg)`, and the daily deficit is `round(weekly_rate_kg * 7700 / 7)`. `hypertrophy` is +300; `maintenance` is 0.
 
-- [ ] **Step 1: Write failing tests** with exact numbers: male 30 y, 180 cm, 80 kg, `moderately_active`, `lose_fat`, rate 0.5 gives maintenance 2,759 and target 2,759 - 550 = 2,209 (BMR 1,780 x 1.55 = 2,759); a 55 kg female at rate 1.0 is capped to 0.55 kg/week; a plan that would fall under 1,200 (female) returns 1,200 with `floor_applied is True`; a 150 kg male at 1,500 kcal never returns negative `daily_carbs_target_g`; target 50 kg at 180 cm raises `PlanRefusedError`; `lose_fat` with target 85 at current 80 raises `PlanRefusedError`; protein is `int(weight_kg * 2.0)`. Router test: a profile with `age=0` returns 422, not "missing field" for a legitimate zero-like value, and a missing field returns 400.
-- [ ] **Step 2: Run both files; expect FAIL.**
-- [ ] **Step 3: Implement** the changes above. Keep `activity_multipliers` and Mifflin-St Jeor as they are.
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: calorie plan floor, rate cap and refusals`.
+- [x] **Step 1: Write failing tests** with exact numbers: male 30 y, 180 cm, 80 kg, `moderately_active`, `lose_fat`, rate 0.5 gives maintenance 2,759 and target 2,759 - 550 = 2,209 (BMR 1,780 x 1.55 = 2,759); a 55 kg female at rate 1.0 is capped to 0.55 kg/week; a plan that would fall under 1,200 (female) returns 1,200 with `floor_applied is True`; a 150 kg male at 1,500 kcal never returns negative `daily_carbs_target_g`; target 50 kg at 180 cm raises `PlanRefusedError`; `lose_fat` with target 85 at current 80 raises `PlanRefusedError`; protein is `int(weight_kg * 2.0)`. Router test: a profile with `age=0` returns 422, not "missing field" for a legitimate zero-like value, and a missing field returns 400.
+- [x] **Step 2: Run both files; expect FAIL.**
+- [x] **Step 3: Implement** the changes above. Keep `activity_multipliers` and Mifflin-St Jeor as they are.
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: calorie plan floor, rate cap and refusals`.
 
 ### Task 4: Local-date helpers
 
