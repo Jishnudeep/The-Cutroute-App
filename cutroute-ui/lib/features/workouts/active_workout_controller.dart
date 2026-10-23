@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../routines/routine_models.dart';
+import 'rest_timer.dart';
+import 'workout_models.dart';
+import 'workout_repository.dart';
+
+String generateUuidV4() {
+  final rng = Random.secure();
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant RFC4122
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
+}
+
+class RestState {
+  final bool isActive;
+  final int remainingSeconds;
+  final int totalSeconds;
+
+  const RestState({
+    this.isActive = false,
+    this.remainingSeconds = 0,
+    this.totalSeconds = 60,
+  });
+
+  RestState copyWith({
+    bool? isActive,
+    int? remainingSeconds,
+    int? totalSeconds,
+  }) {
+    return RestState(
+      isActive: isActive ?? this.isActive,
+      remainingSeconds: remainingSeconds ?? this.remainingSeconds,
+      totalSeconds: totalSeconds ?? this.totalSeconds,
+    );
+  }
+}
+
+class ExerciseProgress {
+  final RoutineExercise exercise;
+  final PreviousSets? previous;
+  final List<LoggedSet> logged;
+
+  const ExerciseProgress({
+    required this.exercise,
+    this.previous,
+    this.logged = const [],
+  });
+
+  ExerciseProgress copyWith({
+    RoutineExercise? exercise,
+    PreviousSets? previous,
+    List<LoggedSet>? logged,
+  }) {
+    return ExerciseProgress(
+      exercise: exercise ?? this.exercise,
+      previous: previous ?? this.previous,
+      logged: logged ?? this.logged,
+    );
+  }
+}
+
+class ActiveWorkoutState {
+  final WorkoutSession session;
+  final List<ExerciseProgress> exercises;
+  final int currentIndex;
+  final int currentSet;
+  final double weightKg;
+  final int reps;
+  final RestState rest;
+  final bool isLogging;
+  final Object? error;
+
+  const ActiveWorkoutState({
+    required this.session,
+    required this.exercises,
+    required this.currentIndex,
+    required this.currentSet,
+    required this.weightKg,
+    required this.reps,
+    required this.rest,
+    this.isLogging = false,
+    this.error,
+  });
+
+  ActiveWorkoutState copyWith({
+    WorkoutSession? session,
+    List<ExerciseProgress>? exercises,
+    int? currentIndex,
+    int? currentSet,
+    double? weightKg,
+    int? reps,
+    RestState? rest,
+    bool? isLogging,
+    Object? error = _sentinel,
+  }) {
+    return ActiveWorkoutState(
+      session: session ?? this.session,
+      exercises: exercises ?? this.exercises,
+      currentIndex: currentIndex ?? this.currentIndex,
+      currentSet: currentSet ?? this.currentSet,
+      weightKg: weightKg ?? this.weightKg,
+      reps: reps ?? this.reps,
+      rest: rest ?? this.rest,
+      isLogging: isLogging ?? this.isLogging,
+      error: identical(error, _sentinel) ? this.error : error,
+    );
+  }
+}
+
+const Object _sentinel = Object();
+
+final restTimerProvider = Provider<RestTimer>((ref) {
+  final timer = RestTimer();
+  ref.onDispose(() => timer.dispose());
+  return timer;
+});
+
+final activeWorkoutControllerProvider =
+    AsyncNotifierProvider<ActiveWorkoutController, ActiveWorkoutState>(() {
+      return ActiveWorkoutController();
+    });
+
+class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState> {
+  StreamSubscription<int>? _timerSubscription;
+  String? _pendingSetClientId;
+
+  @override
+  FutureOr<ActiveWorkoutState> build() {
+    ref.onDispose(() {
+      _timerSubscription?.cancel();
+    });
+    // Controller starts idle until start(...) is invoked or restored
+    return Completer<ActiveWorkoutState>().future;
+  }
+
+  RestTimer get _timer => ref.read(restTimerProvider);
+
+  void _wireTimer() {
+    _timerSubscription?.cancel();
+    _timerSubscription = _timer.stream.listen((remaining) {
+      final current = state.value;
+      if (current != null) {
+        state = AsyncData(
+          current.copyWith(
+            rest: RestState(
+              isActive: _timer.isActive,
+              remainingSeconds: remaining,
+              totalSeconds: _timer.totalSeconds,
+            ),
+          ),
+        );
+      }
+    });
+  }
+
+  Future<void> start(Routine routine) async {
+    state = const AsyncLoading();
+    final repo = ref.read(workoutRepositoryProvider);
+
+    try {
+      var session = await repo.active();
+      if (session == null) {
+        final workoutClientId = generateUuidV4();
+        session = await repo.start(
+          clientId: workoutClientId,
+          routineId: routine.id,
+        );
+      }
+
+      final progressList = <ExerciseProgress>[];
+      for (final ex in routine.exercises) {
+        final prev = await repo.previous(ex.exerciseId);
+        final loggedForEx = session.sets
+            .where((s) => s.exerciseId == ex.exerciseId)
+            .toList();
+        progressList.add(
+          ExerciseProgress(exercise: ex, previous: prev, logged: loggedForEx),
+        );
+      }
+
+      var currentIdx = progressList.indexWhere(
+        (p) => p.logged.length < p.exercise.targetSets,
+      );
+      if (currentIdx == -1) currentIdx = 0;
+
+      final currentProg = progressList[currentIdx];
+      final currentSet = currentProg.logged.length + 1;
+      final prefill = _calculatePrefill(currentProg);
+
+      _wireTimer();
+
+      state = AsyncData(
+        ActiveWorkoutState(
+          session: session,
+          exercises: progressList,
+          currentIndex: currentIdx,
+          currentSet: currentSet,
+          weightKg: prefill.weight,
+          reps: prefill.reps,
+          rest: RestState(
+            isActive: _timer.isActive,
+            remainingSeconds: _timer.remainingSeconds,
+            totalSeconds: _timer.totalSeconds,
+          ),
+        ),
+      );
+    } catch (e, st) {
+      state = AsyncError(e, st);
+    }
+  }
+
+  ({double weight, int reps}) _calculatePrefill(ExerciseProgress prog) {
+    if (prog.logged.isNotEmpty) {
+      final last = prog.logged.last;
+      return (weight: last.weightKg, reps: last.reps);
+    }
+    if (prog.previous != null && prog.previous!.sets.isNotEmpty) {
+      final lastPrev = prog.previous!.sets.last;
+      return (weight: lastPrev.weightKg, reps: lastPrev.reps);
+    }
+    return (
+      weight: prog.exercise.startWeightKg ?? 20.0,
+      reps: prog.exercise.targetRepsMin ?? 10,
+    );
+  }
+
+  void adjustWeight(double delta) {
+    final current = state.value;
+    if (current == null) return;
+    final clamped = (current.weightKg + delta).clamp(0.0, 1000.0);
+    state = AsyncData(current.copyWith(weightKg: clamped));
+  }
+
+  void setWeight(double weight) {
+    final current = state.value;
+    if (current == null) return;
+    final clamped = weight.clamp(0.0, 1000.0);
+    state = AsyncData(current.copyWith(weightKg: clamped));
+  }
+
+  void adjustReps(int delta) {
+    final current = state.value;
+    if (current == null) return;
+    final clamped = (current.reps + delta).clamp(0, 100);
+    state = AsyncData(current.copyWith(reps: clamped));
+  }
+
+  void setReps(int reps) {
+    final current = state.value;
+    if (current == null) return;
+    final clamped = reps.clamp(0, 100);
+    state = AsyncData(current.copyWith(reps: clamped));
+  }
+
+  void jumpTo(int index) {
+    final current = state.value;
+    if (current == null || index < 0 || index >= current.exercises.length) {
+      return;
+    }
+    final targetProg = current.exercises[index];
+    final currentSet = targetProg.logged.length + 1;
+    final prefill = _calculatePrefill(targetProg);
+
+    state = AsyncData(
+      current.copyWith(
+        currentIndex: index,
+        currentSet: currentSet,
+        weightKg: prefill.weight,
+        reps: prefill.reps,
+      ),
+    );
+  }
+
+  void adjustRestTime(int deltaSeconds) {
+    _timer.add(deltaSeconds);
+  }
+
+  void skipRest() {
+    _timer.stop();
+  }
+
+  Future<void> logSet() async {
+    final current = state.value;
+    if (current == null || current.isLogging) return;
+
+    final repo = ref.read(workoutRepositoryProvider);
+    final prog = current.exercises[current.currentIndex];
+    final ex = prog.exercise;
+
+    // Reuse pending client_id on retry or create new one
+    final setClientId = _pendingSetClientId ?? generateUuidV4();
+    _pendingSetClientId = setClientId;
+
+    final loggedSet = LoggedSet(
+      clientId: setClientId,
+      exerciseId: ex.exerciseId,
+      setNumber: current.currentSet,
+      reps: current.reps,
+      weightKg: current.weightKg,
+      restSeconds: 60,
+    );
+
+    // Optimistic state calculation
+    final updatedLogged = [...prog.logged, loggedSet];
+    final updatedExercises = [...current.exercises];
+    updatedExercises[current.currentIndex] = prog.copyWith(
+      logged: updatedLogged,
+    );
+
+    int nextIndex = current.currentIndex;
+    int nextSet = current.currentSet + 1;
+    double nextWeight = current.weightKg;
+    int nextReps = current.reps;
+
+    if (nextSet > ex.targetSets && nextIndex < updatedExercises.length - 1) {
+      nextIndex++;
+      final nextProg = updatedExercises[nextIndex];
+      nextSet = nextProg.logged.length + 1;
+      final prefill = _calculatePrefill(nextProg);
+      nextWeight = prefill.weight;
+      nextReps = prefill.reps;
+    }
+
+    // Start rest timer
+    _timer.start(60);
+
+    // Set optimistic state
+    state = AsyncData(
+      current.copyWith(
+        exercises: updatedExercises,
+        currentIndex: nextIndex,
+        currentSet: nextSet,
+        weightKg: nextWeight,
+        reps: nextReps,
+        isLogging: true,
+        error: null,
+      ),
+    );
+
+    try {
+      await repo.logSet(current.session.id, loggedSet);
+      // Success! Clear pending client_id
+      _pendingSetClientId = null;
+      final updatedState = state.value;
+      if (updatedState != null) {
+        state = AsyncData(updatedState.copyWith(isLogging: false, error: null));
+      }
+    } catch (e) {
+      // Rollback optimistic add, keep error and pending clientId for retry
+      state = AsyncData(current.copyWith(isLogging: false, error: e));
+    }
+  }
+
+  Future<FinishResult> finish() async {
+    final current = state.value;
+    if (current == null) {
+      throw StateError('No active workout to finish');
+    }
+    _timer.stop();
+    final repo = ref.read(workoutRepositoryProvider);
+    return await repo.finish(current.session.id);
+  }
+
+  Future<void> discard() async {
+    final current = state.value;
+    if (current == null) return;
+    _timer.stop();
+    final repo = ref.read(workoutRepositoryProvider);
+    await repo.discard(current.session.id);
+  }
+}

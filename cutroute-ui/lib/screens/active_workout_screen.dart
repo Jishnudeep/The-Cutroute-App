@@ -1,509 +1,666 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
-import '../core/models/muscle_group.dart';
-import '../features/routines/routine_models.dart';
+import '../core/widgets/number_stepper.dart';
+import '../features/workouts/active_workout_controller.dart';
+import '../features/workouts/workout_models.dart';
+import 'workout_overview_sheet.dart';
 
-class ActiveWorkoutScreen extends StatefulWidget {
+class ActiveWorkoutScreen extends ConsumerStatefulWidget {
   const ActiveWorkoutScreen({super.key});
 
   @override
-  State<ActiveWorkoutScreen> createState() => _ActiveWorkoutScreenState();
+  ConsumerState<ActiveWorkoutScreen> createState() =>
+      _ActiveWorkoutScreenState();
 }
 
-class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
-  int _currentExerciseIndex = 0;
-  final Map<String, List<bool>> _exerciseCompletedSetsMap = {};
-
-  // Rest Timer State
-  Timer? _timer;
-  int _restTimeRemaining = 60; // 60s default rest time
-  int _totalRestDuration = 60;
+class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
+  final ScrollController _chipScrollController = ScrollController();
+  Timer? _elapsedTimer;
+  Duration _elapsed = Duration.zero;
 
   @override
   void initState() {
     super.initState();
-    _startTimer();
+    _startElapsedTimer();
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _elapsedTimer?.cancel();
+    _chipScrollController.dispose();
     super.dispose();
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_restTimeRemaining > 0) {
+  void _startElapsedTimer() {
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final state = ref.read(activeWorkoutControllerProvider).value;
+      if (state != null) {
         setState(() {
-          _restTimeRemaining--;
+          _elapsed = DateTime.now().difference(state.session.startTime);
         });
-      } else {
-        _timer?.cancel();
       }
     });
   }
 
-  void _adjustRestTime(int seconds) {
-    setState(() {
-      _restTimeRemaining = (_restTimeRemaining + seconds).clamp(0, 999);
-      if (_restTimeRemaining > _totalRestDuration) {
-        _totalRestDuration = _restTimeRemaining;
-      }
-    });
-    if (_restTimeRemaining > 0 && (_timer == null || !_timer!.isActive)) {
-      _startTimer();
+  String _formatElapsed(Duration d) {
+    final hours = d.inHours;
+    final minutes = d.inMinutes.remainder(60);
+    final seconds = d.inSeconds.remainder(60);
+    if (hours > 0) {
+      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
     }
-  }
-
-  String _formatTime(int totalSeconds) {
-    final minutes = totalSeconds ~/ 60;
-    final seconds = totalSeconds % 60;
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  static const _fallbackRoutine = Routine(
-    id: 'r1',
-    name: 'Push Day (Hypertrophy)',
-    exercises: [
-      RoutineExercise(
-        id: 're1',
-        exerciseId: 'e1',
-        name: 'Incline DB Press',
-        muscleGroup: MuscleGroup.chest,
-        sortOrder: 1,
-        targetSets: 4,
-        targetRepsMin: 10,
-        startWeightKg: 32.0,
-      ),
-    ],
-  );
+  void _scrollToCurrentChip(int index) {
+    if (!_chipScrollController.hasClients) return;
+    const chipWidth = 48.0;
+    final targetOffset = (index * chipWidth) - 100.0;
+    _chipScrollController.animateTo(
+      targetOffset.clamp(0.0, _chipScrollController.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final routine = _fallbackRoutine;
-    final exercise = routine.exercises[_currentExerciseIndex];
-
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.background,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.onSurface),
-          onPressed: () => context.pop(),
-        ),
-        title: Column(
-          children: [
-            Text(
-              routine.name.toUpperCase(),
-              style: AppTypography.labelSmall.copyWith(
-                fontSize: 10,
-                letterSpacing: 2,
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-            Text(
-              '00:24:15',
-              style: AppTypography.titleLarge.copyWith(
-                fontWeight: FontWeight.bold,
-                color: AppColors.primary,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              context.go(
-                '/workout-feedback',
-                extra: {
-                  'durationMinutes': 24,
-                  'totalVolumeKg': 1955.0,
-                  'setsCompleted': 7,
-                  'setsTotal': 7,
-                  'affectedMuscleGroups': ['Chest', 'Shoulders', 'Triceps'],
-                },
-              );
-            },
-            child: Text(
-              'FINISH',
-              style: AppTypography.labelLarge.copyWith(
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildProgressBar(routine.exercises.length),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildExerciseHeader(exercise),
-                  const SizedBox(height: 32),
-                  _buildSetTable(exercise),
-                  const SizedBox(height: 48),
-                  _buildRestTimer(),
-                ],
-              ),
-            ),
-          ),
-          _buildNavigationFooter(routine.exercises.length),
-        ],
+  void _showOverview(ActiveWorkoutState state) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => WorkoutOverviewSheet(
+        exercises: state.exercises,
+        currentIndex: state.currentIndex,
+        onSelectExercise: (idx) {
+          ref.read(activeWorkoutControllerProvider.notifier).jumpTo(idx);
+          _scrollToCurrentChip(idx);
+        },
       ),
     );
   }
 
-  Widget _buildProgressBar(int total) {
-    final progress = (_currentExerciseIndex + 1) / total;
-    return Semantics(
-      label: 'Workout progress',
-      value: 'Exercise ${_currentExerciseIndex + 1} of $total',
-      child: Container(
-        height: 4,
-        width: double.infinity,
-        color: AppColors.surfaceContainerLow,
-        child: FractionallySizedBox(
-          alignment: Alignment.centerLeft,
-          widthFactor: progress,
-          child: Container(color: AppColors.primary),
-        ),
+  void _showConfirmation(BuildContext context, ActiveWorkoutState state) {
+    final totalLogged = state.exercises.fold<int>(
+      0,
+      (sum, e) => sum + e.logged.length,
+    );
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surfaceContainer,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-    );
-  }
-
-  Widget _buildExerciseHeader(RoutineExercise exercise) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              exercise.muscleGroup.label.toUpperCase(),
-              style: AppTypography.labelSmall.copyWith(
-                color: AppColors.primary,
-                letterSpacing: 1.5,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              exercise.name,
-              style: AppTypography.displaySmall.copyWith(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-        IconButton(
-          icon: const Icon(
-            Icons.info_outline,
-            color: AppColors.onSurfaceVariant,
-          ),
-          onPressed: () {},
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSetTable(RoutineExercise exercise) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 40,
-                child: Text(
-                  'SET',
-                  style: AppTypography.labelSmall.copyWith(
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: AppColors.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Text(
+                  'End Workout?',
+                  style: AppTypography.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'You currently have $totalLogged sets logged.',
+                  style: AppTypography.bodyMedium.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              Expanded(
-                child: Center(
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.onPrimary,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    try {
+                      final finishResult = await ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .finish();
+                      if (context.mounted) {
+                        context.go('/workout-feedback', extra: finishResult);
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Failed to finish: $e')),
+                        );
+                      }
+                    }
+                  },
                   child: Text(
-                    'PREVIOUS',
-                    style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                    'Finish workout',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: AppColors.onPrimary,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Center(
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: const BorderSide(color: AppColors.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => Navigator.of(sheetContext).pop(),
                   child: Text(
-                    'WEIGHT',
-                    style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
+                    'Keep going',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: AppColors.onSurface,
                     ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    'REPS',
-                    style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                const SizedBox(height: 12),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    foregroundColor: AppColors.error,
                   ),
-                ),
-              ),
-              const SizedBox(width: 40),
-            ],
-          ),
-        ),
-        const Divider(color: AppColors.outlineVariant, height: 1),
-        ...List.generate(
-          exercise.sets,
-          (index) => _buildSetRow(index + 1, exercise),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSetRow(int setNum, RoutineExercise exercise) {
-    final setsList = _exerciseCompletedSetsMap.putIfAbsent(
-      exercise.exerciseId,
-      () => List.filled(exercise.sets, false),
-    );
-    final bool isDone = setsList[setNum - 1];
-
-    return Container(
-      height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: isDone
-            ? AppColors.primary.withValues(alpha: 0.05)
-            : Colors.transparent,
-        border: const Border(
-          bottom: BorderSide(color: AppColors.outlineVariant, width: 0.5),
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 40,
-            child: Text(
-              setNum.toString(),
-              style: AppTypography.bodyLarge.copyWith(
-                fontWeight: FontWeight.bold,
-                color: isDone ? AppColors.primary : AppColors.onSurface,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                '${exercise.baselineWeightKg}kg x ${exercise.repsPerSet}',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                '${exercise.baselineWeightKg}',
-                style: AppTypography.bodyLarge.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Center(
-              child: Text(
-                '${exercise.repsPerSet}',
-                style: AppTypography.bodyLarge.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          Semantics(
-            label: 'Complete set $setNum',
-            checked: isDone,
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  setsList[setNum - 1] = !setsList[setNum - 1];
-                });
-              },
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: isDone
-                      ? AppColors.primary
-                      : AppColors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  Icons.check,
-                  color: isDone
-                      ? AppColors.onPrimary
-                      : AppColors.onSurfaceVariant.withValues(alpha: 0.3),
-                  size: 20,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRestTimer() {
-    return Center(
-      child: Column(
-        children: [
-          Container(
-            width: 140,
-            height: 140,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                width: 8,
-              ),
-            ),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 124,
-                  height: 124,
-                  child: CircularProgressIndicator(
-                    value: _totalRestDuration > 0
-                        ? _restTimeRemaining / _totalRestDuration
-                        : 0.0,
-                    strokeWidth: 8,
-                    color: AppColors.primary,
-                    backgroundColor: Colors.transparent,
-                    strokeCap: StrokeCap.round,
-                  ),
-                ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'REST',
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
-                        letterSpacing: 2,
-                        color: AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      _formatTime(_restTimeRemaining),
-                      style: AppTypography.displaySmall.copyWith(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                  onPressed: () async {
+                    Navigator.of(sheetContext).pop();
+                    await ref
+                        .read(activeWorkoutControllerProvider.notifier)
+                        .discard();
+                    if (context.mounted) {
+                      context.go('/');
+                    }
+                  },
+                  child: const Text('Discard workout'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                button: true,
-                label: 'Decrease rest timer by 15 seconds',
-                child: GestureDetector(
-                  onTap: () => _adjustRestTime(-15),
-                  child: _buildTimerAction('-15s'),
+        );
+      },
+    );
+  }
+
+  String _formatPrevious(PreviousSets? prev) {
+    if (prev == null || prev.sets.isEmpty) return 'No previous logs';
+    final setsStr = prev.sets
+        .map((s) => '${s.reps} @ ${s.weightKg}kg')
+        .join(', ');
+    return 'Last time: $setsStr';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asyncState = ref.watch(activeWorkoutControllerProvider);
+
+    return asyncState.when(
+      loading: () => const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      ),
+      error: (err, _) => Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: AppColors.background,
+          leading: IconButton(
+            icon: const Icon(Icons.close, color: AppColors.onSurface),
+            onPressed: () => context.pop(),
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: AppColors.error,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Failed to load workout: $err',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodyMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      data: (state) {
+        final currentProg = state.exercises[state.currentIndex];
+        final exercise = currentProg.exercise;
+        final nextEx = state.currentIndex < state.exercises.length - 1
+            ? state.exercises[state.currentIndex + 1].exercise
+            : null;
+
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(
+            backgroundColor: AppColors.background,
+            elevation: 0,
+            leading: IconButton(
+              key: const Key('active-workout-close'),
+              icon: const Icon(Icons.close, color: AppColors.onSurface),
+              onPressed: () => _showConfirmation(context, state),
+            ),
+            title: Text(
+              _formatElapsed(_elapsed),
+              style: AppTypography.metricSmall.copyWith(
+                color: AppColors.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            centerTitle: true,
+            actions: [
+              TextButton(
+                onPressed: () => _showConfirmation(context, state),
+                child: Text(
+                  'FINISH',
+                  style: AppTypography.labelLarge.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              const SizedBox(width: 16),
-              Semantics(
-                button: true,
-                label: 'Increase rest timer by 15 seconds',
-                child: GestureDetector(
-                  onTap: () => _adjustRestTime(15),
-                  child: _buildTimerAction('+15s'),
-                ),
-              ),
+              const SizedBox(width: 8),
             ],
           ),
-        ],
+          body: Column(
+            children: [
+              // Exercise Numbered Chips Strip
+              _buildExerciseChipsStrip(state),
+              const Divider(color: AppColors.outlineVariant, height: 1),
+
+              // Main Exercise Logging Area
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // Muscle Group & Exercise Name
+                      Text(
+                        exercise.muscleGroup.label.toUpperCase(),
+                        style: AppTypography.overline.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        exercise.name,
+                        textAlign: TextAlign.center,
+                        style: AppTypography.headlineMedium.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+
+                      // Next Exercise Hint
+                      if (nextEx != null)
+                        Text(
+                          'Next: ${nextEx.name}',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+
+                      // Last time performance
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          _formatPrevious(currentProg.previous),
+                          style: AppTypography.labelSmall.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Set Dots
+                      _buildSetDots(currentProg, state.currentSet),
+                      const SizedBox(height: 20),
+
+                      // Steppers for Weight and Reps (stacked for comfortable one-hand reach & responsive text scaling)
+                      NumberStepper(
+                        label: 'Weight',
+                        value: state.weightKg,
+                        unit: 'kg',
+                        step: 2.5,
+                        min: 0,
+                        max: 1000,
+                        minusKey: const Key('stepper-weight-minus'),
+                        plusKey: const Key('stepper-weight-plus'),
+                        semanticsLabel:
+                            'Weight, ${state.weightKg} kilograms, adjustable',
+                        onChanged: (val) {
+                          ref
+                              .read(activeWorkoutControllerProvider.notifier)
+                              .setWeight(val.toDouble());
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      NumberStepper(
+                        label: 'Reps',
+                        value: state.reps,
+                        unit: 'reps',
+                        step: 1,
+                        min: 0,
+                        max: 100,
+                        minusKey: const Key('stepper-reps-minus'),
+                        plusKey: const Key('stepper-reps-plus'),
+                        semanticsLabel: 'Reps, ${state.reps} reps, adjustable',
+                        onChanged: (val) {
+                          ref
+                              .read(activeWorkoutControllerProvider.notifier)
+                              .setReps(val.toInt());
+                        },
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Error banner if any
+                      if (state.error != null)
+                        Container(
+                          margin: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.errorContainer,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Logging error: ${state.error}',
+                            style: AppTypography.bodySmall.copyWith(
+                              color: AppColors.onError,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Rest Bar & Log Set Bottom Section
+              _buildBottomActions(state),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildExerciseChipsStrip(ActiveWorkoutState state) {
+    return Container(
+      height: 56,
+      color: AppColors.surfaceContainerLowest,
+      child: ListView.builder(
+        controller: _chipScrollController,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        itemCount: state.exercises.length + 1,
+        itemBuilder: (context, index) {
+          if (index == state.exercises.length) {
+            // Overview list icon button
+            return IconButton(
+              icon: const Icon(
+                Icons.format_list_bulleted,
+                color: AppColors.onSurfaceVariant,
+              ),
+              tooltip: 'Overview',
+              onPressed: () => _showOverview(state),
+            );
+          }
+
+          final prog = state.exercises[index];
+          final isCurrent = index == state.currentIndex;
+          final isDone = prog.logged.length >= prog.exercise.targetSets;
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: InkWell(
+              key: Key('exercise-chip-${index + 1}'),
+              borderRadius: BorderRadius.circular(20),
+              onTap: () {
+                ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .jumpTo(index);
+                _scrollToCurrentChip(index);
+              },
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isCurrent
+                      ? AppColors.primary
+                      : isDone
+                      ? AppColors.surfaceContainerHighest
+                      : AppColors.surfaceContainerLow,
+                  border: isCurrent
+                      ? null
+                      : Border.all(
+                          color: isDone
+                              ? AppColors.primary.withValues(alpha: 0.5)
+                              : AppColors.outlineVariant.withValues(alpha: 0.3),
+                        ),
+                ),
+                child: Center(
+                  child: isDone && !isCurrent
+                      ? const Icon(
+                          Icons.check,
+                          size: 18,
+                          color: AppColors.primary,
+                        )
+                      : Text(
+                          '${index + 1}',
+                          style: AppTypography.labelLarge.copyWith(
+                            color: isCurrent
+                                ? AppColors.onPrimary
+                                : AppColors.onSurface,
+                            fontWeight: isCurrent
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildTimerAction(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppColors.outlineVariant.withValues(alpha: 0.5),
-        ),
-      ),
-      child: Text(
-        label,
-        style: AppTypography.labelLarge.copyWith(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+  Widget _buildSetDots(ExerciseProgress prog, int currentSet) {
+    final target = prog.exercise.targetSets;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: List.generate(target, (idx) {
+        final setNum = idx + 1;
+        final isCompleted = prog.logged.length >= setNum;
+        final isCurrent = setNum == currentSet && !isCompleted;
+
+        return Container(
+          width: 14,
+          height: 14,
+          margin: const EdgeInsets.symmetric(horizontal: 5),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: isCompleted
+                ? AppColors.primary
+                : isCurrent
+                ? AppColors.primaryContainer.withValues(alpha: 0.3)
+                : AppColors.surfaceContainerHighest,
+            border: isCurrent
+                ? Border.all(color: AppColors.primary, width: 2)
+                : null,
+          ),
+        );
+      }),
     );
   }
 
-  Widget _buildNavigationFooter(int total) {
+  Widget _buildBottomActions(ActiveWorkoutState state) {
+    final rest = state.rest;
+
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       decoration: BoxDecoration(
         color: AppColors.surfaceContainerLow,
         border: const Border(
           top: BorderSide(color: AppColors.outlineVariant, width: 0.5),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          IconButton(
-            onPressed: _currentExerciseIndex > 0
-                ? () => setState(() => _currentExerciseIndex--)
-                : null,
-            icon: const Icon(Icons.arrow_back_ios, size: 20),
-            color: AppColors.onSurface,
-          ),
-          Text(
-            'EXERCISE ${_currentExerciseIndex + 1} OF $total',
-            style: AppTypography.labelSmall.copyWith(
-              letterSpacing: 1,
-              fontWeight: FontWeight.bold,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Rest bar if timer is active
+            if (rest.isActive) ...[
+              Container(
+                key: const Key('rest-bar'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.timer_outlined,
+                      size: 20,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${rest.remainingSeconds}s',
+                      style: AppTypography.metricSmall.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(40, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .adjustRestTime(-15),
+                      child: const Text('-15s'),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(40, 36),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .adjustRestTime(15),
+                      child: const Text('+15s'),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.skip_next, size: 20),
+                      tooltip: 'Skip rest',
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
+                      ),
+                      onPressed: () => ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .skipRest(),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+
+            // 56 dp full-width "Log set N" button
+            SizedBox(
+              height: 56,
+              width: double.infinity,
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.onPrimary,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+                onPressed: state.isLogging
+                    ? null
+                    : () async {
+                        await ref
+                            .read(activeWorkoutControllerProvider.notifier)
+                            .logSet();
+                      },
+                child: state.isLogging
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.onPrimary,
+                        ),
+                      )
+                    : Text(
+                        'Log set ${state.currentSet}',
+                        style: AppTypography.titleMedium.copyWith(
+                          color: AppColors.onPrimary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
             ),
-          ),
-          IconButton(
-            onPressed: _currentExerciseIndex < total - 1
-                ? () => setState(() => _currentExerciseIndex++)
-                : null,
-            icon: const Icon(Icons.arrow_forward_ios, size: 20),
-            color: AppColors.onSurface,
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -69,12 +69,35 @@ class AppTypography {
     color: AppColors.onSurfaceVariant,
   );
 
-  // Label SM (0.6875rem / 11px) - Micro-data, category tags, timestamps
+  // Label SM (0.75rem / 12px) - Micro-data, category tags, timestamps (min 12 sp)
   static TextStyle labelSmall = GoogleFonts.inter(
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: FontWeight.w500,
     letterSpacing: 0.5,
     color: AppColors.onSurfaceVariant,
+  );
+
+  // Overline (12 sp)
+  static TextStyle overline = GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    letterSpacing: 1.0,
+    color: AppColors.onSurfaceVariant,
+  );
+
+  // Metric tabular-figure styles
+  static TextStyle metric = GoogleFonts.manrope(
+    fontSize: 32,
+    fontWeight: FontWeight.bold,
+    fontFeatures: const [FontFeature.tabularFigures()],
+    color: AppColors.onSurface,
+  );
+
+  static TextStyle metricSmall = GoogleFonts.manrope(
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
+    fontFeatures: const [FontFeature.tabularFigures()],
+    color: AppColors.onSurface,
   );
 
   // Label LG (0.875rem / 14px) - Prominent tags
