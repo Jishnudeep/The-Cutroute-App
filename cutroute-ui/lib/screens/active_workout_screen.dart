@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
-import '../core/models/models.dart';
+import '../core/models/muscle_group.dart';
+import '../features/routines/routine_models.dart';
 
 class ActiveWorkoutScreen extends StatefulWidget {
   const ActiveWorkoutScreen({super.key});
@@ -64,9 +65,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
+  static const _fallbackRoutine = Routine(
+    id: 'r1',
+    name: 'Push Day (Hypertrophy)',
+    exercises: [
+      RoutineExercise(
+        id: 're1',
+        exerciseId: 'e1',
+        name: 'Incline DB Press',
+        muscleGroup: MuscleGroup.chest,
+        sortOrder: 1,
+        targetSets: 4,
+        targetRepsMin: 10,
+        startWeightKg: 32.0,
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final routine = MockData.routines[0];
+    final routine = _fallbackRoutine;
     final exercise = routine.exercises[_currentExerciseIndex];
 
     return Scaffold(
@@ -164,7 +182,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildExerciseHeader(Exercise exercise) {
+  Widget _buildExerciseHeader(RoutineExercise exercise) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -172,7 +190,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              exercise.muscleGroup.toUpperCase(),
+              exercise.muscleGroup.label.toUpperCase(),
               style: AppTypography.labelSmall.copyWith(
                 color: AppColors.primary,
                 letterSpacing: 1.5,
@@ -199,7 +217,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildSetTable(Exercise exercise) {
+  Widget _buildSetTable(RoutineExercise exercise) {
     return Column(
       children: [
         Padding(
@@ -258,7 +276,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildSetRow(int setNum, Exercise exercise) {
+  Widget _buildSetRow(int setNum, RoutineExercise exercise) {
     final setsList = _exerciseCompletedSetsMap.putIfAbsent(
       exercise.exerciseId,
       () => List.filled(exercise.sets, false),

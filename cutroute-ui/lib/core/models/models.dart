@@ -251,80 +251,6 @@ class WeightLog {
   });
 }
 
-class Routine {
-  final String routineId;
-  final String userId;
-  final String name;
-  final DateTime createdAt;
-  final List<Exercise> exercises;
-
-  Routine({
-    required this.routineId,
-    required this.userId,
-    required this.name,
-    required this.createdAt,
-    this.exercises = const [],
-  });
-}
-
-class Exercise {
-  final String exerciseId;
-  final String routineId;
-  final String name;
-  final String muscleGroup;
-  final int sets;
-  final int repsPerSet;
-  final double baselineWeightKg;
-
-  Exercise({
-    required this.exerciseId,
-    required this.routineId,
-    required this.name,
-    required this.muscleGroup,
-    required this.sets,
-    required this.repsPerSet,
-    required this.baselineWeightKg,
-  });
-}
-
-class WorkoutSession {
-  final String sessionId;
-  final String userId;
-  final String routineId;
-  final DateTime startTime;
-  final DateTime endTime;
-  final int durationMinutes;
-
-  WorkoutSession({
-    required this.sessionId,
-    required this.userId,
-    required this.routineId,
-    required this.startTime,
-    required this.endTime,
-    required this.durationMinutes,
-  });
-}
-
-class WorkoutSetLogged {
-  final String setLogId;
-  final String sessionId;
-  final String exerciseId;
-  final int setNumber;
-  final int repsCompleted;
-  final double weightLiftedKg;
-  final int restTimeSeconds;
-
-  WorkoutSetLogged({
-    required this.setLogId,
-    required this.sessionId,
-    required this.exerciseId,
-    required this.setNumber,
-    required this.repsCompleted,
-    required this.weightLiftedKg,
-    required this.restTimeSeconds,
-  });
-}
-
 class Meal {
   final String mealId;
   final String userId;
@@ -645,35 +571,6 @@ class MockData {
       weightKg: 78.5,
       date: DateTime.now(),
       loggedAt: DateTime.now(),
-    ),
-  ];
-
-  static final List<Routine> routines = [
-    Routine(
-      routineId: 'r1',
-      userId: 'user_123',
-      name: 'Push Day (Hypertrophy)',
-      createdAt: DateTime.now().subtract(const Duration(days: 20)),
-      exercises: [
-        Exercise(
-          exerciseId: 'e1',
-          routineId: 'r1',
-          name: 'Incline DB Press',
-          muscleGroup: 'Chest',
-          sets: 4,
-          repsPerSet: 10,
-          baselineWeightKg: 32.0,
-        ),
-        Exercise(
-          exerciseId: 'e2',
-          routineId: 'r1',
-          name: 'Cable Flyes',
-          muscleGroup: 'Chest',
-          sets: 3,
-          repsPerSet: 15,
-          baselineWeightKg: 15.0,
-        ),
-      ],
     ),
   ];
 

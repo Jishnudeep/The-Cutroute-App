@@ -284,11 +284,11 @@ All Flutter tasks run from `cutroute-ui/`. Run `dart format .` and `flutter anal
 - Produces: `Exercise(id, name, muscleGroup, equipment)`, `RoutineExercise(id, exerciseId, name, muscleGroup, sortOrder, targetSets, targetRepsMin, targetRepsMax, startWeightKg)`, `Routine(id, name, notes, exercises)`, `WorkoutSession(id, routineId, startTime, endTime, status, localDate, durationMinutes, sets)`, `LoggedSet(clientId, exerciseId, setNumber, reps, weightKg, restSeconds, completed)`, `PreviousSets(localDate, sets)`, `FinishResult(session, setsLogged, durationMinutes, muscleGroups)`, each with `fromJson` and `toJson` using the contract's snake_case keys.
 - Produces: `RoutineRepository { Future<List<Routine>> list(); Future<Routine> create(RoutineDraft draft); Future<List<Exercise>> searchExercises(String q); Future<Exercise> createExercise(String name, MuscleGroup group); }` and `WorkoutRepository { Future<WorkoutSession> start({String? routineId, required String clientId}); Future<WorkoutSession?> active(); Future<LoggedSet> logSet(String sessionId, LoggedSet set); Future<FinishResult> finish(String sessionId); Future<void> discard(String sessionId); Future<PreviousSets?> previous(String exerciseId); Future<void> submitFeedback(String sessionId, int rpe, String? note); Future<List<MuscleRecovery>> recovery(); Future<List<DateTime>> calendar(String month); }`.
 
-- [ ] **Step 1: Write failing tests:** JSON round trips with the exact server field names from Tasks 7 to 9 (a `rear_delts` exercise parses to `MuscleGroup.rearDelts` and writes back `rear_delts`); unknown muscle key throws `FormatException`; the repository posts `client_id` on `logSet` and `start`, and returns `null` for a `null` previous or active body.
-- [ ] **Step 2: Run; expect FAIL.**
-- [ ] **Step 3: Implement** by hand (no code generation; `*.g.dart` is git-ignored here).
-- [ ] **Step 4: Run; expect PASS.**
-- [ ] **Step 5: Commit** `feat: contract-matching models and repositories for routines and workouts`.
+- [x] **Step 1: Write failing tests:** JSON round trips with the exact server field names from Tasks 7 to 9 (a `rear_delts` exercise parses to `MuscleGroup.rearDelts` and writes back `rear_delts`); unknown muscle key throws `FormatException`; the repository posts `client_id` on `logSet` and `start`, and returns `null` for a `null` previous or active body.
+- [x] **Step 2: Run; expect FAIL.**
+- [x] **Step 3: Implement** by hand (no code generation; `*.g.dart` is git-ignored here).
+- [x] **Step 4: Run; expect PASS.**
+- [x] **Step 5: Commit** `feat: contract-matching models and repositories for routines and workouts`.
 
 ### Task 14: Routines list and routine editor
 

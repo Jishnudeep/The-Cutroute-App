@@ -5,14 +5,14 @@ import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
-import '../core/models/models.dart';
+import '../features/routines/routine_models.dart';
 
 class WorkoutsRoutinesScreen extends StatelessWidget {
   const WorkoutsRoutinesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final routines = MockData.routines;
+    final routines = const <Routine>[];
 
     return Scaffold(
       backgroundColor: AppColors.background,
