@@ -123,78 +123,83 @@ class DashboardScreen extends StatelessWidget {
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth > 400;
 
-                final content = [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'CURRENT WEIGHT',
-                        style: AppTypography.labelLarge.copyWith(
-                          fontSize: 12,
-                          color: AppColors.onSurfaceVariant,
-                          letterSpacing: 2.0,
-                        ),
+                final info = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'CURRENT WEIGHT',
+                      style: AppTypography.labelLarge.copyWith(
+                        fontSize: 12,
+                        color: AppColors.onSurfaceVariant,
+                        letterSpacing: 2.0,
                       ),
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              '78.5',
-                              style: AppTypography.displayLarge.copyWith(
-                                fontSize: 48,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              'kg',
-                              style: AppTypography.displayMedium.copyWith(
-                                fontSize: 20,
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
+                    ),
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
                         children: [
-                          const Icon(
-                            Icons.trending_down,
-                            size: 16,
-                            color: AppColors.secondary,
-                          ),
-                          const SizedBox(width: 4),
                           Text(
+                            '78.5',
+                            style: AppTypography.displayLarge.copyWith(
+                              fontSize: 48,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'kg',
+                            style: AppTypography.displayMedium.copyWith(
+                              fontSize: 20,
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.trending_down,
+                          size: 16,
+                          color: AppColors.secondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
                             '-1.2 kg from last week',
                             style: AppTypography.bodyMedium.copyWith(
                               fontSize: 14,
                               color: AppColors.secondary,
                             ),
                           ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  if (isWide) const Spacer(),
-                  if (!isWide) const SizedBox(height: 24),
-                  KineticButton(text: 'Update Weight', onPressed: () {}),
-                ];
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+                final button = KineticButton(
+                  text: 'Update Weight',
+                  onPressed: () {},
+                );
 
                 if (isWide) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
-                    children: content,
-                  );
-                } else {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: content,
+                    children: [
+                      Expanded(child: info),
+                      const SizedBox(width: 24),
+                      // KineticButton is full-width, so it needs a bounded width in a Row.
+                      SizedBox(width: 200, child: button),
+                    ],
                   );
                 }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [info, const SizedBox(height: 24), button],
+                );
               },
             ),
           ),
