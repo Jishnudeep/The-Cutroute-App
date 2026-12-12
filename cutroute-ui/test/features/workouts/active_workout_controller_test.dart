@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -233,6 +234,85 @@ void main() {
         expect(state.exercises.first.logged.length, 1);
         expect(state.currentSet, 2);
         expect(state.error, isNull);
+      },
+    );
+
+    test(
+      'start fetches previous() in parallel, treats single failure as null, and calls active/start once',
+      () async {
+        const secondExercise = RoutineExercise(
+          id: 're-2',
+          exerciseId: 'ex-2',
+          name: 'Incline Press',
+          muscleGroup: MuscleGroup.chest,
+          sortOrder: 2,
+          targetSets: 3,
+          targetRepsMin: 10,
+          startWeightKg: 35.0,
+        );
+        const twoExerciseRoutine = Routine(
+          id: 'rot-2',
+          name: 'Push Day',
+          exercises: [testExercise, secondExercise],
+        );
+
+        final prev1Completer = Completer<PreviousSets?>();
+        final prev2Completer = Completer<PreviousSets?>();
+        var prev2Called = false;
+
+        when(() => mockRepo.active()).thenAnswer((_) async => null);
+        when(
+          () => mockRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'rot-2',
+          ),
+        ).thenAnswer(
+          (_) async => WorkoutSession(
+            id: 'sess-2',
+            routineId: 'rot-2',
+            startTime: DateTime(2026, 12, 12, 10, 0),
+            status: 'in_progress',
+            localDate: '2026-12-12',
+          ),
+        );
+        when(
+          () => mockRepo.previous('ex-1'),
+        ).thenAnswer((_) => prev1Completer.future);
+        when(() => mockRepo.previous('ex-2')).thenAnswer((_) {
+          prev2Called = true;
+          return prev2Completer.future;
+        });
+
+        final controller = container.read(
+          activeWorkoutControllerProvider.notifier,
+        );
+        final startFuture = controller.start(twoExerciseRoutine);
+
+        // Yield microtasks so active() and start() resolve and previous() calls start
+        await Future<void>.delayed(Duration.zero);
+        expect(prev2Called, isTrue);
+
+        prev1Completer.completeError(Exception('history unavailable'));
+        prev2Completer.complete(
+          const PreviousSets(
+            localDate: '2026-12-01',
+            sets: [PreviousSetItem(setNumber: 1, reps: 10, weightKg: 35.0)],
+          ),
+        );
+
+        await startFuture;
+
+        verify(() => mockRepo.active()).called(1);
+        verify(
+          () => mockRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'rot-2',
+          ),
+        ).called(1);
+
+        final state = container.read(activeWorkoutControllerProvider).value!;
+        expect(state.exercises[0].previous, isNull);
+        expect(state.exercises[1].previous?.sets.single.weightKg, 35.0);
       },
     );
   });

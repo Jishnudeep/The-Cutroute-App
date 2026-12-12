@@ -21,6 +21,20 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   final ScrollController _chipScrollController = ScrollController();
   Timer? _elapsedTimer;
   Duration _elapsed = Duration.zero;
+  bool _redirectScheduled = false;
+
+  void _leaveScreen(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/workouts');
+      }
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
 
   @override
   void initState() {
@@ -217,9 +231,20 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final asyncState = ref.watch(activeWorkoutControllerProvider);
 
     return asyncState.when(
-      loading: () => const Scaffold(
+      loading: () => Scaffold(
         backgroundColor: AppColors.background,
-        body: Center(
+        appBar: AppBar(
+          backgroundColor: AppColors.background,
+          elevation: 0,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            icon: const Icon(Icons.close, color: AppColors.onSurface),
+            tooltip: 'Close',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => _leaveScreen(context),
+          ),
+        ),
+        body: const Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
       ),
@@ -227,9 +252,13 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           backgroundColor: AppColors.background,
+          elevation: 0,
+          automaticallyImplyLeading: false,
           leading: IconButton(
             icon: const Icon(Icons.close, color: AppColors.onSurface),
-            onPressed: () => context.pop(),
+            tooltip: 'Close',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: () => _leaveScreen(context),
           ),
         ),
         body: Center(
@@ -237,6 +266,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Icon(
                   Icons.error_outline,
@@ -244,10 +274,43 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   color: AppColors.error,
                 ),
                 const SizedBox(height: 16),
-                Text(
-                  'Failed to load workout: $err',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodyMedium,
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    "Couldn't start your workout. Check your connection and try again.",
+                    textAlign: TextAlign.center,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.onPrimary,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => ref
+                      .read(activeWorkoutControllerProvider.notifier)
+                      .retry(),
+                  child: const Text('Try again'),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.onSurface,
+                    minimumSize: const Size.fromHeight(48),
+                    side: const BorderSide(color: AppColors.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => _leaveScreen(context),
+                  child: const Text('Back to workouts'),
                 ),
               ],
             ),
@@ -255,6 +318,19 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         ),
       ),
       data: (state) {
+        if (state == null) {
+          if (!_redirectScheduled) {
+            _redirectScheduled = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _leaveScreen(context);
+              }
+            });
+          }
+          return const Scaffold(backgroundColor: AppColors.background);
+        }
+        _redirectScheduled = false;
+
         final currentProg = state.exercises[state.currentIndex];
         final exercise = currentProg.exercise;
         final nextEx = state.currentIndex < state.exercises.length - 1

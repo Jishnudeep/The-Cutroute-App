@@ -93,3 +93,9 @@ Started: 2026-10-23
   - Gate 2: Task 10 containerization & deployment notes prepared; held for owner hosting account credentials/direction.
 
 | Live RLS check (director) | Ran `backend/scripts/two_user_rls_check.py` against a local backend on the live project `ryycjqqfralolbshuaru` with owner approval (2026-12-12). | 40/40 checks blocked, exit 0 (API and direct PostgREST on routines, routine_exercises, workout_sessions, workout_sets_logged, workout_feedback) | Both throwaway auth users deleted by the director via the Supabase connector; cascades removed all their rows (verified 0 left). |
+
+## UX fixes (2026-12)
+
+| Batch | What changed | Analyze & Test | Surprises / Notes |
+|---|---|---|---|
+| Batch 1: Start workout (B1) | Wired "Start workout" and "Resume workout" in `workouts_routines_screen.dart` to `ActiveWorkoutController`; added idle (`null`), `resume`, `discardAndStart`, `retry`, conflict detection for mismatched `routineId`, and parallel `Future.wait` `previous()` with per-exercise error fallback in `active_workout_controller.dart`; added 48 dp Close button on loading, plain-language error with `Semantics(liveRegion: true)`, 48 dp "Try again" + "Back to workouts", and idle redirect to `/workouts` in `active_workout_screen.dart`; added deleted-routine card message and 3-option conflict dialog plus double-tap guard; added `test/flows/start_workout_flow_test.dart` and parallel-previous test in `active_workout_controller_test.dart`. | `flutter analyze`: 0 issues; `flutter test`: 118 passed (0 failed) | Existing `resume_test.dart` tests `routineId: null` with `"Resume workout"` + `"2 sets logged"` + `"Discard"`, so the deleted-routine message was added alongside those labels while disabling card tap-to-resume. |

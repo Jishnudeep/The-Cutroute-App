@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,6 +11,7 @@ import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
+import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
@@ -32,71 +34,140 @@ final workoutCalendarProvider = FutureProvider.autoDispose<List<DateTime>>((
 class WorkoutsRoutinesScreen extends ConsumerWidget {
   const WorkoutsRoutinesScreen({super.key});
 
-  void _showRoutinePreview(BuildContext context, Routine routine) {
-    showModalBottomSheet<void>(
+  void _pushActiveWorkout(BuildContext context, WidgetRef ref) {
+    final router = GoRouter.maybeOf(context);
+    final Future<Object?> navFuture = router != null
+        ? router.push('/active-workout')
+        : Navigator.of(context).pushNamed('/active-workout');
+    navFuture.then((_) {
+      if (context.mounted) {
+        ref.invalidate(activeWorkoutSessionProvider);
+      }
+    });
+  }
+
+  Routine? _findRoutineById(WidgetRef ref, String? routineId) {
+    if (routineId == null) return null;
+    final routines = ref.read(routineListControllerProvider).value;
+    if (routines == null) return null;
+    for (final r in routines) {
+      if (r.id == routineId) return r;
+    }
+    return null;
+  }
+
+  void _showUnfinishedWorkoutDialog(
+    BuildContext context,
+    WidgetRef ref,
+    Routine newRoutine,
+    WorkoutSession existingSession,
+  ) {
+    showDialog<void>(
       context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          backgroundColor: AppColors.surfaceContainer,
+          content: Text(
+            'You have an unfinished workout. Resume it, or discard it and start ${newRoutine.name}?',
+            style: AppTypography.bodyMedium.copyWith(
+              color: AppColors.onSurface,
+            ),
+          ),
+          actions: [
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                foregroundColor: AppColors.error,
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(
+                  ref
+                      .read(activeWorkoutControllerProvider.notifier)
+                      .discardAndStart(existingSession.id, newRoutine)
+                      .then((_) {
+                        if (context.mounted) {
+                          ref.invalidate(activeWorkoutSessionProvider);
+                        }
+                      }),
+                );
+                _pushActiveWorkout(context, ref);
+              },
+              child: const Text('Discard and start new'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 48),
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.onPrimary,
+              ),
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                final existingRoutine = _findRoutineById(
+                  ref,
+                  existingSession.routineId,
+                );
+                if (existingRoutine == null) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          "This workout's routine was deleted. You can discard it.",
+                        ),
+                      ),
+                    );
+                  }
+                  return;
+                }
+                unawaited(
+                  ref
+                      .read(activeWorkoutControllerProvider.notifier)
+                      .resume(existingRoutine, existingSession),
+                );
+                _pushActiveWorkout(context, ref);
+              },
+              child: const Text('Resume'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showRoutinePreview(
+    BuildContext screenContext,
+    WidgetRef ref,
+    Routine routine,
+  ) {
+    showModalBottomSheet<void>(
+      context: screenContext,
       backgroundColor: AppColors.surfaceContainerLow,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                routine.name,
-                style: AppTypography.titleLarge.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              if (routine.notes != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  routine.notes!,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Text(
-                'Exercises (${routine.exercises.length})',
-                style: AppTypography.labelSmall.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ...routine.exercises.map(
-                (e) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(e.name, style: AppTypography.bodyMedium),
-                      Text(
-                        '${e.targetSets} sets',
-                        style: AppTypography.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              KineticButton(
-                text: 'Start workout',
-                onPressed: () {
-                  Navigator.of(context).pop();
-                  context.push('/active-workout');
-                },
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => _RoutinePreviewSheet(
+        routine: routine,
+        onNavigateToWorkout: () {
+          if (screenContext.mounted) {
+            _pushActiveWorkout(screenContext, ref);
+          }
+        },
+        onConflict: (existingSession) {
+          if (screenContext.mounted) {
+            _showUnfinishedWorkoutDialog(
+              screenContext,
+              ref,
+              routine,
+              existingSession,
+            );
+          }
+        },
+      ),
     );
   }
 
@@ -224,7 +295,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 }
                 return Column(
                   children: routines
-                      .map((r) => _buildRoutineCard(r, context))
+                      .map((r) => _buildRoutineCard(r, context, ref))
                       .toList(),
                 );
               },
@@ -334,12 +405,16 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildRoutineCard(Routine routine, BuildContext context) {
+  Widget _buildRoutineCard(
+    Routine routine,
+    BuildContext context,
+    WidgetRef ref,
+  ) {
     return KineticCard(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(20),
       isInteractive: true,
-      onTap: () => _showRoutinePreview(context, routine),
+      onTap: () => _showRoutinePreview(context, ref, routine),
       child: Row(
         children: [
           Container(
@@ -379,6 +454,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
 
   Widget _buildResumeCard(BuildContext context, WidgetRef ref) {
     final activeAsync = ref.watch(activeWorkoutSessionProvider);
+    final routinesAsync = ref.watch(routineListControllerProvider);
     return activeAsync.when(
       data: (session) {
         if (session == null) return const SizedBox.shrink();
@@ -386,6 +462,21 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         final setLabel = setCount == 1
             ? '1 set logged'
             : '$setCount sets logged';
+        final routines = routinesAsync.value;
+        Routine? matchingRoutine;
+        if (session.routineId != null && routines != null) {
+          for (final r in routines) {
+            if (r.id == session.routineId) {
+              matchingRoutine = r;
+              break;
+            }
+          }
+        }
+        final routineMissing =
+            routines != null &&
+            (session.routineId == null || matchingRoutine == null);
+        final canResume = !routineMissing && matchingRoutine != null;
+
         return Padding(
           padding: const EdgeInsets.only(bottom: 24),
           child: KineticCard(
@@ -395,14 +486,17 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.primary, width: 1.5),
             ),
-            isInteractive: true,
-            onTap: () {
-              try {
-                context.push('/active-workout');
-              } catch (_) {
-                Navigator.of(context).pushNamed('/active-workout');
-              }
-            },
+            isInteractive: canResume,
+            onTap: canResume
+                ? () {
+                    unawaited(
+                      ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .resume(matchingRoutine!, session),
+                    );
+                    _pushActiveWorkout(context, ref);
+                  }
+                : null,
             child: Row(
               children: [
                 Container(
@@ -435,6 +529,15 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                           color: AppColors.onSurfaceVariant,
                         ),
                       ),
+                      if (routineMissing) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          "This workout's routine was deleted. You can discard it.",
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -531,5 +634,110 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
       'December',
     ];
     return months[month - 1];
+  }
+}
+
+class _RoutinePreviewSheet extends ConsumerStatefulWidget {
+  final Routine routine;
+  final VoidCallback onNavigateToWorkout;
+  final void Function(WorkoutSession) onConflict;
+
+  const _RoutinePreviewSheet({
+    required this.routine,
+    required this.onNavigateToWorkout,
+    required this.onConflict,
+  });
+
+  @override
+  ConsumerState<_RoutinePreviewSheet> createState() =>
+      _RoutinePreviewSheetState();
+}
+
+class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
+  bool _isStarting = false;
+
+  Future<void> _handleStart() async {
+    if (_isStarting) return;
+    setState(() => _isStarting = true);
+
+    var navigated = false;
+    final result = await ref
+        .read(activeWorkoutControllerProvider.notifier)
+        .start(
+          widget.routine,
+          onReadyToNavigate: () {
+            navigated = true;
+            if (mounted) {
+              Navigator.of(context).pop();
+            }
+            widget.onNavigateToWorkout();
+          },
+        );
+
+    if (!mounted) return;
+    if (result.hasConflict && !navigated) {
+      Navigator.of(context).pop();
+      widget.onConflict(result.conflictingSession!);
+    } else if (!navigated) {
+      setState(() => _isStarting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.routine.name,
+            style: AppTypography.titleLarge.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          if (widget.routine.notes != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              widget.routine.notes!,
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text(
+            'Exercises (${widget.routine.exercises.length})',
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.primary,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...widget.routine.exercises.map(
+            (e) => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(e.name, style: AppTypography.bodyMedium),
+                  Text(
+                    e.targetSets == 1 ? '1 set' : '${e.targetSets} sets',
+                    style: AppTypography.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          KineticButton(
+            text: 'Start workout',
+            isLoading: _isStarting,
+            onPressed: _handleStart,
+          ),
+        ],
+      ),
+    );
   }
 }

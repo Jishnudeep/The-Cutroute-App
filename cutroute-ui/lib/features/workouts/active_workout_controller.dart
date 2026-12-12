@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../routines/routine_models.dart';
 import 'rest_timer.dart';
@@ -119,22 +120,37 @@ final restTimerProvider = Provider<RestTimer>((ref) {
   return timer;
 });
 
+class StartWorkoutResult {
+  final WorkoutSession? conflictingSession;
+  final bool didStart;
+
+  const StartWorkoutResult._({this.conflictingSession, required this.didStart});
+
+  const StartWorkoutResult.started() : this._(didStart: true);
+  const StartWorkoutResult.conflict(WorkoutSession session)
+    : this._(conflictingSession: session, didStart: false);
+  const StartWorkoutResult.error() : this._(didStart: false);
+
+  bool get hasConflict => conflictingSession != null;
+}
+
 final activeWorkoutControllerProvider =
-    AsyncNotifierProvider<ActiveWorkoutController, ActiveWorkoutState>(() {
+    AsyncNotifierProvider<ActiveWorkoutController, ActiveWorkoutState?>(() {
       return ActiveWorkoutController();
     });
 
-class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState> {
+class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   StreamSubscription<int>? _timerSubscription;
   String? _pendingSetClientId;
+  Routine? _lastRoutine;
+  WorkoutSession? _lastResumeSession;
 
   @override
-  FutureOr<ActiveWorkoutState> build() {
+  FutureOr<ActiveWorkoutState?> build() {
     ref.onDispose(() {
       _timerSubscription?.cancel();
     });
-    // Controller starts idle until start(...) is invoked or restored
-    return Completer<ActiveWorkoutState>().future;
+    return null;
   }
 
   RestTimer get _timer => ref.read(restTimerProvider);
@@ -157,60 +173,147 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState> {
     });
   }
 
-  Future<void> start(Routine routine) async {
+  Future<StartWorkoutResult> start(
+    Routine routine, {
+    VoidCallback? onReadyToNavigate,
+  }) async {
+    _lastRoutine = routine;
+    _lastResumeSession = null;
+    state = const AsyncLoading();
+    final repo = ref.read(workoutRepositoryProvider);
+
+    var navigated = false;
+    void navigateOnce() {
+      if (!navigated) {
+        navigated = true;
+        onReadyToNavigate?.call();
+      }
+    }
+
+    try {
+      final activeSession = await repo.active();
+      if (activeSession != null && activeSession.routineId != routine.id) {
+        state = const AsyncData(null);
+        return StartWorkoutResult.conflict(activeSession);
+      }
+
+      navigateOnce();
+      await _activateSession(repo, routine, existingSession: activeSession);
+      return const StartWorkoutResult.started();
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      navigateOnce();
+      return const StartWorkoutResult.error();
+    }
+  }
+
+  Future<void> resume(Routine routine, WorkoutSession session) async {
+    _lastRoutine = routine;
+    _lastResumeSession = session;
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
     try {
-      var session = await repo.active();
-      if (session == null) {
-        final workoutClientId = generateUuidV4();
-        session = await repo.start(
-          clientId: workoutClientId,
-          routineId: routine.id,
-        );
-      }
-
-      final progressList = <ExerciseProgress>[];
-      for (final ex in routine.exercises) {
-        final prev = await repo.previous(ex.exerciseId);
-        final loggedForEx = session.sets
-            .where((s) => s.exerciseId == ex.exerciseId)
-            .toList();
-        progressList.add(
-          ExerciseProgress(exercise: ex, previous: prev, logged: loggedForEx),
-        );
-      }
-
-      var currentIdx = progressList.indexWhere(
-        (p) => p.logged.length < p.exercise.targetSets,
-      );
-      if (currentIdx == -1) currentIdx = 0;
-
-      final currentProg = progressList[currentIdx];
-      final currentSet = currentProg.logged.length + 1;
-      final prefill = _calculatePrefill(currentProg);
-
-      _wireTimer();
-
-      state = AsyncData(
-        ActiveWorkoutState(
-          session: session,
-          exercises: progressList,
-          currentIndex: currentIdx,
-          currentSet: currentSet,
-          weightKg: prefill.weight,
-          reps: prefill.reps,
-          rest: RestState(
-            isActive: _timer.isActive,
-            remainingSeconds: _timer.remainingSeconds,
-            totalSeconds: _timer.totalSeconds,
-          ),
-        ),
-      );
+      await _activateSession(repo, routine, existingSession: session);
     } catch (e, st) {
       state = AsyncError(e, st);
     }
+  }
+
+  Future<void> discardAndStart(
+    String sessionIdToDiscard,
+    Routine routine,
+  ) async {
+    _lastRoutine = routine;
+    _lastResumeSession = null;
+    state = const AsyncLoading();
+    final repo = ref.read(workoutRepositoryProvider);
+
+    try {
+      await repo.discard(sessionIdToDiscard);
+      await _activateSession(repo, routine);
+    } catch (e, st) {
+      state = AsyncError(e, st);
+    }
+  }
+
+  Future<StartWorkoutResult?> retry() async {
+    final routine = _lastRoutine;
+    if (routine == null) return null;
+    final resumeSession = _lastResumeSession;
+    if (resumeSession != null) {
+      await resume(routine, resumeSession);
+      return state.hasError
+          ? const StartWorkoutResult.error()
+          : const StartWorkoutResult.started();
+    }
+    return start(routine);
+  }
+
+  Future<void> _activateSession(
+    WorkoutRepository repo,
+    Routine routine, {
+    WorkoutSession? existingSession,
+  }) async {
+    final session =
+        existingSession ??
+        await repo.start(clientId: generateUuidV4(), routineId: routine.id);
+
+    final previousList = await Future.wait(
+      routine.exercises.map((ex) async {
+        try {
+          return await repo.previous(ex.exerciseId);
+        } catch (_) {
+          return null;
+        }
+      }),
+    );
+
+    final progressList = <ExerciseProgress>[];
+    for (var i = 0; i < routine.exercises.length; i++) {
+      final ex = routine.exercises[i];
+      final loggedForEx = session.sets
+          .where((s) => s.exerciseId == ex.exerciseId)
+          .toList();
+      progressList.add(
+        ExerciseProgress(
+          exercise: ex,
+          previous: previousList[i],
+          logged: loggedForEx,
+        ),
+      );
+    }
+
+    if (progressList.isEmpty) {
+      throw StateError('Routine has no exercises');
+    }
+
+    var currentIdx = progressList.indexWhere(
+      (p) => p.logged.length < p.exercise.targetSets,
+    );
+    if (currentIdx == -1) currentIdx = 0;
+
+    final currentProg = progressList[currentIdx];
+    final currentSet = currentProg.logged.length + 1;
+    final prefill = _calculatePrefill(currentProg);
+
+    _wireTimer();
+
+    state = AsyncData(
+      ActiveWorkoutState(
+        session: session,
+        exercises: progressList,
+        currentIndex: currentIdx,
+        currentSet: currentSet,
+        weightKg: prefill.weight,
+        reps: prefill.reps,
+        rest: RestState(
+          isActive: _timer.isActive,
+          remainingSeconds: _timer.remainingSeconds,
+          totalSeconds: _timer.totalSeconds,
+        ),
+      ),
+    );
   }
 
   ({double weight, int reps}) _calculatePrefill(ExerciseProgress prog) {
