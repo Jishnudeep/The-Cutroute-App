@@ -5,10 +5,10 @@ Usage:
     uv run python backend/scripts/two_user_rls_check.py --base-url <url>
 
 Signs up two throwaway users (A and B) through the backend HTTP API.
-User A creates a routine, starts a workout session, logs a set, finishes the
-session, and submits feedback. User B attempts to read, update, and delete A's
-routine, workout session, sets, and feedback across every router endpoint that
-touches those four resource types.
+User A creates a custom exercise, routine, workout session, logged set, and
+workout feedback. User B attempts to read, update, and delete A's resources
+both through the backend HTTP API and directly against Supabase PostgREST
+(using the anon apikey and B's access token) to verify PostgreSQL RLS itself.
 
 HARD RULE: Never run this script against the live Supabase project or any real
 backend URL without explicit owner approval.
@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-import os
 import secrets
 import sys
 import time
@@ -27,6 +26,8 @@ from typing import Any, TextIO
 import uuid
 
 import httpx
+
+from backend.config import settings
 
 try:
     from backend.services.dates import today_in
@@ -54,26 +55,13 @@ class RlsCheckResult:
     cleanup_errors: list[str] = field(default_factory=list)
     checks_run: int = 0
     missing_endpoints: list[str] = field(default_factory=list)
+    throwaway_emails: list[str] = field(default_factory=list)
 
     @property
     def exit_code(self) -> int:
         if self.passed and self.cleanup_ok and not self.failures and not self.cleanup_errors:
             return 0
         return 1
-
-
-def generate_test_jwt(user_id: str, secret: str) -> str:
-    from jose import jwt
-
-    payload = {
-        "sub": user_id,
-        "aud": "authenticated",
-        "role": "authenticated",
-        "email": f"{user_id}@example.invalid",
-        "exp": int(time.time()) + 3600,
-        "iat": int(time.time()),
-    }
-    return jwt.encode(payload, secret, algorithm="HS256")
 
 
 def _auth_headers(token: str, tz_name: str) -> dict[str, str]:
@@ -84,14 +72,25 @@ def _auth_headers(token: str, tz_name: str) -> dict[str, str]:
     }
 
 
+def _postgrest_headers(token: str, apikey: str) -> dict[str, str]:
+    return {
+        "apikey": apikey,
+        "Authorization": f"Bearer {token}",
+        "Prefer": "return=representation",
+        "Content-Type": "application/json",
+    }
+
+
 def _authenticate_throwaway_user(
     client: Any,
     label: str,
     email: str,
     password: str,
-    jwt_secret: str | None,
+    created_emails: list[str],
     out: TextIO,
 ) -> str:
+    # Record the email before sending signup so finally prints it even on partial failure.
+    created_emails.append(email)
     signup_res = client.post(
         "/api/auth/signup",
         json={"email": email, "password": password},
@@ -112,14 +111,10 @@ def _authenticate_throwaway_user(
             if isinstance(data, dict) and data.get("access_token"):
                 print(f"  User {label} signed in after 202 ({email}).", file=out)
                 return str(data["access_token"])
-
-    if jwt_secret:
-        print(
-            f"  User {label} signup returned HTTP {signup_res.status_code}; "
-            "minting local HS256 test token.",
-            file=out,
+        raise RuntimeError(
+            f"User {label} sign-up returned 202 (confirmation required) and sign-in failed "
+            f"(HTTP {signin_res.status_code}); cannot run as a real Supabase user."
         )
-        return generate_test_jwt(f"rls-{label.lower()}-{int(time.time())}", jwt_secret)
 
     raise RuntimeError(
         f"Authentication failed for throwaway user {label}: HTTP {signup_res.status_code}"
@@ -129,22 +124,29 @@ def _authenticate_throwaway_user(
 def run_rls_check(
     client: Any,
     *,
-    token_a: str | None = None,
-    token_b: str | None = None,
-    jwt_secret: str | None = None,
+    postgrest_client: Any = None,
+    supabase_url: str | None = None,
+    supabase_key: str | None = None,
     tz_name: str = "Asia/Kolkata",
     out: TextIO = sys.stdout,
 ) -> RlsCheckResult:
+    resolved_url = (supabase_url or settings.SUPABASE_URL).rstrip("/")
+    resolved_key = supabase_key or settings.SUPABASE_KEY
+
     timestamp = int(time.time())
     suffix = secrets.token_hex(4)
-    email_a = f"rls-a-{timestamp}-{suffix}@example.invalid"
-    email_b = f"rls-b-{timestamp}-{suffix}@example.invalid"
+    email_a = f"rls-check-a-{timestamp}-{suffix}@example.invalid"
+    email_b = f"rls-check-b-{timestamp}-{suffix}@example.invalid"
     password_a = secrets.token_urlsafe(16) + "Aa1!"
     password_b = secrets.token_urlsafe(16) + "Aa1!"
 
     failures: list[str] = []
     cleanup_errors: list[str] = []
+    created_emails: list[str] = []
     checks_run = 0
+
+    owns_pg_client = postgrest_client is None
+    pg_client = postgrest_client or httpx.Client(base_url=resolved_url, timeout=30.0)
 
     def record_failure(attempt: str, reason: str) -> None:
         msg = f"FAIL [{attempt}]: {reason}"
@@ -187,44 +189,78 @@ def run_rls_check(
         else:
             record_failure(attempt, "expected null body, got non-empty payload")
 
+    def check_postgrest_blocked(attempt: str, res: httpx.Response) -> None:
+        nonlocal checks_run
+        checks_run += 1
+        if res.status_code in (401, 403, 404):
+            record_pass(attempt, f"blocked with HTTP {res.status_code}")
+            return
+        if res.status_code == 200:
+            try:
+                body = res.json()
+            except ValueError:
+                record_failure(attempt, "expected JSON [] from PostgREST, got non-JSON body")
+                return
+            if body == []:
+                record_pass(attempt, "blocked (returned [])")
+            elif isinstance(body, list):
+                record_failure(
+                    attempt,
+                    f"RLS LEAK: expected [], got {len(body)} row(s) from PostgREST",
+                )
+            else:
+                record_failure(attempt, "RLS LEAK: unexpected non-list payload from PostgREST")
+            return
+        record_failure(attempt, f"unexpected HTTP {res.status_code} from PostgREST")
+
+    def read_postgrest_rows(table: str, query: str, token: str) -> list[dict[str, Any]]:
+        res = pg_client.get(
+            f"/rest/v1/{table}?{query}",
+            headers=_postgrest_headers(token, resolved_key),
+        )
+        if res.status_code != 200:
+            raise RuntimeError(f"PostgREST read on {table} as owner A failed: HTTP {res.status_code}")
+        data = res.json()
+        if not isinstance(data, list):
+            raise RuntimeError(f"PostgREST read on {table} returned non-list payload")
+        return data
+
     ex_id: str | None = None
     routine_id: str | None = None
     session_id: str | None = None
     session_finished = False
-    active_token_a = token_a
-    active_token_b = token_b
+    active_token_a: str | None = None
+    active_token_b: str | None = None
 
     print("=== CutRoute Two-User RLS Check ===", file=out)
     print(f"Timezone: {tz_name}", file=out)
 
     try:
-        print("\n[1/5] Authenticating throwaway users A and B...", file=out)
-        if not active_token_a:
-            active_token_a = _authenticate_throwaway_user(
-                client, "A", email_a, password_a, jwt_secret, out
-            )
-        if not active_token_b:
-            active_token_b = _authenticate_throwaway_user(
-                client, "B", email_b, password_b, jwt_secret, out
-            )
+        print("\n[1/6] Authenticating throwaway users A and B...", file=out)
+        active_token_a = _authenticate_throwaway_user(
+            client, "A", email_a, password_a, created_emails, out
+        )
+        active_token_b = _authenticate_throwaway_user(
+            client, "B", email_b, password_b, created_emails, out
+        )
 
         headers_a = _auth_headers(active_token_a, tz_name)
         headers_b = _auth_headers(active_token_b, tz_name)
 
-        # Bootstrap B's profile as well so B is a normal authenticated user
         res_b_prof = client.get("/api/profiles/me", headers=headers_b)
         if res_b_prof.status_code != 200:
             raise RuntimeError(f"User B profile bootstrap failed: HTTP {res_b_prof.status_code}")
 
-        print("\n[2/5] User A creates exercise, routine, workout session, and set...", file=out)
+        print("\n[2/6] User A creates exercise, routine, workout session, and set...", file=out)
         res = client.get("/api/profiles/me", headers=headers_a)
         if res.status_code != 200:
             raise RuntimeError(f"User A profile bootstrap failed: HTTP {res.status_code}")
 
+        ex_name = f"RLS Check Press {timestamp}-{suffix}"
         res = client.post(
             "/api/exercises",
             json={
-                "name": f"RLS Check Press {timestamp}-{suffix}",
+                "name": ex_name,
                 "muscle_group": "chest",
                 "equipment": "barbell",
             },
@@ -282,7 +318,50 @@ def run_rls_check(
         if res.status_code not in (200, 201):
             raise RuntimeError(f"User A log set failed: HTTP {res.status_code}")
 
-        print("\n[3/5] User B attempts to read/update/delete A's routine & active session/sets...", file=out)
+        print("\n[3/6] API checks: User B attempts to read/update/delete A's exercise, routine & active session/sets...", file=out)
+        # Exercise checks (item 4)
+        ex_list_attempt = "Exercise list GET /api/exercises"
+        checks_run += 1
+        res_ex_b = client.get("/api/exercises", headers=headers_b)
+        if res_ex_b.status_code != 200:
+            record_failure(ex_list_attempt, f"expected HTTP 200, got HTTP {res_ex_b.status_code}")
+        else:
+            b_exercises = res_ex_b.json()
+            leaked_ex = [
+                e for e in (b_exercises if isinstance(b_exercises, list) else [])
+                if e.get("id") == ex_id or e.get("name") == ex_name
+            ]
+            if not isinstance(b_exercises, list):
+                record_failure(ex_list_attempt, "expected JSON list")
+            elif leaked_ex:
+                record_failure(ex_list_attempt, "User A's custom exercise appeared in User B's catalog")
+            else:
+                record_pass(ex_list_attempt, "did not include User A's custom exercise")
+
+        del_ex_attempt = "Exercise delete DELETE /api/exercises/{id}"
+        checks_run += 1
+        res_del_ex_b = client.delete(f"/api/exercises/{ex_id}", headers=headers_b)
+        if res_del_ex_b.status_code not in (204, 404) or (
+            res_del_ex_b.status_code == 204 and res_del_ex_b.content
+        ):
+            record_failure(
+                del_ex_attempt,
+                f"expected HTTP 404 or empty 204, got HTTP {res_del_ex_b.status_code}",
+            )
+        else:
+            res_ex_a = client.get("/api/exercises", headers=headers_a)
+            a_exercises = res_ex_a.json() if res_ex_a.status_code == 200 else []
+            still_present = any(
+                e.get("id") == ex_id for e in (a_exercises if isinstance(a_exercises, list) else [])
+            )
+            if not still_present:
+                record_failure(del_ex_attempt, "User A's custom exercise disappeared after B's delete")
+            else:
+                record_pass(
+                    del_ex_attempt,
+                    f"blocked (HTTP {res_del_ex_b.status_code}; User A's custom exercise intact)",
+                )
+
         # Routine checks
         check_empty_list("Routine list GET /api/routines", client.get("/api/routines", headers=headers_b))
         check_404(
@@ -298,7 +377,6 @@ def run_rls_check(
             ),
         )
 
-        # DELETE /api/routines/{id} returns 204 (empty body) or 404; verify A's routine remains intact.
         del_routine_attempt = "Routine delete DELETE /api/routines/{id}"
         checks_run += 1
         res_del_b = client.delete(f"/api/routines/{routine_id}", headers=headers_b)
@@ -364,7 +442,7 @@ def run_rls_check(
             client.delete(f"/api/workouts/{session_id}", headers=headers_b),
         )
 
-        print("\n[4/5] User A finishes session & submits feedback; B attacks completed resources...", file=out)
+        print("\n[4/6] User A finishes session & submits feedback; B attacks completed resources via API...", file=out)
         res_finish_a = client.put(f"/api/workouts/{session_id}/finish", headers=headers_a)
         if res_finish_a.status_code != 200:
             raise RuntimeError(f"User A finish workout failed: HTTP {res_finish_a.status_code}")
@@ -383,7 +461,6 @@ def run_rls_check(
         if res_fb_a.status_code not in (200, 201):
             raise RuntimeError(f"User A submit feedback failed: HTTP {res_fb_a.status_code}")
 
-        # Calendar & History checks
         month_str = today_in(tz_name).strftime("%Y-%m")
         cal_attempt = "Workout calendar GET /api/workouts/calendar"
         checks_run += 1
@@ -442,7 +519,6 @@ def run_rls_check(
             ),
         )
 
-        # Recovery check: B must not see A's feedback/recovery impact
         rec_attempt = "Recovery read GET /api/workouts/recovery"
         checks_run += 1
         res_rec_b = client.get("/api/workouts/recovery", headers=headers_b)
@@ -467,7 +543,60 @@ def run_rls_check(
             else:
                 record_pass(rec_attempt, "returned clean 100% baseline with no session data")
 
-        print("\n[5/5] Endpoints not present in backend routers (not invented):", file=out)
+        print("\n[5/6] Direct PostgREST RLS checks (User B against A's table rows)...", file=out)
+        # Fetch exact row IDs and baseline values with User A's token via PostgREST
+        re_rows = read_postgrest_rows("routine_exercises", f"routine_id=eq.{routine_id}&select=*", active_token_a)
+        if not re_rows:
+            raise RuntimeError("Could not locate routine_exercises row via PostgREST as User A")
+        routine_exercise_id = re_rows[0]["id"]
+
+        set_rows = read_postgrest_rows("workout_sets_logged", f"session_id=eq.{session_id}&select=*", active_token_a)
+        if not set_rows:
+            raise RuntimeError("Could not locate workout_sets_logged row via PostgREST as User A")
+        set_row_id = set_rows[0]["id"]
+
+        fb_rows = read_postgrest_rows("workout_feedback", f"session_id=eq.{session_id}&select=*", active_token_a)
+        if not fb_rows:
+            raise RuntimeError("Could not locate workout_feedback row via PostgREST as User A")
+        feedback_row_id = fb_rows[0]["id"]
+
+        pg_targets: list[tuple[str, str, str, Any, dict[str, Any]]] = [
+            ("routines", routine_id, "name", routine_name, {"name": "B PostgREST Hijack"}),
+            ("routine_exercises", routine_exercise_id, "target_sets", 3, {"target_sets": 19}),
+            ("workout_sessions", session_id, "status", "completed", {"status": "cancelled"}),
+            ("workout_sets_logged", set_row_id, "reps", 10, {"reps": 99}),
+            ("workout_feedback", feedback_row_id, "rpe", 8, {"rpe": 1}),
+        ]
+
+        pg_headers_b = _postgrest_headers(active_token_b, resolved_key)
+        for table, row_id, verify_col, expected_val, patch_payload in pg_targets:
+            target_url = f"/rest/v1/{table}?id=eq.{row_id}"
+            check_postgrest_blocked(
+                f"PostgREST GET {table}",
+                pg_client.get(f"{target_url}&select=*", headers=pg_headers_b),
+            )
+            check_postgrest_blocked(
+                f"PostgREST PATCH {table}",
+                pg_client.patch(target_url, json=patch_payload, headers=pg_headers_b),
+            )
+            check_postgrest_blocked(
+                f"PostgREST DELETE {table}",
+                pg_client.delete(target_url, headers=pg_headers_b),
+            )
+
+            # Confirm with User A's token that the row still exists and is unchanged
+            checks_run += 1
+            verify_attempt = f"PostgREST {table} unchanged as A"
+            a_rows = read_postgrest_rows(table, f"id=eq.{row_id}&select=*", active_token_a)
+            if len(a_rows) != 1 or a_rows[0].get(verify_col) != expected_val:
+                record_failure(
+                    verify_attempt,
+                    f"row in {table} was missing or altered after User B's PostgREST attempts",
+                )
+            else:
+                record_pass(verify_attempt, f"row intact ({verify_col} unchanged)")
+
+        print("\n[6/6] Endpoints not present in backend routers (not invented):", file=out)
         for note in MISSING_ENDPOINTS:
             print(f"  - {note}", file=out)
 
@@ -524,16 +653,18 @@ def run_rls_check(
             except Exception as exc:
                 cleanup_errors.append(f"Signout user B failed: {type(exc).__name__}")
 
-        print(
-            "  Note: matches e2e_slice.py cleanup (auth.users accounts are not deleted because "
-            "no user-deletion endpoint exists and deleting auth.users requires service_role).",
-            file=out,
-        )
+        if owns_pg_client:
+            pg_client.close()
+
         if cleanup_errors:
             for err in cleanup_errors:
                 print(f"  CLEANUP ERROR: {err}", file=out)
         else:
             print("  Cleanup succeeded.", file=out)
+
+        print("\nDelete these throwaway auth users:", file=out)
+        for em in created_emails:
+            print(f"  - {em}", file=out)
 
     cleanup_ok = len(cleanup_errors) == 0
     passed = len(failures) == 0
@@ -544,6 +675,7 @@ def run_rls_check(
         cleanup_errors=cleanup_errors,
         checks_run=checks_run,
         missing_endpoints=list(MISSING_ENDPOINTS),
+        throwaway_emails=list(created_emails),
     )
 
     if result.exit_code == 0:
@@ -557,40 +689,22 @@ def run_rls_check(
     return result
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="CutRoute Two-User RLS Verification")
     parser.add_argument(
         "--base-url",
         default="http://localhost:8000",
         help="Base URL of the CutRoute backend API",
     )
-    parser.add_argument(
-        "--token-a",
-        default=None,
-        help="Pre-existing Bearer token for User A (bypasses signup)",
-    )
-    parser.add_argument(
-        "--token-b",
-        default=None,
-        help="Pre-existing Bearer token for User B (bypasses signup)",
-    )
-    parser.add_argument(
-        "--jwt-secret",
-        default=None,
-        help="Optional HS256 secret to mint local test JWTs when confirmation is enabled",
-    )
-    args = parser.parse_args()
+    return parser
 
+
+def main() -> int:
+    args = build_parser().parse_args()
     base_url = args.base_url.rstrip("/")
-    jwt_secret = args.jwt_secret or os.environ.get("SUPABASE_JWT_SECRET")
 
     with httpx.Client(base_url=base_url, timeout=30.0) as client:
-        result = run_rls_check(
-            client,
-            token_a=args.token_a,
-            token_b=args.token_b,
-            jwt_secret=jwt_secret,
-        )
+        result = run_rls_check(client)
     return result.exit_code
 
 
