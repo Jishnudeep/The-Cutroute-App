@@ -1,5 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:cutroute/core/api/api_client.dart';
@@ -76,6 +78,85 @@ void main() {
       );
       expect(recordedOptions?.headers['X-Timezone'], 'Asia/Kolkata');
     });
+
+    test(
+      'apiClientProvider sends IANA name from timezoneProvider, not DateTime.now().timeZoneName',
+      () async {
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok', refresh: 'ref'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'America/New_York'),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        RequestOptions? recordedOptions;
+        final client = container.read(apiClientProvider);
+        client.dio.httpClientAdapter = MockAdapter((options) async {
+          recordedOptions = options;
+          return ResponseBody.fromString(
+            jsonEncode({'ok': true}),
+            200,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        await client.getJson('/api/profiles/me');
+        expect(recordedOptions?.headers['X-Timezone'], 'America/New_York');
+        expect(
+          recordedOptions?.headers['X-Timezone'],
+          isNot(DateTime.now().timeZoneName),
+        );
+      },
+    );
+
+    test(
+      'defaultTimezoneProvider uses flutter_timezone channel and falls back to UTC with log on failure',
+      () async {
+        TestWidgetsFlutterBinding.ensureInitialized();
+        const channel = MethodChannel('flutter_timezone');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+        addTearDown(() {
+          messenger.setMockMethodCallHandler(channel, null);
+        });
+
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'getLocalTimezone') {
+            return 'Asia/Kolkata';
+          }
+          return null;
+        });
+
+        final iana = await defaultTimezoneProvider();
+        expect(iana, 'Asia/Kolkata');
+
+        // Failure case: must fall back to 'UTC' and log the error (not silent).
+        final logs = <String>[];
+        final originalDebugPrint = debugPrint;
+        debugPrint = (String? message, {int? wrapWidth}) {
+          if (message != null) logs.add(message);
+        };
+        addTearDown(() {
+          debugPrint = originalDebugPrint;
+        });
+
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          throw PlatformException(code: 'TZ_ERR', message: 'unavailable');
+        });
+
+        final fallback = await defaultTimezoneProvider();
+        expect(fallback, 'UTC');
+        expect(logs, isNotEmpty);
+        expect(logs.join('\n'), contains('timezone'));
+      },
+    );
 
     test(
       '401 then 200 results in one refresh and retry with same JSON body',

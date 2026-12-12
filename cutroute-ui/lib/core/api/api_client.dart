@@ -1,17 +1,40 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import '../../features/auth/auth_controller.dart';
 import 'api_config.dart';
 import 'api_exception.dart';
 import 'token_store.dart';
+
+typedef TimezoneProvider = Future<String> Function();
+
+/// Resolves the device's IANA timezone identifier via `flutter_timezone`,
+/// logging and falling back to `'UTC'` if the platform lookup fails.
+Future<String> defaultTimezoneProvider() async {
+  try {
+    final info = await FlutterTimezone.getLocalTimezone();
+    final identifier = info.identifier.trim();
+    if (identifier.isEmpty) {
+      debugPrint(
+        'Local timezone lookup returned empty identifier; falling back to UTC.',
+      );
+      return 'UTC';
+    }
+    return identifier;
+  } catch (e) {
+    debugPrint('Failed to resolve local timezone ($e); falling back to UTC.');
+    return 'UTC';
+  }
+}
 
 class ApiClient {
   final Dio dio;
   final TokenStore store;
   final Future<Tokens> Function(String refresh) refresh;
   final void Function() onSignedOut;
-  final String timezone;
+  final TimezoneProvider _timezoneProvider;
 
   Future<Tokens>? _refreshFuture;
 
@@ -21,7 +44,10 @@ class ApiClient {
     required this.refresh,
     required this.onSignedOut,
     String? timezone,
-  }) : timezone = timezone ?? DateTime.now().timeZoneName {
+    TimezoneProvider? timezoneProvider,
+  }) : _timezoneProvider =
+           timezoneProvider ??
+           (timezone != null ? () async => timezone : defaultTimezoneProvider) {
     _setupInterceptors();
   }
 
@@ -33,7 +59,7 @@ class ApiClient {
           if (tokens != null) {
             options.headers['Authorization'] = 'Bearer ${tokens.access}';
           }
-          options.headers['X-Timezone'] = timezone;
+          options.headers['X-Timezone'] = await _timezoneProvider();
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
@@ -67,7 +93,7 @@ class ApiClient {
               reqOptions.extra['_isRetry'] = true;
               reqOptions.headers['Authorization'] =
                   'Bearer ${newTokens.access}';
-              reqOptions.headers['X-Timezone'] = timezone;
+              reqOptions.headers['X-Timezone'] = await _timezoneProvider();
 
               final retryResponse = await dio.fetch<dynamic>(reqOptions);
               return handler.resolve(retryResponse);
@@ -194,12 +220,22 @@ class ApiClient {
   }
 }
 
+final tokenStoreProvider = Provider<TokenStore>((ref) {
+  return SecureTokenStore();
+});
+
+final timezoneProvider = Provider<TimezoneProvider>((ref) {
+  return defaultTimezoneProvider;
+});
+
 final apiClientProvider = Provider<ApiClient>((ref) {
   final dio = Dio(BaseOptions(baseUrl: ApiConfig.baseUrl));
-  final store = SecureTokenStore();
+  final store = ref.watch(tokenStoreProvider);
+  final getTimezone = ref.watch(timezoneProvider);
   return ApiClient(
     dio: dio,
     store: store,
+    timezoneProvider: getTimezone,
     refresh: (refresh) async {
       final response = await dio.post<Map<String, dynamic>>(
         '/api/auth/refresh',
