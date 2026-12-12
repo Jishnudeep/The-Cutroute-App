@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/api/api_exception.dart';
 import '../core/models/muscle_group.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
@@ -466,6 +467,9 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
   final _searchController = TextEditingController();
   List<Exercise> _results = [];
   bool _isLoading = false;
+  String? _searchError;
+  String? _createError;
+  int _searchSeq = 0;
   bool _isCreatingCustom = false;
   MuscleGroup? _selectedGroup;
 
@@ -482,22 +486,33 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
   }
 
   Future<void> _performSearch(String q) async {
+    final seq = ++_searchSeq;
     setState(() {
       _isLoading = true;
+      _searchError = null;
     });
     try {
       final results = await ref
           .read(routineRepositoryProvider)
           .searchExercises(q);
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() {
           _results = results;
+          _searchError = null;
         });
       }
-    } catch (_) {
-      // Ignored
+    } catch (e) {
+      debugPrint('Exercise search failed: $e');
+      if (mounted && seq == _searchSeq) {
+        setState(() {
+          _results = [];
+          _searchError = e is ApiException
+              ? e.message
+              : 'Failed to load exercises';
+        });
+      }
     } finally {
-      if (mounted) {
+      if (mounted && seq == _searchSeq) {
         setState(() {
           _isLoading = false;
         });
@@ -509,6 +524,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
     if (_selectedGroup == null) return;
     setState(() {
       _isLoading = true;
+      _createError = null;
     });
     try {
       final created = await ref
@@ -517,8 +533,15 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
       if (mounted) {
         Navigator.of(context).pop(created);
       }
-    } catch (_) {
-      // Error handled
+    } catch (e) {
+      debugPrint('Create exercise failed: $e');
+      if (mounted) {
+        setState(() {
+          _createError = e is ApiException
+              ? e.message
+              : 'Failed to create exercise';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -589,6 +612,52 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                 Expanded(
                   child: _isLoading
                       ? const Center(child: CircularProgressIndicator())
+                      : _searchError != null
+                      ? Center(
+                          child: SingleChildScrollView(
+                            child: KineticCard(
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        _searchError!,
+                                        style: AppTypography.bodyMedium
+                                            .copyWith(color: AppColors.error),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 16),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.black,
+                                        minimumSize: const Size(48, 48),
+                                      ),
+                                      onPressed: () => _performSearch(
+                                        _searchController.text,
+                                      ),
+                                      child: const Text('Try again'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      : _results.isEmpty && query.isEmpty
+                      ? Center(
+                          child: Text(
+                            'No exercises found',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        )
                       : ListView(
                           controller: scrollController,
                           children: [
@@ -615,6 +684,20 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   });
                                 },
                               ),
+                            if (_results.isEmpty && query.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 24,
+                                  horizontal: 16,
+                                ),
+                                child: Text(
+                                  'No matching exercises found',
+                                  style: AppTypography.bodyMedium.copyWith(
+                                    color: AppColors.onSurfaceVariant,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
                             ..._results.map(
                               (exercise) => ListTile(
                                 leading: Container(
@@ -639,6 +722,15 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                         ),
                 ),
               ] else ...[
+                if (_createError != null) ...[
+                  Text(
+                    _createError!,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                   "Choose target muscle group for '$query':",
                   style: AppTypography.bodyMedium,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
@@ -152,6 +153,77 @@ void main() {
 
         // Verify exercise added to editor
         expect(find.text('Dragon Flag'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'failing search shows error state with 48 dp Try again button and retries',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          when(
+            () => mockRepo.searchExercises(any()),
+          ).thenThrow(const ApiException(500, 'Failed to load exercises'));
+
+          await tester.pumpWidget(createTestWidget());
+          await tester.tap(find.text('Add Exercise').first);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Failed to load exercises'), findsOneWidget);
+          final retryFinder = find.widgetWithText(ElevatedButton, 'Try again');
+          expect(retryFinder, findsOneWidget);
+
+          final retrySize = tester.getSize(retryFinder);
+          expect(retrySize.width, greaterThanOrEqualTo(48));
+          expect(retrySize.height, greaterThanOrEqualTo(48));
+          expect(find.bySemanticsLabel('Try again'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel('Failed to load exercises'),
+            findsOneWidget,
+          );
+
+          when(() => mockRepo.searchExercises(any())).thenAnswer(
+            (_) async => [
+              const Exercise(
+                id: 'ex-row',
+                name: 'Barbell Row',
+                muscleGroup: MuscleGroup.back,
+              ),
+            ],
+          );
+
+          await tester.tap(retryFinder);
+          await tester.pumpAndSettle();
+
+          verify(() => mockRepo.searchExercises('')).called(2);
+          expect(find.text('Failed to load exercises'), findsNothing);
+          expect(retryFinder, findsNothing);
+          expect(find.text('Barbell Row'), findsOneWidget);
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'successful search with zero matches shows normal empty state distinct from error state',
+      (tester) async {
+        when(() => mockRepo.searchExercises(any())).thenAnswer((_) async => []);
+
+        await tester.pumpWidget(createTestWidget());
+        await tester.tap(find.text('Add Exercise').first);
+        await tester.pumpAndSettle();
+
+        expect(find.text('No exercises found'), findsOneWidget);
+        expect(find.text('Try again'), findsNothing);
+        expect(find.text('Failed to load exercises'), findsNothing);
+
+        await tester.enterText(find.byType(TextField).last, 'Dragon Flag');
+        await tester.pumpAndSettle();
+
+        expect(find.text("Create 'Dragon Flag'"), findsOneWidget);
+        expect(find.text('Try again'), findsNothing);
+        expect(find.text('Failed to load exercises'), findsNothing);
       },
     );
   });
