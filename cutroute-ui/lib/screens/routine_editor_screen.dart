@@ -681,6 +681,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                 onTap: () {
                                   setState(() {
                                     _isCreatingCustom = true;
+                                    _createError = null;
                                   });
                                 },
                               ),
@@ -765,6 +766,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                       onPressed: () {
                         setState(() {
                           _isCreatingCustom = false;
+                          _createError = null;
                         });
                       },
                       child: const Text('Back'),

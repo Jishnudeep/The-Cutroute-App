@@ -226,5 +226,39 @@ void main() {
         expect(find.text('Failed to load exercises'), findsNothing);
       },
     );
+
+    testWidgets(
+      'leaving create mode clears stale create error before re-entering',
+      (tester) async {
+        when(() => mockRepo.searchExercises(any())).thenAnswer((_) async => []);
+        when(
+          () => mockRepo.createExercise(any(), any()),
+        ).thenThrow(const ApiException(500, 'Could not save exercise'));
+
+        await tester.pumpWidget(createTestWidget());
+        await tester.tap(find.text('Add Exercise').first);
+        await tester.pumpAndSettle();
+
+        await tester.enterText(find.byType(TextField).last, 'Dragon Flag');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Create 'Dragon Flag'"));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Abs'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Could not save exercise'), findsOneWidget);
+
+        await tester.tap(find.widgetWithText(TextButton, 'Back'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text("Create 'Dragon Flag'"));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Could not save exercise'), findsNothing);
+      },
+    );
   });
 }
