@@ -218,14 +218,12 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                                           style: AppTypography.displayLarge
                                               .copyWith(fontSize: 56),
                                           decoration: InputDecoration(
-                                            border: InputBorder.none,
                                             hintText: '00.0',
                                             hintStyle: AppTypography
                                                 .displayLarge
                                                 .copyWith(
                                                   fontSize: 56,
-                                                  color: AppColors
-                                                      .surfaceContainerHighest,
+                                                  color: AppColors.hint,
                                                 ),
                                           ),
                                         ),

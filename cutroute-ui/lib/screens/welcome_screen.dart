@@ -34,7 +34,7 @@ class WelcomeScreen extends ConsumerWidget {
                     ),
                     child: const Icon(
                       Icons.route_outlined,
-                      color: Colors.white,
+                      color: AppColors.onGradient,
                     ),
                   ),
                   const SizedBox(width: 12),

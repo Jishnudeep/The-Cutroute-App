@@ -239,7 +239,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                 text: _isSaving ? 'Saving...' : 'Save Routine',
                 isLoading: _isSaving,
                 onPressed: draft.name.trim().isEmpty || draft.exercises.isEmpty
-                    ? () {}
+                    ? null
                     : _handleSave,
               ),
               if (draft.name.trim().isEmpty || draft.exercises.isEmpty) ...[
@@ -427,7 +427,18 @@ class _NumberField extends StatelessWidget {
             fillColor: AppColors.surfaceContainerHighest,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide.none,
+              borderSide: const BorderSide(color: AppColors.outline, width: 1),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(color: AppColors.outline, width: 1),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(8),
+              borderSide: const BorderSide(
+                color: AppColors.primary,
+                width: 1.5,
+              ),
             ),
           ),
           onChanged: onChanged,
@@ -581,7 +592,24 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                     fillColor: AppColors.surfaceContainerHigh,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
+                      borderSide: const BorderSide(
+                        color: AppColors.outline,
+                        width: 1,
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: AppColors.outline,
+                        width: 1,
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
                     ),
                   ),
                   onChanged: (val) => _performSearch(val),
@@ -722,6 +750,12 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                           label: Text(group.label),
                           selected: isSelected,
                           selectedColor: AppColors.primary,
+                          checkmarkColor: AppColors.onPrimary,
+                          labelStyle: AppTypography.labelLarge.copyWith(
+                            color: isSelected
+                                ? AppColors.onPrimary
+                                : AppColors.onSurfaceVariant,
+                          ),
                           onSelected: (selected) {
                             setState(() {
                               _selectedGroup = selected ? group : null;

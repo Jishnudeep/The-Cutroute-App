@@ -384,7 +384,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               onPressed: () => context.push('/routine/new'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryContainer,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onGradient,
                 minimumSize: const Size(double.infinity, 56),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
@@ -396,6 +396,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 style: AppTypography.displaySmall.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
+                  color: AppColors.onGradient,
                 ),
               ),
             ),

@@ -70,20 +70,28 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceContainerHighest,
-        hintStyle: AppTypography.bodyMedium.copyWith(
-          color: AppColors.outlineVariant,
+        hintStyle: AppTypography.bodyMedium.copyWith(color: AppColors.hint),
+        labelStyle: AppTypography.bodyMedium.copyWith(
+          color: AppColors.onSurfaceVariant,
         ),
+        floatingLabelStyle: AppTypography.bodyMedium.copyWith(
+          color: AppColors.primary,
+        ),
+        helperStyle: AppTypography.bodySmall.copyWith(
+          color: AppColors.onSurfaceVariant,
+        ),
+        errorStyle: AppTypography.bodySmall.copyWith(color: AppColors.error),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 16,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none, // Underlined prohibited
+          borderSide: const BorderSide(color: AppColors.outline, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.outline, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),

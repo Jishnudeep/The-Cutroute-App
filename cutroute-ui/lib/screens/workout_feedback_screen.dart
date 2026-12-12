@@ -310,7 +310,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.errorContainer,
-                          foregroundColor: AppColors.onError,
+                          foregroundColor: AppColors.error,
                           minimumSize: const Size(double.infinity, 50),
                         ),
                         onPressed: _discardEmptyWorkout,
@@ -496,7 +496,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                                           : FontWeight.normal,
                                       color: isSelected
                                           ? color
-                                          : AppColors.outlineVariant,
+                                          : AppColors.onSurfaceVariant,
                                       letterSpacing: 0.5,
                                     ),
                                   ),
@@ -544,9 +544,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                       style: GoogleFonts.fraunces(
                         fontStyle: FontStyle.italic,
                         fontSize: 13,
-                        color: AppColors.onSurfaceVariant.withValues(
-                          alpha: 0.7,
-                        ),
+                        color: AppColors.onSurfaceVariant,
                       ),
                     ),
                     Text(
@@ -585,16 +583,8 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                   controller: _notesController,
                   maxLines: 2,
                   style: AppTypography.bodyLarge,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: 'What felt off? What clicked?',
-                    hintStyle: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.outlineVariant,
-                    ),
-                    fillColor: Colors.transparent,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    border: const UnderlineInputBorder(
-                      borderSide: BorderSide(color: AppColors.outlineVariant),
-                    ),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -647,7 +637,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                   onPressed: _isSaving ? null : _saveFeedback,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryContainer,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.onGradient,
                     minimumSize: const Size(double.infinity, 56),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -663,7 +653,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                           _isSaving ? 'Saving...' : 'Save & Begin Recovery',
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.labelLarge.copyWith(
-                            color: Colors.white,
+                            color: AppColors.onGradient,
                             fontWeight: FontWeight.bold,
                           ),
                         ),

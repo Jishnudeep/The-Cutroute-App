@@ -6,7 +6,7 @@ enum KineticButtonVariant { primary, secondary, cardio }
 
 class KineticButton extends StatelessWidget {
   final String text;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final KineticButtonVariant variant;
   final bool isLoading;
 
@@ -20,34 +20,62 @@ class KineticButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: _getDecoration(),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: isLoading ? null : onPressed,
-          borderRadius: BorderRadius.circular(24), // xl roundedness
-          splashColor: Colors.white.withValues(alpha: 0.1),
-          highlightColor: Colors.white.withValues(alpha: 0.05),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Center(
-              child: isLoading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                      ),
-                    )
-                  : Text(
-                      text,
-                      style: AppTypography.titleMedium.copyWith(
-                        color: _getTextColor(),
-                      ),
-                    ),
+    final isDisabled = onPressed == null;
+    final isEnabled = !isLoading && !isDisabled;
+    final labelColor = _getTextColor();
+    final content = isLoading
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(labelColor),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  text,
+                  style: AppTypography.titleMedium.copyWith(color: labelColor),
+                ),
+              ),
+            ],
+          )
+        : Text(
+            text,
+            style: AppTypography.titleMedium.copyWith(color: labelColor),
+          );
+
+    return Semantics(
+      button: true,
+      enabled: isEnabled,
+      label: text,
+      onTap: isEnabled ? onPressed : null,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: isDisabled ? 0.45 : 1.0,
+        child: Container(
+          width: double.infinity,
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: _getDecoration(),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: isEnabled ? onPressed : null,
+              borderRadius: BorderRadius.circular(24), // xl roundedness
+              splashColor: labelColor.withValues(alpha: 0.1),
+              highlightColor: labelColor.withValues(alpha: 0.05),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 16,
+                ),
+                child: Center(child: content),
+              ),
             ),
           ),
         ),
@@ -79,12 +107,7 @@ class KineticButton extends StatelessWidget {
         return BoxDecoration(
           borderRadius: BorderRadius.circular(24),
           color: Colors.transparent,
-          border: Border.all(
-            color: AppColors.outlineVariant.withValues(
-              alpha: 0.15,
-            ), // Ghost border
-            width: 1,
-          ),
+          border: Border.all(color: AppColors.outline, width: 1),
         );
     }
   }
@@ -93,7 +116,7 @@ class KineticButton extends StatelessWidget {
     switch (variant) {
       case KineticButtonVariant.primary:
       case KineticButtonVariant.cardio:
-        return Colors.white; // Max contrast
+        return AppColors.onGradient;
       case KineticButtonVariant.secondary:
         return AppColors.onSurface;
     }
