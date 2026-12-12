@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/number_stepper.dart';
@@ -157,6 +159,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                       final finishResult = await ref
                           .read(activeWorkoutControllerProvider.notifier)
                           .finish();
+                      _redirectScheduled = true;
                       if (context.mounted) {
                         context.go('/workout-feedback', extra: finishResult);
                       }
@@ -204,6 +207,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                     await ref
                         .read(activeWorkoutControllerProvider.notifier)
                         .discard();
+                    _redirectScheduled = true;
                     if (context.mounted) {
                       context.go('/');
                     }
@@ -216,6 +220,32 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         );
       },
     );
+  }
+
+  bool _isConnectionError(Object error) {
+    if (error is DioException) {
+      if (error.type == DioExceptionType.connectionError ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.sendTimeout ||
+          error.type == DioExceptionType.receiveTimeout) {
+        return true;
+      }
+      final inner = error.error;
+      if (inner is ApiException) {
+        return inner.statusCode == 500;
+      }
+      return false;
+    }
+    if (error is ApiException) {
+      return error.statusCode == 500;
+    }
+    return false;
+  }
+
+  String _startErrorMessage(Object error) {
+    return _isConnectionError(error)
+        ? "Couldn't start your workout. Check your connection and try again."
+        : "Couldn't start your workout. Please try again.";
   }
 
   String _formatPrevious(PreviousSets? prev) {
@@ -277,7 +307,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    "Couldn't start your workout. Check your connection and try again.",
+                    _startErrorMessage(err),
                     textAlign: TextAlign.center,
                     style: AppTypography.bodyMedium.copyWith(
                       color: AppColors.error,

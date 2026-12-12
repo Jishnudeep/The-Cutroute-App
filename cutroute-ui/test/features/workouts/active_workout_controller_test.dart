@@ -315,5 +315,26 @@ void main() {
         expect(state.exercises[1].previous?.sets.single.weightKg, 35.0);
       },
     );
+
+    test('discard resets controller state to null', () async {
+      when(() => mockRepo.active()).thenAnswer((_) async => null);
+      when(
+        () => mockRepo.start(
+          clientId: any(named: 'clientId'),
+          routineId: 'rot-1',
+        ),
+      ).thenAnswer((_) async => testSession);
+      when(() => mockRepo.previous('ex-1')).thenAnswer((_) async => null);
+      when(() => mockRepo.discard('sess-1')).thenAnswer((_) async {});
+
+      final controller = container.read(
+        activeWorkoutControllerProvider.notifier,
+      );
+      await controller.start(testRoutine);
+      expect(container.read(activeWorkoutControllerProvider).value, isNotNull);
+
+      await controller.discard();
+      expect(container.read(activeWorkoutControllerProvider).value, isNull);
+    });
   });
 }

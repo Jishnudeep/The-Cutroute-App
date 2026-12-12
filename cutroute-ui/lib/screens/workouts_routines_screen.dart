@@ -11,6 +11,7 @@ import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
+import '../features/routines/routine_repository.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
 import '../features/workouts/workout_models.dart';
@@ -454,111 +455,12 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
 
   Widget _buildResumeCard(BuildContext context, WidgetRef ref) {
     final activeAsync = ref.watch(activeWorkoutSessionProvider);
-    final routinesAsync = ref.watch(routineListControllerProvider);
     return activeAsync.when(
       data: (session) {
         if (session == null) return const SizedBox.shrink();
-        final setCount = session.sets.length;
-        final setLabel = setCount == 1
-            ? '1 set logged'
-            : '$setCount sets logged';
-        final routines = routinesAsync.value;
-        Routine? matchingRoutine;
-        if (session.routineId != null && routines != null) {
-          for (final r in routines) {
-            if (r.id == session.routineId) {
-              matchingRoutine = r;
-              break;
-            }
-          }
-        }
-        final routineMissing =
-            routines != null &&
-            (session.routineId == null || matchingRoutine == null);
-        final canResume = !routineMissing && matchingRoutine != null;
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: KineticCard(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.primary, width: 1.5),
-            ),
-            isInteractive: canResume,
-            onTap: canResume
-                ? () {
-                    unawaited(
-                      ref
-                          .read(activeWorkoutControllerProvider.notifier)
-                          .resume(matchingRoutine!, session),
-                    );
-                    _pushActiveWorkout(context, ref);
-                  }
-                : null,
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.play_arrow_rounded,
-                    color: AppColors.primary,
-                    size: 28,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Resume workout',
-                        style: AppTypography.titleLarge.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        setLabel,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      if (routineMissing) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          "This workout's routine was deleted. You can discard it.",
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.error,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    await ref
-                        .read(workoutRepositoryProvider)
-                        .discard(session.id);
-                    ref.invalidate(activeWorkoutSessionProvider);
-                  },
-                  child: Text(
-                    'Discard',
-                    style: AppTypography.labelLarge.copyWith(
-                      color: AppColors.error,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+        return _ResumeCard(
+          session: session,
+          onNavigate: () => _pushActiveWorkout(context, ref),
         );
       },
       loading: () => const SizedBox.shrink(),
@@ -737,6 +639,177 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
             onPressed: _handleStart,
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ResumeCard extends ConsumerStatefulWidget {
+  final WorkoutSession session;
+  final VoidCallback onNavigate;
+
+  const _ResumeCard({required this.session, required this.onNavigate});
+
+  @override
+  ConsumerState<_ResumeCard> createState() => _ResumeCardState();
+}
+
+class _ResumeCardState extends ConsumerState<_ResumeCard> {
+  bool _isResuming = false;
+
+  Routine? _findMatching(List<Routine> routines) {
+    final routineId = widget.session.routineId;
+    if (routineId == null) return null;
+    for (final r in routines) {
+      if (r.id == routineId) return r;
+    }
+    return null;
+  }
+
+  Future<void> _handleTap() async {
+    if (_isResuming) return;
+    final routinesAsync = ref.read(routineListControllerProvider);
+    final loaded = routinesAsync.value;
+    if (loaded != null) {
+      final matching = _findMatching(loaded);
+      if (matching == null) return;
+      unawaited(
+        ref
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(matching, widget.session),
+      );
+      widget.onNavigate();
+      return;
+    }
+
+    setState(() => _isResuming = true);
+    try {
+      final routines = await ref
+          .read(routineListControllerProvider.future)
+          .catchError((_) => ref.read(routineRepositoryProvider).list());
+      if (!mounted) return;
+      final matching = _findMatching(routines);
+      if (matching == null) return;
+      unawaited(
+        ref
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(matching, widget.session),
+      );
+      widget.onNavigate();
+    } catch (_) {
+      // Routine list error state surfaces the Retry action on this card.
+    } finally {
+      if (mounted) {
+        setState(() => _isResuming = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final routinesAsync = ref.watch(routineListControllerProvider);
+    final setCount = widget.session.sets.length;
+    final setLabel = setCount == 1 ? '1 set logged' : '$setCount sets logged';
+    final routines = routinesAsync.value;
+    final routinesFailed = routinesAsync.hasError;
+    final matchingRoutine = routines != null ? _findMatching(routines) : null;
+    final routineMissing =
+        !routinesFailed &&
+        routines != null &&
+        (widget.session.routineId == null || matchingRoutine == null);
+    final canTap = !routineMissing && !routinesFailed;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: KineticCard(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.primary, width: 1.5),
+        ),
+        isInteractive: canTap,
+        onTap: canTap ? _handleTap : null,
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: AppColors.primary,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Resume workout',
+                    style: AppTypography.titleLarge.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    setLabel,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
+                  ),
+                  if (routinesFailed) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      "Couldn't load your routines. Try again",
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.error,
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        padding: EdgeInsets.zero,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed: () => ref
+                          .read(routineListControllerProvider.notifier)
+                          .refresh(),
+                      child: const Text('Try again'),
+                    ),
+                  ] else if (routineMissing) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      "This workout's routine was deleted. You can discard it.",
+                      style: AppTypography.bodySmall.copyWith(
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                await ref
+                    .read(workoutRepositoryProvider)
+                    .discard(widget.session.id);
+                ref.invalidate(activeWorkoutSessionProvider);
+              },
+              child: Text(
+                'Discard',
+                style: AppTypography.labelLarge.copyWith(
+                  color: AppColors.error,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

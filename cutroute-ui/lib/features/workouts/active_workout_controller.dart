@@ -144,6 +144,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   String? _pendingSetClientId;
   Routine? _lastRoutine;
   WorkoutSession? _lastResumeSession;
+  String? _pendingDiscardSessionId;
 
   @override
   FutureOr<ActiveWorkoutState?> build() {
@@ -179,6 +180,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   }) async {
     _lastRoutine = routine;
     _lastResumeSession = null;
+    _pendingDiscardSessionId = null;
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
@@ -210,6 +212,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   Future<void> resume(Routine routine, WorkoutSession session) async {
     _lastRoutine = routine;
     _lastResumeSession = session;
+    _pendingDiscardSessionId = null;
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
@@ -226,11 +229,13 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   ) async {
     _lastRoutine = routine;
     _lastResumeSession = null;
+    _pendingDiscardSessionId = sessionIdToDiscard;
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
     try {
       await repo.discard(sessionIdToDiscard);
+      _pendingDiscardSessionId = null;
       await _activateSession(repo, routine);
     } catch (e, st) {
       state = AsyncError(e, st);
@@ -240,6 +245,13 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   Future<StartWorkoutResult?> retry() async {
     final routine = _lastRoutine;
     if (routine == null) return null;
+    final discardSessionId = _pendingDiscardSessionId;
+    if (discardSessionId != null) {
+      await discardAndStart(discardSessionId, routine);
+      return state.hasError
+          ? const StartWorkoutResult.error()
+          : const StartWorkoutResult.started();
+    }
     final resumeSession = _lastResumeSession;
     if (resumeSession != null) {
       await resume(routine, resumeSession);
@@ -465,7 +477,12 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     }
     _timer.stop();
     final repo = ref.read(workoutRepositoryProvider);
-    return await repo.finish(current.session.id);
+    final result = await repo.finish(current.session.id);
+    _lastRoutine = null;
+    _lastResumeSession = null;
+    _pendingDiscardSessionId = null;
+    state = const AsyncData(null);
+    return result;
   }
 
   Future<void> discard() async {
@@ -474,5 +491,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _timer.stop();
     final repo = ref.read(workoutRepositoryProvider);
     await repo.discard(current.session.id);
+    _lastRoutine = null;
+    _lastResumeSession = null;
+    _pendingDiscardSessionId = null;
+    state = const AsyncData(null);
   }
 }

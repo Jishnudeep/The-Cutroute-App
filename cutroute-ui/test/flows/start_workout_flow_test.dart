@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
@@ -13,6 +15,7 @@ import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
@@ -90,8 +93,10 @@ void main() {
       when(() => mockWorkoutRepo.calendar(any())).thenAnswer((_) async => []);
     });
 
+    late GoRouter router;
+
     Widget buildApp({String initialLocation = '/workouts'}) {
-      final router = GoRouter(
+      router = GoRouter(
         initialLocation: initialLocation,
         routes: [
           GoRoute(
@@ -101,6 +106,12 @@ void main() {
           GoRoute(
             path: '/active-workout',
             builder: (context, state) => const ActiveWorkoutScreen(),
+          ),
+          GoRoute(
+            path: '/workout-feedback',
+            builder: (context, state) => WorkoutFeedbackScreen(
+              finishResult: state.extra as FinishResult,
+            ),
           ),
         ],
       );
@@ -368,7 +379,7 @@ void main() {
     );
 
     testWidgets(
-      'error view shows plain message with liveRegion, Try again retries same routine, Back to workouts leaves',
+      'error view shows connection message for DioException with liveRegion, Try again retries same routine, Back to workouts leaves',
       (tester) async {
         var shouldFail = true;
         when(
@@ -382,7 +393,11 @@ void main() {
           ),
         ).thenAnswer((_) async {
           if (shouldFail) {
-            throw Exception('SocketException: host lookup failed');
+            throw DioException(
+              requestOptions: RequestOptions(path: '/api/workouts/start'),
+              type: DioExceptionType.connectionError,
+              message: 'SocketException: host lookup failed',
+            );
           }
           return makeSession();
         });
@@ -442,6 +457,37 @@ void main() {
             routineId: 'r-push',
           ),
         ).called(2);
+      },
+    );
+
+    testWidgets(
+      'error view shows neutral message for non-network error without connection wording',
+      (tester) async {
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) async => [pushRoutine]);
+        when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).thenThrow(const ApiException(404, 'Routine not found'));
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        await tapRoutineCard(tester, 'Push Day');
+
+        await tester.tap(find.text('Start workout'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("Couldn't start your workout. Please try again."),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Check your connection'), findsNothing);
+        expect(find.textContaining('Routine not found'), findsNothing);
       },
     );
 
@@ -791,5 +837,263 @@ void main() {
       ).called(1);
       expect(find.text('Bench Press'), findsOneWidget);
     });
+
+    testWidgets(
+      'retry after failed Discard and start new re-runs discard and starts workout',
+      (tester) async {
+        final otherSession = makeSession(id: 'sess-pull', routineId: 'r-pull');
+        var discardCalls = 0;
+
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) async => [pushRoutine, pullRoutine]);
+        when(
+          () => mockWorkoutRepo.active(),
+        ).thenAnswer((_) async => otherSession);
+        when(() => mockWorkoutRepo.discard('sess-pull')).thenAnswer((_) async {
+          discardCalls++;
+          if (discardCalls == 1) {
+            throw Exception('Temporary failure');
+          }
+        });
+        when(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).thenAnswer(
+          (_) async => makeSession(id: 'sess-new', routineId: 'r-push'),
+        );
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        await tapRoutineCard(tester, 'Push Day');
+
+        await tester.tap(find.text('Start workout'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Discard and start new'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("Couldn't start your workout. Please try again."),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Try again'));
+        await tester.pumpAndSettle();
+
+        verify(() => mockWorkoutRepo.discard('sess-pull')).called(2);
+        verify(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).called(1);
+        expect(find.text('Bench Press'), findsOneWidget);
+        expect(
+          find.widgetWithText(ElevatedButton, 'Log set 1'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Resume card shows error with 48 dp Try again when routine list fails, then resumes after retry',
+      (tester) async {
+        final activeSession = makeSession(
+          id: 'sess-resume-retry',
+          routineId: 'r-push',
+          sets: const [
+            LoggedSet(
+              clientId: 's-1',
+              exerciseId: 'ex-bench',
+              setNumber: 1,
+              reps: 8,
+              weightKg: 60.0,
+            ),
+            LoggedSet(
+              clientId: 's-2',
+              exerciseId: 'ex-bench',
+              setNumber: 2,
+              reps: 8,
+              weightKg: 60.0,
+            ),
+          ],
+        );
+
+        var shouldFail = true;
+        when(() => mockRoutineRepo.list()).thenAnswer((_) async {
+          if (shouldFail) {
+            throw const ApiException(500, 'Failed to fetch routines');
+          }
+          return [pushRoutine];
+        });
+        when(
+          () => mockWorkoutRepo.active(),
+        ).thenAnswer((_) async => activeSession);
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(find.text('Resume workout'), findsOneWidget);
+        expect(
+          find.text("Couldn't load your routines. Try again"),
+          findsOneWidget,
+        );
+
+        // Resume card's own Try again button (>= 48 dp)
+        final resumeTryAgain = find.descendant(
+          of: find
+              .ancestor(
+                of: find.text("Couldn't load your routines. Try again"),
+                matching: find.byType(Column),
+              )
+              .first,
+          matching: find.widgetWithText(TextButton, 'Try again'),
+        );
+        expect(resumeTryAgain, findsOneWidget);
+        expect(
+          tester.getSize(resumeTryAgain).height,
+          greaterThanOrEqualTo(48.0),
+        );
+
+        shouldFail = false;
+        await tester.tap(resumeTryAgain);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("Couldn't load your routines. Try again"),
+          findsNothing,
+        );
+
+        await tester.tap(find.text('Resume workout'));
+        await tester.pumpAndSettle();
+
+        verifyNever(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: any(named: 'routineId'),
+          ),
+        );
+        expect(find.text('Bench Press'), findsOneWidget);
+        expect(
+          find.widgetWithText(ElevatedButton, 'Log set 3'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'tapping Resume card while routine list is still loading waits for list and opens workout',
+      (tester) async {
+        final activeSession = makeSession(
+          id: 'sess-loading-list',
+          routineId: 'r-push',
+          sets: const [
+            LoggedSet(
+              clientId: 's-1',
+              exerciseId: 'ex-bench',
+              setNumber: 1,
+              reps: 8,
+              weightKg: 60.0,
+            ),
+          ],
+        );
+        final listCompleter = Completer<List<Routine>>();
+
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) => listCompleter.future);
+        when(
+          () => mockWorkoutRepo.active(),
+        ).thenAnswer((_) async => activeSession);
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+
+        await tester.pumpWidget(buildApp());
+        await pumpTransition(tester);
+
+        expect(find.text('Resume workout'), findsOneWidget);
+        expect(find.text('1 set logged'), findsOneWidget);
+
+        await tester.tap(find.text('Resume workout'));
+        await tester.pump();
+
+        listCompleter.complete([pushRoutine]);
+        await tester.pumpAndSettle();
+
+        verifyNever(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: any(named: 'routineId'),
+          ),
+        );
+        expect(find.text('Bench Press'), findsOneWidget);
+        expect(
+          find.widgetWithText(ElevatedButton, 'Log set 2'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'visiting /active-workout after finishing a workout redirects back to /workouts',
+      (tester) async {
+        final session = makeSession(id: 'sess-finish', routineId: 'r-push');
+        final finishResult = FinishResult(
+          session: session,
+          setsLogged: 0,
+          durationMinutes: 5,
+          muscleGroups: const [MuscleGroup.chest],
+        );
+
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) async => [pushRoutine]);
+        when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).thenAnswer((_) async => session);
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.finish('sess-finish'),
+        ).thenAnswer((_) async => finishResult);
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        await tapRoutineCard(tester, 'Push Day');
+        await tester.tap(find.text('Start workout'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('FINISH'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Finish workout'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutFeedbackScreen), findsOneWidget);
+
+        router.go('/active-workout');
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(ActiveWorkoutScreen), findsNothing);
+      },
+    );
   });
 }
