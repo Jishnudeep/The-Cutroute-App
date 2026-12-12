@@ -96,3 +96,115 @@ def test_startup_import_fails_loudly_without_leaking_values():
     assert fake_secret not in combined_output
     for fragment in ("STARTUP_SECRET", "XYZ", "999"):
         assert fragment not in combined_output
+
+
+def test_missing_both_token_verifiers_raises_exact_message(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+    monkeypatch.delenv("SUPABASE_JWKS_URL", raising=False)
+
+    with pytest.raises(config.ConfigurationError) as exc_info:
+        config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert (
+        str(exc_info.value)
+        == "Missing token verifier setting: set SUPABASE_JWT_SECRET or SUPABASE_JWKS_URL "
+        "in backend/.env or the environment."
+    )
+
+
+def test_blank_token_verifiers_raises_exact_message(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "   ")
+    monkeypatch.setenv("SUPABASE_JWKS_URL", "\t ")
+
+    with pytest.raises(config.ConfigurationError) as exc_info:
+        config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert (
+        str(exc_info.value)
+        == "Missing token verifier setting: set SUPABASE_JWT_SECRET or SUPABASE_JWKS_URL "
+        "in backend/.env or the environment."
+    )
+
+
+def test_only_jwt_secret_loads_and_normalizes_blank_jwks_to_none(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    monkeypatch.setenv("SUPABASE_JWKS_URL", "   ")
+
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert loaded.SUPABASE_JWT_SECRET == "test-secret-only"
+    assert loaded.SUPABASE_JWKS_URL is None
+
+
+def test_only_jwks_url_loads_and_normalizes_blank_secret_to_none(tmp_path, monkeypatch):
+    jwks = "https://example.supabase.co/auth/v1/.well-known/jwks.json"
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "   ")
+    monkeypatch.setenv("SUPABASE_JWKS_URL", jwks)
+
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert loaded.SUPABASE_JWT_SECRET is None
+    assert loaded.SUPABASE_JWKS_URL == jwks
+
+
+@pytest.mark.parametrize(
+    "bad_jwks",
+    [
+        "http://FAKE_JWKS_HTTP_SECRET_123.example.com/jwks.json",
+        "FAKE_JWKS_NOT_A_URL_SECRET_456",
+        "https:///no-host-FAKE_JWKS_SECRET_789",
+    ],
+)
+def test_invalid_jwks_url_names_field_and_never_leaks_value(
+    tmp_path, monkeypatch, caplog, bad_jwks
+):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+    monkeypatch.setenv("SUPABASE_JWKS_URL", bad_jwks)
+
+    with caplog.at_level(logging.DEBUG):
+        with pytest.raises(config.ConfigurationError) as exc_info:
+            config.get_settings(env_file=tmp_path / "missing.env")
+        formatted_tb = "".join(
+            traceback.format_exception(
+                type(exc_info.value), exc_info.value, exc_info.value.__traceback__
+            )
+        )
+
+    msg = str(exc_info.value)
+    assert (
+        msg
+        == "Missing or invalid required setting(s): SUPABASE_JWKS_URL. "
+        "Set them in backend/.env or the environment."
+    )
+    for fragment in (bad_jwks, "FAKE_JWKS", "123", "456", "789"):
+        assert fragment not in msg
+        assert fragment not in formatted_tb
+        assert fragment not in caplog.text
+
+
+def test_missing_url_key_and_verifier_reports_combined_message(tmp_path, monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_KEY", raising=False)
+    monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+    monkeypatch.delenv("SUPABASE_JWKS_URL", raising=False)
+
+    with pytest.raises(config.ConfigurationError) as exc_info:
+        config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert (
+        str(exc_info.value)
+        == "Missing or invalid required setting(s): SUPABASE_URL, SUPABASE_KEY. "
+        "Set them in backend/.env or the environment. "
+        "Missing token verifier setting: set SUPABASE_JWT_SECRET or SUPABASE_JWKS_URL "
+        "in backend/.env or the environment."
+    )
