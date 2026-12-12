@@ -42,6 +42,13 @@ Started: 2026-10-23
   - Frontend analysis: `flutter analyze` -> **0 issues**
   - Frontend tests: `flutter test` -> **103 passed** (0 failed)
 
+## Task 5: Token Verifier Startup Check (2026-12-12)
+- **Changes:** Updated `backend/config.py` so `SUPABASE_JWT_SECRET` and `SUPABASE_JWKS_URL` normalize blank/whitespace values to `None`, `SUPABASE_JWKS_URL` rejects non-`https` or hostless URLs by name without exposing values, and missing/blank verifier settings raise `ConfigurationError` (`Missing token verifier setting: set SUPABASE_JWT_SECRET or SUPABASE_JWKS_URL in backend/.env or the environment.`, combined with any missing/invalid `SUPABASE_URL`/`SUPABASE_KEY` errors). Added tests (a)-(f) in `backend/tests/test_config.py`. Updated `backend/.env.example` and `docs/deploy.md`.
+- **Full-Suite Verification after Task 5:**
+  - Backend: `uv --project backend run pytest backend/tests -q` -> **145 passed** (0 failed)
+  - Frontend analysis: `flutter analyze` -> **0 issues**
+  - Frontend tests: `flutter test` -> **103 passed** (0 failed)
+
 ## Part B End-of-Part Review (Flutter App)
 - **Diff & Code Review Pass:**
   - `ApiClient`: QueuedInterceptor handles token refresh and retries original requests with preserved bodies. Concurrency deduplication active. 422 errors extracted to `ApiException`.
