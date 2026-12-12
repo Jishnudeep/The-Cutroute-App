@@ -52,28 +52,6 @@ class WelcomeScreen extends ConsumerWidget {
 
               const SizedBox(height: 64),
 
-              // Hero Tag
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  'ELITE PERFORMANCE',
-                  style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 2.0,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
               LayoutBuilder(
                 builder: (context, constraints) {
                   final baseStyle = AppTypography.displayLarge.copyWith(
@@ -81,7 +59,7 @@ class WelcomeScreen extends ConsumerWidget {
                     height: 1.05,
                   );
                   final fittedSize = _maxHeadlineFontSize(
-                    words: const ['Your', 'journey,', 'optimized.'],
+                    words: const ['Track', 'your', 'workouts'],
                     baseStyle: baseStyle,
                     textScaler: MediaQuery.textScalerOf(context),
                     maxWidth: constraints.maxWidth,
@@ -90,33 +68,14 @@ class WelcomeScreen extends ConsumerWidget {
                   final headlineStyle = baseStyle.copyWith(
                     fontSize: fittedSize,
                   );
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Your journey,', style: headlineStyle),
-                      const SizedBox(height: 4),
-                      ShaderMask(
-                        shaderCallback: (bounds) => const LinearGradient(
-                          colors: [
-                            AppColors.primary,
-                            AppColors.primaryContainer,
-                            AppColors.secondary,
-                          ],
-                        ).createShader(bounds),
-                        child: Text(
-                          'optimized.',
-                          style: headlineStyle.copyWith(color: Colors.white),
-                        ),
-                      ),
-                    ],
-                  );
+                  return Text('Track your workouts', style: headlineStyle);
                 },
               ),
 
               const SizedBox(height: 24),
 
               Text(
-                'The precision workout and nutrition tracker for elite performance. Harness data-driven insights to break your plateaus.',
+                'Log your sets and see how well you recover between sessions.',
                 style: AppTypography.bodyLarge.copyWith(
                   color: AppColors.onSurfaceVariant,
                 ),

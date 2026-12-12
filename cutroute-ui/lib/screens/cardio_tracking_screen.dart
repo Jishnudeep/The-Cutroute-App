@@ -1,3 +1,5 @@
+// Sample data, not wired to the router or the bottom bar (those open
+// ComingSoonScreen). Kept in the code and replaced in a later plan.
 import 'package:flutter/material.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';

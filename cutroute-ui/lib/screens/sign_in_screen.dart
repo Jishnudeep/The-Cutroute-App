@@ -114,7 +114,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 Text('Welcome Back', style: AppTypography.headlineMedium),
                 const SizedBox(height: 8),
                 Text(
-                  'Sign in to access your workout and nutrition tracker.',
+                  'Sign in to see your workouts.',
                   style: AppTypography.bodyMedium.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),

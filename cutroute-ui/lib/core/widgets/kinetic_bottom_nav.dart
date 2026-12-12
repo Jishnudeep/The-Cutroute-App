@@ -69,7 +69,7 @@ class KineticBottomNav extends StatelessWidget {
             currentIndex: currentIndex,
             onTap: (index) => _onTap(context, index),
             items: [
-              _buildNavItem(Icons.dashboard, 'Dashboard', 0),
+              _buildNavItem(Icons.home, 'Home', 0),
               _buildNavItem(Icons.fitness_center, 'Workouts', 1),
               _buildNavItem(Icons.restaurant, 'Nutrition', 2),
               _buildNavItem(Icons.speed, 'Cardio', 3),

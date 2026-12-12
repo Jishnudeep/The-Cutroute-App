@@ -1,6 +1,7 @@
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../test_utils/fake_profile_repository.dart';
 import '../../test_utils/wcag_contrast.dart';
 
 class _MockRoutineRepository extends Mock implements RoutineRepository {}
@@ -196,14 +198,21 @@ void main() {
         addTearDown(() => tester.view.resetPhysicalSize());
 
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.darkTheme,
-            home: const GoalDetailsScreen(),
+          ProviderScope(
+            overrides: [
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              home: const GoalDetailsScreen(),
+            ),
           ),
         );
         await tester.pumpAndSettle();
 
-        const hint = '00.0';
+        const hint = 'For example 70';
         final hintColor = readRenderedHintColor(tester, hint);
         final decorator = readInputDecoratorForHint(tester, hint);
         final fill =
@@ -216,11 +225,9 @@ void main() {
             AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
         expect(border, isNotNull);
         expect(border!.borderSide.style, equals(BorderStyle.solid));
+        // The field now sits straight on the screen background.
         expect(
-          contrastRatio(
-            border.borderSide.color,
-            AppColors.surfaceContainerHigh,
-          ),
+          contrastRatio(border.borderSide.color, AppColors.background),
           greaterThanOrEqualTo(3.0),
         );
       },

@@ -134,18 +134,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'CREATE ACCOUNT',
-                  style: AppTypography.labelSmall.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
-                  ),
+                  'Create your account',
+                  style: AppTypography.headlineMedium,
                 ),
                 const SizedBox(height: 8),
-                Text('Define the Line', style: AppTypography.headlineMedium),
-                const SizedBox(height: 8),
                 Text(
-                  'Begin your aggressive, calculated caloric deficit journey.',
+                  'Sign up with your email to save your workouts.',
                   style: AppTypography.bodyMedium.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),

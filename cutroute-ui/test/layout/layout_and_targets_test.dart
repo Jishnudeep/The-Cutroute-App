@@ -161,8 +161,7 @@ void main() {
       await tester.pumpAndSettle();
       expectNoOverflow(tester);
 
-      expectNoMidWordBreak(tester, find.textContaining('Your journey'));
-      expectNoMidWordBreak(tester, find.text('optimized.'));
+      expectNoMidWordBreak(tester, find.text('Track your workouts'));
     });
   });
 

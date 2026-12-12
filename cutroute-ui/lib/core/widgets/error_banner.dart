@@ -17,23 +17,32 @@ class ErrorBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
       ),
-      child: Row(
+      // A Wrap, not a Row: at large text sizes or on narrow screens the Try
+      // again button drops to its own line instead of crushing the message.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 4,
         children: [
-          const Icon(Icons.error_outline, color: AppColors.error),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                message,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.error,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, color: AppColors.error),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    message,
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
-          if (onRetry != null) ...[
-            const SizedBox(width: 8),
+          if (onRetry != null)
             TextButton(
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
@@ -42,7 +51,6 @@ class ErrorBanner extends StatelessWidget {
               onPressed: onRetry,
               child: const Text('Try again'),
             ),
-          ],
         ],
       ),
     );

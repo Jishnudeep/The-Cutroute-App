@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
+import '../../test_utils/layout_harness.dart';
 import '../../test_utils/wcag_contrast.dart';
 
 void main() {
@@ -89,4 +90,41 @@ void main() {
       expect(retried, isTrue);
     },
   );
+
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets(
+      'ErrorBanner with Try again holds at 360 dp wide and ${scale}x text',
+      (tester) async {
+        await pumpAtScale(
+          tester,
+          const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(24),
+              child: ErrorBanner(
+                'No connection. Check your internet and try again.',
+                onRetry: _noop,
+              ),
+            ),
+          ),
+          textScale: scale,
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+        expectMinTapTarget(
+          tester,
+          find.widgetWithText(TextButton, 'Try again'),
+        );
+        // The message keeps a readable width (it is not squeezed to a sliver).
+        final width = tester
+            .getSize(
+              find.text('No connection. Check your internet and try again.'),
+            )
+            .width;
+        expect(width, greaterThan(120));
+      },
+    );
+  }
 }
+
+void _noop() {}
