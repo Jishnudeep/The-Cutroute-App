@@ -55,11 +55,12 @@ class KineticBottomNav extends StatelessWidget {
             type: BottomNavigationBarType.fixed,
             showSelectedLabels: true,
             showUnselectedLabels: true,
-            selectedItemColor: AppColors.onSurface,
+            selectedItemColor: AppColors.primary,
             unselectedItemColor: AppColors.onSurfaceVariant,
             selectedLabelStyle: AppTypography.labelLarge.copyWith(
               fontSize: 10,
               letterSpacing: 0.5,
+              fontWeight: FontWeight.w700,
             ),
             unselectedLabelStyle: AppTypography.labelLarge.copyWith(
               fontSize: 10,

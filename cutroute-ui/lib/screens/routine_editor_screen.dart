@@ -89,9 +89,21 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     }
   }
 
+  String? _saveDisabledReason(RoutineDraft draft) {
+    final missingName = draft.name.trim().isEmpty;
+    final missingExercises = draft.exercises.isEmpty;
+    if (missingName && missingExercises) {
+      return 'Add a name and at least one exercise to save.';
+    }
+    if (missingName) return 'Add a routine name to save.';
+    if (missingExercises) return 'Add at least one exercise to save.';
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final draft = ref.watch(routineEditorControllerProvider);
+    final saveDisabledReason = _saveDisabledReason(draft);
 
     return Scaffold(
       appBar: AppBar(
@@ -235,23 +247,21 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                   },
                 ),
               const SizedBox(height: 32),
-              KineticButton(
-                text: _isSaving ? 'Saving...' : 'Save Routine',
-                isLoading: _isSaving,
-                onPressed: draft.name.trim().isEmpty || draft.exercises.isEmpty
-                    ? null
-                    : _handleSave,
-              ),
-              if (draft.name.trim().isEmpty || draft.exercises.isEmpty) ...[
-                const SizedBox(height: 12),
+              if (saveDisabledReason != null) ...[
                 Text(
-                  'Add a name and at least one exercise to save.',
+                  saveDisabledReason,
                   textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
+                  style: AppTypography.bodyMedium.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
                 ),
+                const SizedBox(height: 12),
               ],
+              KineticButton(
+                text: _isSaving ? 'Saving...' : 'Save Routine',
+                isLoading: _isSaving,
+                onPressed: saveDisabledReason != null ? null : _handleSave,
+              ),
             ],
           ),
         ),

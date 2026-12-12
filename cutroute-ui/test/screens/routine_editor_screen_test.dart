@@ -4,9 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
+import '../test_utils/wcag_contrast.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
 
@@ -259,6 +263,79 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text(serverMsg), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'disabled Save Routine shows readable reason above button and hides when valid',
+      (tester) async {
+        when(() => mockRepo.searchExercises(any())).thenAnswer(
+          (_) async => [
+            const Exercise(
+              id: 'ex-1',
+              name: 'Bench Press',
+              muscleGroup: MuscleGroup.chest,
+            ),
+          ],
+        );
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [routineRepositoryProvider.overrideWithValue(mockRepo)],
+            child: MaterialApp(
+              theme: AppTheme.darkTheme,
+              home: const RoutineEditorScreen(),
+            ),
+          ),
+        );
+
+        const bothMissing = 'Add a name and at least one exercise to save.';
+        final reasonFinder = find.text(bothMissing);
+        expect(reasonFinder, findsOneWidget);
+
+        final reasonWidget = tester.widget<Text>(reasonFinder);
+        expect(reasonWidget.style?.fontSize ?? 0, greaterThanOrEqualTo(14.0));
+        expect(
+          contrastRatio(reasonWidget.style!.color!, AppColors.background),
+          greaterThanOrEqualTo(4.5),
+        );
+
+        final buttonFinder = find.byType(KineticButton);
+        expect(
+          tester.getBottomLeft(reasonFinder).dy,
+          lessThanOrEqualTo(tester.getTopLeft(buttonFinder).dy),
+        );
+        expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNull);
+
+        // Fill name only -> missing exercise message
+        await tester.enterText(find.byType(TextFormField).first, 'Push Day');
+        await tester.pump();
+
+        expect(find.text(bothMissing), findsNothing);
+        expect(find.text('Add at least one exercise to save.'), findsOneWidget);
+        expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNull);
+
+        // Add exercise -> reason hidden and Save Routine enabled
+        await tester.tap(find.text('Add Exercise'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bench Press'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Add at least one exercise to save.'), findsNothing);
+        expect(find.text('Add a routine name to save.'), findsNothing);
+        expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNotNull);
+
+        // Clear name while keeping exercise -> missing name message
+        await tester.enterText(find.byType(TextFormField).first, '');
+        await tester.pump();
+        expect(find.text('Add a routine name to save.'), findsOneWidget);
+        expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNull);
+
+        // Re-enter name -> reason hidden and Save Routine enabled again
+        await tester.enterText(find.byType(TextFormField).first, 'Push Day');
+        await tester.pump();
+        expect(find.text('Add a routine name to save.'), findsNothing);
+        expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNotNull);
       },
     );
   });

@@ -141,8 +141,8 @@ void main() {
       4.5,
     ),
     _ContrastCase(
-      'onSurface on nav bar (selected bottom nav label)',
-      AppColors.onSurface,
+      'primary on nav bar (selected bottom nav label & icon)',
+      AppColors.primary,
       navSurface,
       4.5,
     ),
@@ -320,7 +320,7 @@ void main() {
     );
 
     testWidgets(
-      'KineticBottomNav unselected label meets >=4.5:1 on nav bar surface',
+      'KineticBottomNav selected and unselected items are distinct and >=4.5:1 on nav bar surface',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -334,10 +334,25 @@ void main() {
         final navBar = tester.widget<BottomNavigationBar>(
           find.byType(BottomNavigationBar),
         );
+        final selectedColor = navBar.selectedItemColor!;
         final unselectedColor = navBar.unselectedItemColor!;
-        final effectiveColor = _compositeOver(unselectedColor, navSurface);
+        expect(selectedColor, equals(AppColors.primary));
+        expect(selectedColor, isNot(equals(unselectedColor)));
+
+        final selectedWeight = navBar.selectedLabelStyle?.fontWeight;
+        final unselectedWeight = navBar.unselectedLabelStyle?.fontWeight;
+        expect(selectedWeight, isNotNull);
+        expect(unselectedWeight, isNotNull);
+        expect(selectedWeight!.value, greaterThan(unselectedWeight!.value));
+
+        final effectiveSelected = _compositeOver(selectedColor, navSurface);
+        final effectiveUnselected = _compositeOver(unselectedColor, navSurface);
         expect(
-          contrastRatio(effectiveColor, navSurface),
+          contrastRatio(effectiveSelected, navSurface),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(effectiveUnselected, navSurface),
           greaterThanOrEqualTo(4.5),
         );
       },
