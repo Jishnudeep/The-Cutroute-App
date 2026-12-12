@@ -115,6 +115,39 @@ void main() {
       },
     );
 
+    test('timezoneProvider is called once across two requests', () async {
+      var lookupCount = 0;
+      final recordedTimezones = <String?>[];
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+      dio.httpClientAdapter = MockAdapter((options) async {
+        recordedTimezones.add(options.headers['X-Timezone'] as String?);
+        return ResponseBody.fromString(
+          jsonEncode({'ok': true}),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      });
+
+      final client = ApiClient(
+        dio: dio,
+        store: tokenStore,
+        refresh: (_) async => throw UnimplementedError(),
+        onSignedOut: () {},
+        timezoneProvider: () async {
+          lookupCount++;
+          return 'Asia/Kolkata';
+        },
+      );
+
+      await client.getJson('/first');
+      await client.getJson('/second');
+
+      expect(lookupCount, 1);
+      expect(recordedTimezones, ['Asia/Kolkata', 'Asia/Kolkata']);
+    });
+
     test(
       'defaultTimezoneProvider uses flutter_timezone channel and falls back to UTC with log on failure',
       () async {

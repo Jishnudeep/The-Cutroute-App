@@ -37,6 +37,11 @@ class ApiClient {
   final TimezoneProvider _timezoneProvider;
 
   Future<Tokens>? _refreshFuture;
+  Future<String>? _timezoneFuture;
+
+  Future<String> _resolveTimezone() {
+    return _timezoneFuture ??= _timezoneProvider();
+  }
 
   ApiClient({
     required this.dio,
@@ -59,7 +64,7 @@ class ApiClient {
           if (tokens != null) {
             options.headers['Authorization'] = 'Bearer ${tokens.access}';
           }
-          options.headers['X-Timezone'] = await _timezoneProvider();
+          options.headers['X-Timezone'] = await _resolveTimezone();
           return handler.next(options);
         },
         onError: (DioException error, handler) async {
@@ -93,7 +98,7 @@ class ApiClient {
               reqOptions.extra['_isRetry'] = true;
               reqOptions.headers['Authorization'] =
                   'Bearer ${newTokens.access}';
-              reqOptions.headers['X-Timezone'] = await _timezoneProvider();
+              reqOptions.headers['X-Timezone'] = await _resolveTimezone();
 
               final retryResponse = await dio.fetch<dynamic>(reqOptions);
               return handler.resolve(retryResponse);
