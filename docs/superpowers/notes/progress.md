@@ -32,6 +32,16 @@ Started: 2026-10-23
 - Frontend analysis: `flutter analyze` -> **0 issues**
 - Frontend tests: `flutter test` -> **101 passed** (0 failed)
 
+## Director Review Round 1 Fixes (2026-12-12)
+- **Fix 1 fix-up (item 6):** Cached `_timezoneFuture` in `ApiClient._resolveTimezone()` so `timezoneProvider` is invoked once per client; added caching test in `api_client_test.dart`.
+- **Fix 2 fix-up (item 5):** Removed tautological `test_settings_is_never_none` and added direct `assert fake_secret not in combined_output` in `test_startup_import_fails_loudly_without_leaking_values`.
+- **Fix 3 fix-up (item 7):** Cleared `_createError` when entering or leaving custom-exercise create mode in `routine_editor_screen.dart`; added widget test in `routine_editor_screen_test.dart`.
+- **Fix 4 rework (items 1-4):** Added direct Supabase PostgREST RLS checks (`GET`/`PATCH`/`DELETE` across `routines`, `routine_exercises`, `workout_sessions`, `workout_sets_logged`, `workout_feedback` + unchanged verification as A) using `settings.SUPABASE_URL`/`SUPABASE_KEY`; removed `generate_test_jwt`, `--jwt-secret`, `--token-a`/`--token-b`; recorded and always printed throwaway emails under `Delete these throwaway auth users:` in `finally` (including 202-then-sign-in-fails); added `GET /api/exercises` and `DELETE /api/exercises/{id}` checks. Script NOT run against any live backend.
+- **Full-Suite Verification after Round 1 Fixes:**
+  - Backend: `uv --project backend run pytest backend/tests -q` -> **137 passed** (0 failed)
+  - Frontend analysis: `flutter analyze` -> **0 issues**
+  - Frontend tests: `flutter test` -> **103 passed** (0 failed)
+
 ## Part B End-of-Part Review (Flutter App)
 - **Diff & Code Review Pass:**
   - `ApiClient`: QueuedInterceptor handles token refresh and retries original requests with preserved bodies. Concurrency deduplication active. 422 errors extracted to `ApiException`.
