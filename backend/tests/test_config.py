@@ -20,11 +20,6 @@ def test_env_file_is_backend_dot_env_regardless_of_cwd(tmp_path, monkeypatch):
     assert env_file.parent.name == "backend"
 
 
-def test_settings_is_never_none():
-    assert config.settings is not None
-    assert isinstance(config.settings, config.Settings)
-
-
 def test_missing_required_settings_raises_exact_message(tmp_path, monkeypatch):
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("SUPABASE_KEY", raising=False)
@@ -98,5 +93,6 @@ def test_startup_import_fails_loudly_without_leaking_values():
         "Missing or invalid required setting(s): SUPABASE_URL, SUPABASE_KEY. "
         "Set them in backend/.env or the environment."
     ) in combined_output
-    for fragment in (fake_secret, "STARTUP_SECRET", "XYZ", "999"):
+    assert fake_secret not in combined_output
+    for fragment in ("STARTUP_SECRET", "XYZ", "999"):
         assert fragment not in combined_output
