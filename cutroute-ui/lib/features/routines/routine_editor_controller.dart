@@ -2,12 +2,49 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'routine_list_controller.dart';
 import 'routine_models.dart';
 import 'routine_repository.dart';
+import 'routine_validation.dart';
+
+const RoutineDraft _emptyDraft = RoutineDraft(name: '', exercises: []);
 
 class RoutineEditorController extends Notifier<RoutineDraft> {
+  /// The id of the routine being edited, or null while making a new one.
+  String? _editingId;
+
+  /// What the draft looked like when the editor opened; the draft is "dirty"
+  /// (has unsaved changes) when it differs.
+  RoutineDraft _baseline = _emptyDraft;
+  bool _saving = false;
+
   @override
   RoutineDraft build() {
-    return const RoutineDraft(name: '', exercises: []);
+    _editingId = null;
+    _baseline = _emptyDraft;
+    _saving = false;
+    return _emptyDraft;
   }
+
+  String? get editingId => _editingId;
+
+  /// True when the draft differs from how it was when the editor opened.
+  bool get isDirty => state != _baseline;
+
+  /// Starts an empty draft for a new routine.
+  void startNew() {
+    _editingId = null;
+    _baseline = _emptyDraft;
+    state = _emptyDraft;
+  }
+
+  /// Loads [routine] into the draft for editing.
+  void loadForEdit(Routine routine) {
+    final draft = routine.toDraft();
+    _editingId = routine.id;
+    _baseline = draft;
+    state = draft;
+  }
+
+  /// Throws the draft away (after a save, or when someone leaves for good).
+  void reset() => startNew();
 
   void setName(String name) {
     state = RoutineDraft(
@@ -109,14 +146,65 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
     state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
   }
 
+  /// Reads [text] typed into one number field of the exercise at [index].
+  /// A usable number goes into the draft; anything else is kept as typed (so
+  /// the field keeps showing it) and marks the draft as not ready to save.
+  void setTargetText(int index, RoutineNumberField field, String text) {
+    if (index < 0 || index >= state.exercises.length) return;
+    final current = state.exercises[index];
+    final value = parseRoutineNumber(field, text);
+    final invalid = Map<RoutineNumberField, String>.from(current.invalidInput);
+    RoutineExerciseDraft next;
+    if (value == null) {
+      invalid[field] = text;
+      next = current.copyWith(invalidInput: invalid);
+    } else {
+      invalid.remove(field);
+      next = current.copyWith(
+        invalidInput: invalid,
+        targetSets: field == RoutineNumberField.sets ? value.toInt() : null,
+        targetRepsMin: field == RoutineNumberField.repsMin
+            ? value.toInt()
+            : null,
+        targetRepsMax: field == RoutineNumberField.repsMax
+            ? value.toInt()
+            : null,
+        startWeightKg: field == RoutineNumberField.startWeight
+            ? value.toDouble()
+            : null,
+      );
+    }
+    final list = List<RoutineExerciseDraft>.from(state.exercises);
+    list[index] = next;
+    state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
+  }
+
+  /// Saves the draft: a new routine, or an update when one was loaded for
+  /// editing. Clears the draft once the server has accepted it. A second call
+  /// while one is running is refused.
   Future<Routine> save() async {
     if (state.name.trim().isEmpty || state.exercises.isEmpty) {
       throw StateError('Routine must have a name and at least one exercise');
     }
-    final repo = ref.read(routineRepositoryProvider);
-    final created = await repo.create(state);
-    ref.invalidate(routineListControllerProvider);
-    return created;
+    if (state.hasInvalidInput) {
+      throw StateError('Fix the numbers marked below, then save again.');
+    }
+    if (_saving) {
+      throw StateError('Your routine is already being saved.');
+    }
+    _saving = true;
+    try {
+      final repo = ref.read(routineRepositoryProvider);
+      final id = _editingId;
+      final saved = id == null
+          ? await repo.create(state)
+          : await repo.update(id, state);
+      ref.invalidate(routineListControllerProvider);
+      reset();
+      return saved;
+    } finally {
+      _saving = false;
+    }
   }
 }
 

@@ -72,12 +72,16 @@ class _KineticInputState extends State<KineticInput> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (widget.label.isNotEmpty) ...[
-          Text(
-            widget.label,
-            style: AppTypography.labelSmall.copyWith(
-              color: _isFocused
-                  ? AppColors.primary
-                  : AppColors.onSurfaceVariant,
+          // Read as the name of the field below (see the Semantics there), not
+          // as a separate line.
+          ExcludeSemantics(
+            child: Text(
+              widget.label,
+              style: AppTypography.labelSmall.copyWith(
+                color: _isFocused
+                    ? AppColors.primary
+                    : AppColors.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -95,39 +99,54 @@ class _KineticInputState extends State<KineticInput> {
                   ]
                 : [],
           ),
-          child: TextFormField(
-            controller: widget.controller,
-            focusNode: _focusNode,
-            keyboardType: widget.keyboardType,
-            obscureText: _obscured,
-            validator: widget.validator,
-            onChanged: widget.onChanged,
-            autofillHints: widget.autofillHints,
-            textInputAction: widget.textInputAction,
-            onFieldSubmitted: widget.onSubmitted,
-            // Passwords and email addresses are not words to correct or learn.
-            autocorrect: !widget.obscureText && !_isEmail,
-            enableSuggestions: !widget.obscureText,
-            style: AppTypography.bodyLarge,
-            decoration: InputDecoration(
-              hintText: widget.placeholder ?? widget.hintText,
-              errorText: widget.errorText,
-              suffixIcon: widget.obscureText
-                  ? IconButton(
-                      icon: Icon(
-                        _obscured
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        color: AppColors.onSurfaceVariant,
+          child: Semantics(
+            label: widget.label.isEmpty ? null : widget.label,
+            child: TextFormField(
+              controller: widget.controller,
+              focusNode: _focusNode,
+              keyboardType: widget.keyboardType,
+              obscureText: _obscured,
+              validator: widget.validator,
+              onChanged: widget.onChanged,
+              autofillHints: widget.autofillHints,
+              textInputAction: widget.textInputAction,
+              onFieldSubmitted: widget.onSubmitted,
+              // Passwords and email addresses are not words to correct or learn.
+              autocorrect: !widget.obscureText && !_isEmail,
+              enableSuggestions: !widget.obscureText,
+              style: AppTypography.bodyLarge,
+              decoration: InputDecoration(
+                hintText: widget.placeholder ?? widget.hintText,
+                // A live region, so a screen reader says the message when it
+                // appears instead of leaving the user to find it.
+                error: widget.errorText == null
+                    ? null
+                    : Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          widget.errorText!,
+                          style: Theme.of(
+                            context,
+                          ).inputDecorationTheme.errorStyle,
+                        ),
                       ),
-                      tooltip: _obscured ? 'Show password' : 'Hide password',
-                      constraints: const BoxConstraints(
-                        minWidth: 48,
-                        minHeight: 48,
-                      ),
-                      onPressed: () => setState(() => _obscured = !_obscured),
-                    )
-                  : null,
+                suffixIcon: widget.obscureText
+                    ? IconButton(
+                        icon: Icon(
+                          _obscured
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                        tooltip: _obscured ? 'Show password' : 'Hide password',
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: () => setState(() => _obscured = !_obscured),
+                      )
+                    : null,
+              ),
             ),
           ),
         ),

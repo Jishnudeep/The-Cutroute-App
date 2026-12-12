@@ -1,3 +1,4 @@
+import 'package:flutter/semantics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,59 +30,11 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
   bool _showSilhouette = false;
   String _selectedMuscle = 'Lats'; // Default selected muscle for Focus Card
 
-  // Custom recovery advice dictionary
-  final Map<String, String> _muscleAdvice = {
-    'chest':
-        'Push possible, but keep intensity moderate. Spare accessory fatigue.',
-    'back':
-        'Latissimus tissue is in late recovery. Choose vertical pulls over heavy rows.',
-    'lats':
-        'Push possible, but not optimal. Consider light accessory work or switch to fresh group.',
-    'traps':
-        'Upper traps fatigued. Avoid heavy overhead presses or direct shrugging today.',
-    'shoulders':
-        'Anterior delts partially fatigued. Keep press angles low or switch to side raises.',
-    'rear delts':
-        'Posterior chain is recovering. Pull-aparts are acceptable, heavy rows are not.',
-    'lower back':
-        'Spine stabilisers have high fatigue load. Avoid deadlifts or back squats.',
-    'glutes':
-        'Glutes are mostly fresh. Heavy leg compounds can be targeted safely.',
-    'quads':
-        'Quadriceps are fully primed. High volume squatting or leg pressing is recommended.',
-    'hamstrings':
-        'Posterior chain is fresh and elastic. Ready for high-intensity work.',
-    'biceps':
-        'Biceps are partially fatigued. Avoid heavy pull-ups; light curling is fine.',
-    'triceps':
-        'Triceps are in recovery window. Focus on chest work, limit direct extensions.',
-    'forearms':
-        'Grip strength fully restored. Ready for heavy pulling compounds.',
-    'abs':
-        'Core stabilisers are recovering. Focus on isometric holds rather than flexion.',
-    'obliques':
-        'Rotational core tissue is fresh. High stability exercises can be performed.',
-    'calves': 'Calf complex is fully recovered. Ready for direct loading.',
-  };
-
-  final Map<String, String> _muscleDescriptions = {
-    'chest': 'Pectorals',
-    'back': 'Latissimus Dorsi',
-    'lats': 'Latissimus Dorsi',
-    'traps': 'Back of Neck & Upper Shoulders',
-    'shoulders': 'Anterior Deltoids',
-    'rear delts': 'Posterior Shoulders',
-    'lower back': 'Erector Spinae',
-    'glutes': 'Gluteus Maximus',
-    'quads': 'Quadriceps',
-    'hamstrings': 'Hamstring Complex',
-    'biceps': 'Biceps Brachii',
-    'triceps': 'Triceps Brachii',
-    'forearms': 'Forearm Flexors',
-    'abs': 'Rectus Abdominis',
-    'obliques': 'External Obliques',
-    'calves': 'Gastrocnemius',
-  };
+  /// Shown wherever advice or a percentage would otherwise be made up: the
+  /// backend answers "100%" for a muscle that was never trained, so without a
+  /// finished and rated workout there is nothing honest to say.
+  static const String noDataMessage =
+      'No data yet. Finish a workout and rate it to see a rough estimate.';
 
   MuscleRecovery _getStateForMuscle(String name, List<MuscleRecovery> states) {
     return states.firstWhere(
@@ -100,21 +53,46 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
     );
   }
 
-  String _getStatusLabel(double pct) {
-    if (pct < 55.0) return 'Fatigued';
-    if (pct < 85.0) return 'Recovering';
+  // One set of cut-offs for the chip, the counts and the advice sentence, so
+  // they never disagree: below 40 still recovering, 40 to 80 mostly recovered,
+  // above 80 ready.
+  static const double _recoveringBelow = 40.0;
+  static const double _readyAbove = 80.0;
+
+  /// A muscle with no finished workout behind it has no estimate.
+  static bool _hasData(MuscleRecovery m) => m.lastTrainedAt != null;
+
+  String _getStatusLabel(MuscleRecovery m) {
+    if (!_hasData(m)) return 'No data yet';
+    if (m.recoveryPct < _recoveringBelow) return 'Fatigued';
+    if (m.recoveryPct <= _readyAbove) return 'Recovering';
     return 'Fresh';
   }
 
   Color _getStatusChipColor(String status) {
     if (status == 'Fatigued') return AppColors.tertiary;
     if (status == 'Recovering') return const Color(0xFFFCD09A);
+    if (status == 'No data yet') return AppColors.onSurfaceVariant;
     return AppColors.secondary;
   }
 
+  /// The same sentence for every muscle, chosen by how recovered it is.
+  String _adviceFor(MuscleRecovery m) {
+    if (!_hasData(m)) return noDataMessage;
+    if (m.recoveryPct < _recoveringBelow) {
+      return 'Still recovering. Give it more rest.';
+    }
+    if (m.recoveryPct <= _readyAbove) return 'Mostly recovered.';
+    return 'Ready to train.';
+  }
+
   String _computeRecommendation(List<MuscleRecovery> states) {
-    final fresh = states.where((m) => m.recoveryPct >= 85.0).toList();
-    final fatigued = states.where((m) => m.recoveryPct < 55.0).toList();
+    final withData = states.where(_hasData).toList();
+    if (withData.isEmpty) return noDataMessage;
+    final fresh = withData.where((m) => m.recoveryPct > _readyAbove).toList();
+    final fatigued = withData
+        .where((m) => m.recoveryPct < _recoveringBelow)
+        .toList();
     if (fresh.isEmpty) return 'Active recovery or rest recommended today.';
     final freshNames = fresh
         .take(2)
@@ -125,9 +103,9 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
           .take(2)
           .map((m) => m.muscleGroup.label)
           .join(' & ');
-      return 'Target $freshNames — spare $fatiguedNames.';
+      return 'Target $freshNames. Spare $fatiguedNames.';
     }
-    return 'Target $freshNames — all muscle groups primed.';
+    return 'Target $freshNames. The rest are not trained yet or still recovering.';
   }
 
   @override
@@ -162,12 +140,17 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
       },
       data: (states) {
         final state = _getStateForMuscle(_selectedMuscle, states);
-        final status = _getStatusLabel(state.recoveryPct);
+        final status = _getStatusLabel(state);
         final statusColor = _getStatusChipColor(status);
 
-        // Derived statistics
-        final freshCount = states.where((m) => m.recoveryPct >= 85.0).length;
-        final fatiguedCount = states.where((m) => m.recoveryPct < 55.0).length;
+        // Derived statistics (only from muscles that have a finished workout).
+        final hasAnyData = states.any(_hasData);
+        final freshCount = states
+            .where((m) => _hasData(m) && m.recoveryPct > _readyAbove)
+            .length;
+        final fatiguedCount = states
+            .where((m) => _hasData(m) && m.recoveryPct < _recoveringBelow)
+            .length;
         final recommendationText = _computeRecommendation(states);
 
         return Scaffold(
@@ -266,7 +249,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    'Muscle recovery is tracked from your last session — intensity and volume included. Train ready tissue, spare the fatigued.',
+                    'A rough estimate of how rested each muscle is, from your last workouts.',
                     style: AppTypography.bodyMedium.copyWith(
                       color: AppColors.onSurfaceVariant,
                       height: 1.4,
@@ -291,7 +274,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                       Expanded(
                         child: _buildSummaryCard(
                           'Fresh',
-                          '$freshCount',
+                          hasAnyData ? '$freshCount' : '--',
                           'groups',
                           AppColors.secondary,
                         ),
@@ -300,7 +283,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                       Expanded(
                         child: _buildSummaryCard(
                           'Fatigued',
-                          '$fatiguedCount',
+                          hasAnyData ? '$fatiguedCount' : '--',
                           'groups',
                           AppColors.tertiary,
                         ),
@@ -361,7 +344,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'RECOMMENDATION',
+                          'TODAY',
                           style: AppTypography.labelSmall.copyWith(
                             fontSize: 10,
                             letterSpacing: 1.5,
@@ -415,18 +398,6 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _muscleDescriptions[state.muscleGroup.key
-                                            .toLowerCase()
-                                            .replaceAll('_', ' ')] ??
-                                        state.muscleGroup.label,
-                                    style: GoogleFonts.fraunces(
-                                      fontStyle: FontStyle.italic,
-                                      fontSize: 13,
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
-                                  ),
                                 ],
                               ),
                               Container(
@@ -452,27 +423,36 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          spacing: 4,
-                          children: [
-                            Text(
-                              '${state.recoveryPct.round()}',
-                              style: AppTypography.displayLarge.copyWith(
-                                fontSize: 64,
-                                fontWeight: FontWeight.w900,
-                                height: 0.9,
+                        if (_hasData(state))
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.end,
+                            spacing: 4,
+                            children: [
+                              Text(
+                                '${state.recoveryPct.round()}',
+                                style: AppTypography.displayLarge.copyWith(
+                                  fontSize: 64,
+                                  fontWeight: FontWeight.w900,
+                                  height: 0.9,
+                                ),
                               ),
-                            ),
-                            Text(
-                              '%',
-                              style: AppTypography.titleLarge.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                                fontWeight: FontWeight.bold,
+                              Text(
+                                '%',
+                                style: AppTypography.titleLarge.copyWith(
+                                  color: AppColors.onSurfaceVariant,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
+                            ],
+                          )
+                        else
+                          Text(
+                            'No data yet',
+                            style: AppTypography.titleLarge.copyWith(
+                              color: AppColors.onSurfaceVariant,
+                              fontWeight: FontWeight.bold,
                             ),
-                          ],
-                        ),
+                          ),
                         const SizedBox(height: 12),
                         Container(
                           height: 8,
@@ -483,7 +463,9 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                           ),
                           alignment: Alignment.centerLeft,
                           child: FractionallySizedBox(
-                            widthFactor: state.recoveryPct / 100.0,
+                            widthFactor: _hasData(state)
+                                ? state.recoveryPct / 100.0
+                                : 0.0,
                             child: Container(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(99),
@@ -503,10 +485,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                         ),
                         const SizedBox(height: 24),
                         Text(
-                          _muscleAdvice[state.muscleGroup.key
-                                  .toLowerCase()
-                                  .replaceAll('_', ' ')] ??
-                              'Tissue is adapting to training stress. Plan adequate rest.',
+                          _adviceFor(state),
                           style: AppTypography.bodyMedium.copyWith(
                             color: AppColors.onSurfaceVariant,
                             height: 1.5,
@@ -592,6 +571,8 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                     isAnterior: isAnterior,
                     states: states,
                     selectedMuscle: _selectedMuscle,
+                    onSelectMuscle: (name) =>
+                        setState(() => _selectedMuscle = name),
                   ),
                 ),
               ),
@@ -699,7 +680,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
               runSpacing: 4,
               children: [
                 Text(
-                  'SYSTEM-WIDE RECOVERY STATUS',
+                  'ALL MUSCLE GROUPS',
                   style: AppTypography.labelSmall.copyWith(
                     fontSize: 10,
                     letterSpacing: 1.5,
@@ -725,14 +706,18 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
             separatorBuilder: (context, index) => const SizedBox(height: 20),
             itemBuilder: (context, index) {
               final item = sortedStates[index];
-              final statusStr = _getStatusLabel(item.recoveryPct);
-              final itemColor = AppColors.getRecoveryColor(item.recoveryPct);
+              final statusStr = _getStatusLabel(item);
+              final hasData = _hasData(item);
+              final itemColor = hasData
+                  ? AppColors.getRecoveryColor(item.recoveryPct)
+                  : AppColors.onSurfaceVariant;
               final detailHours = item.lastTrainedAt != null
                   ? '${DateTime.now().difference(item.lastTrainedAt!).inHours}h since session'
                   : 'Not trained yet';
-              final recoveryTime =
-                  item.fullRecoveryAt != null &&
-                      item.fullRecoveryAt!.isAfter(DateTime.now())
+              final recoveryTime = !hasData
+                  ? ''
+                  : item.fullRecoveryAt != null &&
+                        item.fullRecoveryAt!.isAfter(DateTime.now())
                   ? 'Full in ${item.fullRecoveryAt!.difference(DateTime.now()).inHours}h'
                   : 'Ready';
 
@@ -766,17 +751,6 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                Text(
-                                  _muscleDescriptions[item.muscleGroup.key
-                                          .toLowerCase()
-                                          .replaceAll('_', ' ')] ??
-                                      '',
-                                  style: GoogleFonts.fraunces(
-                                    fontStyle: FontStyle.italic,
-                                    fontSize: 11,
-                                    color: AppColors.onSurfaceVariant,
-                                  ),
-                                ),
                               ],
                             ),
                             Wrap(
@@ -805,14 +779,15 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                                     ),
                                   ),
                                 ),
-                                Text(
-                                  '${item.recoveryPct.round()}%',
-                                  style: AppTypography.titleLarge.copyWith(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                    color: itemColor,
+                                if (hasData)
+                                  Text(
+                                    '${item.recoveryPct.round()}%',
+                                    style: AppTypography.titleLarge.copyWith(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                      color: itemColor,
+                                    ),
                                   ),
-                                ),
                               ],
                             ),
                           ],
@@ -828,7 +803,7 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                         ),
                         alignment: Alignment.centerLeft,
                         child: FractionallySizedBox(
-                          widthFactor: item.recoveryPct / 100.0,
+                          widthFactor: hasData ? item.recoveryPct / 100.0 : 0.0,
                           child: Container(
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(99),
@@ -851,7 +826,9 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                           runSpacing: 2,
                           children: [
                             Text(
-                              '$detailHours · effort ${item.lastRpe ?? "--"}/10',
+                              hasData
+                                  ? '$detailHours · effort ${item.lastRpe ?? "--"}/10'
+                                  : detailHours,
                               style: AppTypography.bodySmall.copyWith(
                                 fontSize: 11,
                                 color: AppColors.onSurfaceVariant,
@@ -1230,11 +1207,13 @@ class SilhouettePainter extends CustomPainter {
   final bool isAnterior;
   final List<MuscleRecovery> states;
   final String selectedMuscle;
+  final ValueChanged<String>? onSelectMuscle;
 
   SilhouettePainter({
     required this.isAnterior,
     required this.states,
     required this.selectedMuscle,
+    this.onSelectMuscle,
   });
 
   MuscleRecovery _getState(String group) {
@@ -1258,6 +1237,103 @@ class SilhouettePainter extends CustomPainter {
     return 0.55 + (1.0 - pct / 100.0) * 0.45;
   }
 
+  /// The muscles drawn on this side, in drawing order, each with its shapes
+  /// (a left and right pair for most).
+  List<({String name, List<Path> paths})> _regions() {
+    if (isAnterior) {
+      return [
+        (name: 'Chest', paths: [_getChestPath(true), _getChestPath(false)]),
+        (name: 'Abs', paths: [_getAbsPath()]),
+        (
+          name: 'Obliques',
+          paths: [_getObliquesPath(true), _getObliquesPath(false)],
+        ),
+        (
+          name: 'Shoulders',
+          paths: [_getShoulderPath(true), _getShoulderPath(false)],
+        ),
+        (name: 'Biceps', paths: [_getBicepsPath(true), _getBicepsPath(false)]),
+        (
+          name: 'Forearms',
+          paths: [_getForearmsPath(true), _getForearmsPath(false)],
+        ),
+        (name: 'Quads', paths: [_getQuadsPath(true), _getQuadsPath(false)]),
+        (
+          name: 'Calves',
+          paths: [_getCalvesPath(true, true), _getCalvesPath(false, true)],
+        ),
+      ];
+    }
+    return [
+      (name: 'Traps', paths: [_getTrapsPath()]),
+      (
+        name: 'Rear Delts',
+        paths: [_getRearDeltsPath(true), _getRearDeltsPath(false)],
+      ),
+      (name: 'Lats', paths: [_getLatsPath(true), _getLatsPath(false)]),
+      (name: 'Lower Back', paths: [_getLowerBackPath()]),
+      (name: 'Triceps', paths: [_getTricepsPath(true), _getTricepsPath(false)]),
+      (
+        name: 'Forearms',
+        paths: [_getForearmsPath(true), _getForearmsPath(false)],
+      ),
+      (name: 'Glutes', paths: [_getGlutesPath(true), _getGlutesPath(false)]),
+      (
+        name: 'Hamstrings',
+        paths: [_getHamstringsPath(true), _getHamstringsPath(false)],
+      ),
+      (
+        name: 'Calves',
+        paths: [_getCalvesPath(true, false), _getCalvesPath(false, false)],
+      ),
+    ];
+  }
+
+  static Rect _union(List<Path> paths) =>
+      paths.map((p) => p.getBounds()).reduce((a, b) => a.expandToInclude(b));
+
+  static Rect _scaled(Rect r, double scale, double dx) => Rect.fromLTRB(
+    r.left * scale + dx,
+    r.top * scale,
+    r.right * scale + dx,
+    r.bottom * scale,
+  );
+
+  /// What a screen reader says for a muscle on the body map.
+  static String describe(MuscleRecovery state, String name) {
+    if (state.lastTrainedAt == null) return '$name, no data yet';
+    return '$name, ${state.recoveryPct.round()} percent recovered';
+  }
+
+  /// One labelled region per muscle, so the body map is not only colour.
+  @override
+  SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final scale = size.height / 520.0;
+    final dx = (size.width - 220 * scale) / 2;
+    return [
+      for (final region in _regions())
+        CustomPainterSemantics(
+          key: ValueKey('${isAnterior ? 'front' : 'back'}-${region.name}'),
+          rect: _scaled(_union(region.paths), scale, dx),
+          properties: SemanticsProperties(
+            textDirection: TextDirection.ltr,
+            label: describe(_getState(region.name), region.name),
+            button: true,
+            selected: selectedMuscle.toLowerCase() == region.name.toLowerCase(),
+            onTap: onSelectMuscle == null
+                ? null
+                : () => onSelectMuscle!(region.name),
+          ),
+        ),
+    ];
+  };
+
+  @override
+  bool shouldRebuildSemantics(covariant SilhouettePainter oldDelegate) =>
+      oldDelegate.selectedMuscle != selectedMuscle ||
+      oldDelegate.states != states ||
+      oldDelegate.isAnterior != isAnterior;
+
   @override
   void paint(Canvas canvas, Size size) {
     final scale = size.height / 520.0;
@@ -1271,39 +1347,10 @@ class SilhouettePainter extends CustomPainter {
       ..strokeWidth = 2.0;
     canvas.drawPath(_getBodyOutline(), outlinePaint);
 
-    if (isAnterior) {
-      _drawMuscle(canvas, 'Chest', _getChestPath(true), true);
-      _drawMuscle(canvas, 'Chest', _getChestPath(false), true);
-      _drawMuscle(canvas, 'Abs', _getAbsPath(), false);
-      _drawMuscle(canvas, 'Obliques', _getObliquesPath(true), true);
-      _drawMuscle(canvas, 'Obliques', _getObliquesPath(false), true);
-      _drawMuscle(canvas, 'Shoulders', _getShoulderPath(true), true);
-      _drawMuscle(canvas, 'Shoulders', _getShoulderPath(false), true);
-      _drawMuscle(canvas, 'Biceps', _getBicepsPath(true), true);
-      _drawMuscle(canvas, 'Biceps', _getBicepsPath(false), true);
-      _drawMuscle(canvas, 'Forearms', _getForearmsPath(true), true);
-      _drawMuscle(canvas, 'Forearms', _getForearmsPath(false), true);
-      _drawMuscle(canvas, 'Quads', _getQuadsPath(true), true);
-      _drawMuscle(canvas, 'Quads', _getQuadsPath(false), true);
-      _drawMuscle(canvas, 'Calves', _getCalvesPath(true, true), true);
-      _drawMuscle(canvas, 'Calves', _getCalvesPath(false, true), true);
-    } else {
-      _drawMuscle(canvas, 'Traps', _getTrapsPath(), false);
-      _drawMuscle(canvas, 'Rear Delts', _getRearDeltsPath(true), true);
-      _drawMuscle(canvas, 'Rear Delts', _getRearDeltsPath(false), true);
-      _drawMuscle(canvas, 'Lats', _getLatsPath(true), true);
-      _drawMuscle(canvas, 'Lats', _getLatsPath(false), true);
-      _drawMuscle(canvas, 'Lower Back', _getLowerBackPath(), false);
-      _drawMuscle(canvas, 'Triceps', _getTricepsPath(true), true);
-      _drawMuscle(canvas, 'Triceps', _getTricepsPath(false), true);
-      _drawMuscle(canvas, 'Forearms', _getForearmsPath(true), true);
-      _drawMuscle(canvas, 'Forearms', _getForearmsPath(false), true);
-      _drawMuscle(canvas, 'Glutes', _getGlutesPath(true), true);
-      _drawMuscle(canvas, 'Glutes', _getGlutesPath(false), true);
-      _drawMuscle(canvas, 'Hamstrings', _getHamstringsPath(true), true);
-      _drawMuscle(canvas, 'Hamstrings', _getHamstringsPath(false), true);
-      _drawMuscle(canvas, 'Calves', _getCalvesPath(true, false), true);
-      _drawMuscle(canvas, 'Calves', _getCalvesPath(false, false), true);
+    for (final region in _regions()) {
+      for (final path in region.paths) {
+        _drawMuscle(canvas, region.name, path, region.paths.length > 1);
+      }
     }
 
     canvas.restore();
@@ -1312,10 +1359,17 @@ class SilhouettePainter extends CustomPainter {
   void _drawMuscle(Canvas canvas, String name, Path path, bool isPair) {
     final state = _getState(name);
     final isSelected = selectedMuscle.toLowerCase() == name.toLowerCase();
-    final Color baseColor = AppColors.getRecoveryColor(state.recoveryPct);
+    // A muscle with no finished workout behind it is drawn neutral, not as a
+    // "fresh" 100%.
+    final bool hasData = state.lastTrainedAt != null;
+    final Color baseColor = hasData
+        ? AppColors.getRecoveryColor(state.recoveryPct)
+        : AppColors.outlineVariant;
 
     final Paint fillPaint = Paint()
-      ..color = baseColor.withValues(alpha: _getOpacity(state.recoveryPct))
+      ..color = baseColor.withValues(
+        alpha: hasData ? _getOpacity(state.recoveryPct) : 0.5,
+      )
       ..style = PaintingStyle.fill;
     canvas.drawPath(path, fillPaint);
 

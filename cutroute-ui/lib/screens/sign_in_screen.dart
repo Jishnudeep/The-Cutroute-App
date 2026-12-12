@@ -196,7 +196,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             ref
                                 .read(authControllerProvider.notifier)
                                 .clearSessionExpiredMessage();
-                            context.go('/signup');
+                            context.pushReplacement('/signup');
                           },
                           child: Text(
                             'Sign Up',

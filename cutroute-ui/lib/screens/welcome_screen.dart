@@ -90,7 +90,7 @@ class WelcomeScreen extends ConsumerWidget {
                   ref
                       .read(authControllerProvider.notifier)
                       .clearSessionExpiredMessage();
-                  context.go('/signup');
+                  context.push('/signup');
                 },
               ),
 
@@ -102,7 +102,7 @@ class WelcomeScreen extends ConsumerWidget {
                     ref
                         .read(authControllerProvider.notifier)
                         .clearSessionExpiredMessage();
-                    context.go('/signin');
+                    context.push('/signin');
                   },
                   child: Text(
                     'Sign In',

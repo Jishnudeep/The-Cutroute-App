@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import '../../core/models/muscle_group.dart';
+import 'routine_validation.dart';
 
 class Exercise {
   final String id;
@@ -161,6 +163,29 @@ class Routine {
       'exercises': exercises.map((e) => e.toJson()).toList(),
     };
   }
+
+  /// This routine as an editable draft (for the editor's Edit mode).
+  RoutineDraft toDraft() {
+    final ordered = [...exercises]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return RoutineDraft(
+      name: name,
+      notes: notes,
+      exercises: [
+        for (var i = 0; i < ordered.length; i++)
+          RoutineExerciseDraft(
+            exerciseId: ordered[i].exerciseId,
+            name: ordered[i].name,
+            muscleGroup: ordered[i].muscleGroup,
+            sortOrder: i + 1,
+            targetSets: ordered[i].targetSets,
+            targetRepsMin: ordered[i].targetRepsMin,
+            targetRepsMax: ordered[i].targetRepsMax,
+            startWeightKg: ordered[i].startWeightKg,
+          ),
+      ],
+    );
+  }
 }
 
 class RoutineExerciseDraft {
@@ -173,6 +198,11 @@ class RoutineExerciseDraft {
   final int? targetRepsMax;
   final double? startWeightKg;
 
+  /// What was typed into a number field that cannot be used (too big, not a
+  /// number), by field, so the screen can keep showing it with a message and
+  /// Save stays off. The numbers above keep the last usable values.
+  final Map<RoutineNumberField, String> invalidInput;
+
   const RoutineExerciseDraft({
     required this.exerciseId,
     this.name,
@@ -182,7 +212,10 @@ class RoutineExerciseDraft {
     this.targetRepsMin,
     this.targetRepsMax,
     this.startWeightKg,
+    this.invalidInput = const {},
   });
+
+  bool get hasInvalidInput => invalidInput.isNotEmpty;
 
   RoutineExerciseDraft copyWith({
     String? exerciseId,
@@ -193,6 +226,7 @@ class RoutineExerciseDraft {
     int? targetRepsMin,
     int? targetRepsMax,
     double? startWeightKg,
+    Map<RoutineNumberField, String>? invalidInput,
   }) {
     return RoutineExerciseDraft(
       exerciseId: exerciseId ?? this.exerciseId,
@@ -203,8 +237,36 @@ class RoutineExerciseDraft {
       targetRepsMin: targetRepsMin ?? this.targetRepsMin,
       targetRepsMax: targetRepsMax ?? this.targetRepsMax,
       startWeightKg: startWeightKg ?? this.startWeightKg,
+      invalidInput: invalidInput ?? this.invalidInput,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoutineExerciseDraft &&
+          exerciseId == other.exerciseId &&
+          name == other.name &&
+          muscleGroup == other.muscleGroup &&
+          sortOrder == other.sortOrder &&
+          targetSets == other.targetSets &&
+          targetRepsMin == other.targetRepsMin &&
+          targetRepsMax == other.targetRepsMax &&
+          startWeightKg == other.startWeightKg &&
+          mapEquals(invalidInput, other.invalidInput);
+
+  @override
+  int get hashCode => Object.hash(
+    exerciseId,
+    name,
+    muscleGroup,
+    sortOrder,
+    targetSets,
+    targetRepsMin,
+    targetRepsMax,
+    startWeightKg,
+    invalidInput.length,
+  );
 
   Map<String, dynamic> toJson() {
     return {
@@ -229,6 +291,8 @@ class RoutineDraft {
     this.exercises = const [],
   });
 
+  bool get hasInvalidInput => exercises.any((e) => e.hasInvalidInput);
+
   Map<String, dynamic> toJson() {
     return {
       'name': name,
@@ -236,4 +300,25 @@ class RoutineDraft {
       'exercises': exercises.map((e) => e.toJson()).toList(),
     };
   }
+
+  /// The body for `PUT /api/routines/{id}`. Unlike [toJson] it always sends
+  /// `notes`, so clearing the notes really clears them on the server.
+  Map<String, dynamic> toUpdateJson() {
+    return {
+      'name': name,
+      'notes': notes,
+      'exercises': exercises.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoutineDraft &&
+          name == other.name &&
+          (notes ?? '') == (other.notes ?? '') &&
+          listEquals(exercises, other.exercises);
+
+  @override
+  int get hashCode => Object.hash(name, notes ?? '', exercises.length);
 }

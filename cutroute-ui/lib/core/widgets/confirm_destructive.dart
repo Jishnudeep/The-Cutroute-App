@@ -17,6 +17,9 @@ Future<bool> confirmDestructive(
     builder: (dialogContext) {
       return AlertDialog(
         backgroundColor: AppColors.surfaceContainer,
+        // A long title (a routine name) or 200% text scrolls; the buttons below
+        // stay on screen.
+        scrollable: true,
         title: Text(title, style: AppTypography.titleLarge),
         content: Text(
           message,

@@ -6,6 +6,8 @@ import 'routine_models.dart';
 abstract class RoutineRepository {
   Future<List<Routine>> list();
   Future<Routine> create(RoutineDraft draft);
+  Future<Routine> update(String id, RoutineDraft draft);
+  Future<void> delete(String id);
   Future<List<Exercise>> searchExercises(String q);
   Future<Exercise> createExercise(String name, MuscleGroup group);
 }
@@ -29,6 +31,18 @@ class DefaultRoutineRepository implements RoutineRepository {
     final res = await _client.postJson('/api/routines', draft.toJson());
     return Routine.fromJson(res);
   }
+
+  @override
+  Future<Routine> update(String id, RoutineDraft draft) async {
+    final res = await _client.putJson(
+      '/api/routines/$id',
+      draft.toUpdateJson(),
+    );
+    return Routine.fromJson(res);
+  }
+
+  @override
+  Future<void> delete(String id) => _client.delete('/api/routines/$id');
 
   @override
   Future<List<Exercise>> searchExercises(String q) async {

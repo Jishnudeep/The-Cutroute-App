@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/models/muscle_group.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/routines/routine_editor_controller.dart';
 import '../features/routines/routine_models.dart';
+import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_repository.dart';
+import '../features/routines/routine_validation.dart';
 
 class RoutineEditorScreen extends ConsumerStatefulWidget {
   final String? routineId;
@@ -29,9 +33,39 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   bool _isSaving = false;
   String? _errorMessage;
 
+  /// Set once the screen is on its way out (saved, or changes discarded). The
+  /// draft is cleared at that point, so the screen keeps showing what it had
+  /// until it is gone instead of flashing an empty form.
+  bool _closing = false;
+  RoutineDraft _shown = const RoutineDraft(name: '');
+
   @override
   void initState() {
     super.initState();
+    final draft = ref.read(routineEditorControllerProvider);
+    _nameController.text = draft.name;
+    _notesController.text = draft.notes ?? '';
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncWithRoute());
+  }
+
+  /// The Edit button loads the routine before opening this screen. If the
+  /// screen was opened for a routine that is not loaded (a direct link), load
+  /// it from the routine list now.
+  void _syncWithRoute() {
+    final id = widget.routineId;
+    if (!mounted || id == null) return;
+    final notifier = ref.read(routineEditorControllerProvider.notifier);
+    if (notifier.editingId == id) return;
+    final routines = ref.read(routineListControllerProvider).value ?? const [];
+    final matches = routines.where((r) => r.id == id);
+    if (matches.isEmpty) {
+      setState(
+        () => _errorMessage =
+            "Couldn't find this routine. Go back and try again.",
+      );
+      return;
+    }
+    notifier.loadForEdit(matches.first);
     final draft = ref.read(routineEditorControllerProvider);
     _nameController.text = draft.name;
     _notesController.text = draft.notes ?? '';
@@ -45,6 +79,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 
   Future<void> _handleSave() async {
+    if (_isSaving) return;
     setState(() {
       _isSaving = true;
       _errorMessage = null;
@@ -53,6 +88,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     try {
       await ref.read(routineEditorControllerProvider.notifier).save();
       if (mounted) {
+        setState(() => _closing = true);
         context.pop();
       }
     } catch (e) {
@@ -117,14 +153,55 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     }
     if (missingName) return 'Add a routine name to save.';
     if (missingExercises) return 'Add at least one exercise to save.';
+    if (draft.name.trim().length > RoutineLimits.maxNameLength) {
+      return 'Use ${RoutineLimits.maxNameLength} characters or fewer for the name.';
+    }
+    if ((draft.notes ?? '').length > RoutineLimits.maxNotesLength) {
+      return 'Use ${RoutineLimits.maxNotesLength} characters or fewer for the notes.';
+    }
+    if (draft.hasInvalidInput) {
+      return 'Fix the numbers that have a message under them to save.';
+    }
     return null;
+  }
+
+  /// Back (system or on screen) with unsaved changes asks before leaving.
+  Future<void> _onPopInvoked(bool didPop) async {
+    if (didPop || _isSaving) return;
+    final discard = await confirmDestructive(
+      context,
+      title: 'Discard changes?',
+      message: 'Your changes to this routine have not been saved.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+    );
+    if (!discard || !mounted) return;
+    setState(() => _closing = true);
+    ref.read(routineEditorControllerProvider.notifier).reset();
+    context.pop();
   }
 
   @override
   Widget build(BuildContext context) {
-    final draft = ref.watch(routineEditorControllerProvider);
+    final live = ref.watch(routineEditorControllerProvider);
+    if (!_closing) _shown = live;
+    final draft = _shown;
     final saveDisabledReason = _saveDisabledReason(draft);
+    final isDirty =
+        !_closing && ref.read(routineEditorControllerProvider.notifier).isDirty;
 
+    return PopScope<Object?>(
+      canPop: _closing || !isDirty,
+      onPopInvokedWithResult: (didPop, _) => _onPopInvoked(didPop),
+      child: _buildScaffold(context, draft, saveDisabledReason),
+    );
+  }
+
+  Widget _buildScaffold(
+    BuildContext context,
+    RoutineDraft draft,
+    String? saveDisabledReason,
+  ) {
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -261,16 +338,9 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       index: index,
                       exercise: item,
                       onDelete: () => _removeExercise(index),
-                      onTargetChanged:
-                          ({sets, repsMin, repsMax, startWeightKg}) => ref
-                              .read(routineEditorControllerProvider.notifier)
-                              .setTargets(
-                                index,
-                                sets: sets,
-                                repsMin: repsMin,
-                                repsMax: repsMax,
-                                startWeightKg: startWeightKg,
-                              ),
+                      onFieldChanged: (field, text) => ref
+                          .read(routineEditorControllerProvider.notifier)
+                          .setTargetText(index, field, text),
                     );
                   },
                 ),
@@ -302,21 +372,28 @@ class _RoutineExerciseItemCard extends StatelessWidget {
   final int index;
   final RoutineExerciseDraft exercise;
   final VoidCallback onDelete;
-  final void Function({
-    int? sets,
-    int? repsMin,
-    int? repsMax,
-    double? startWeightKg,
-  })
-  onTargetChanged;
+  final void Function(RoutineNumberField field, String text) onFieldChanged;
 
   const _RoutineExerciseItemCard({
     super.key,
     required this.index,
     required this.exercise,
     required this.onDelete,
-    required this.onTargetChanged,
+    required this.onFieldChanged,
   });
+
+  /// What a field shows: what was typed if it could not be used, otherwise
+  /// the saved number.
+  String _textFor(RoutineNumberField field, String saved) =>
+      exercise.invalidInput[field] ?? saved;
+
+  String? _errorFor(RoutineNumberField field) =>
+      exercise.invalidInput.containsKey(field) ? field.errorMessage : null;
+
+  String _weightText() {
+    final kg = exercise.startWeightKg ?? 0;
+    return kg == kg.roundToDouble() && kg == 0 ? '0' : kg.toString();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -386,54 +463,73 @@ class _RoutineExerciseItemCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _NumberField(
                   label: 'Sets',
-                  initialValue: exercise.targetSets.toString(),
-                  onChanged: (val) {
-                    final num = int.tryParse(val);
-                    if (num != null) onTargetChanged(sets: num);
-                  },
+                  accessibleName: 'Sets for ${exercise.name ?? 'exercise'}',
+                  initialValue: _textFor(
+                    RoutineNumberField.sets,
+                    exercise.targetSets.toString(),
+                  ),
+                  errorText: _errorFor(RoutineNumberField.sets),
+                  digitsOnly: true,
+                  onChanged: (val) =>
+                      onFieldChanged(RoutineNumberField.sets, val),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _NumberField(
                   label: 'Min Reps',
-                  initialValue: (exercise.targetRepsMin ?? 8).toString(),
-                  onChanged: (val) {
-                    final num = int.tryParse(val);
-                    if (num != null) onTargetChanged(repsMin: num);
-                  },
+                  accessibleName:
+                      'Minimum reps for ${exercise.name ?? 'exercise'}',
+                  initialValue: _textFor(
+                    RoutineNumberField.repsMin,
+                    (exercise.targetRepsMin ?? 8).toString(),
+                  ),
+                  errorText: _errorFor(RoutineNumberField.repsMin),
+                  digitsOnly: true,
+                  onChanged: (val) =>
+                      onFieldChanged(RoutineNumberField.repsMin, val),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 12),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: _NumberField(
                   label: 'Max Reps',
-                  initialValue: (exercise.targetRepsMax ?? 12).toString(),
-                  onChanged: (val) {
-                    final num = int.tryParse(val);
-                    if (num != null) onTargetChanged(repsMax: num);
-                  },
+                  accessibleName:
+                      'Maximum reps for ${exercise.name ?? 'exercise'}',
+                  initialValue: _textFor(
+                    RoutineNumberField.repsMax,
+                    (exercise.targetRepsMax ?? 12).toString(),
+                  ),
+                  errorText: _errorFor(RoutineNumberField.repsMax),
+                  digitsOnly: true,
+                  onChanged: (val) =>
+                      onFieldChanged(RoutineNumberField.repsMax, val),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _NumberField(
                   label: 'Start (kg)',
-                  initialValue: (exercise.startWeightKg ?? 0).toString(),
-                  onChanged: (val) {
-                    final num = double.tryParse(val);
-                    if (num != null) onTargetChanged(startWeightKg: num);
-                  },
+                  accessibleName:
+                      'Starting weight in kilograms for ${exercise.name ?? 'exercise'}',
+                  initialValue: _textFor(
+                    RoutineNumberField.startWeight,
+                    _weightText(),
+                  ),
+                  errorText: _errorFor(RoutineNumberField.startWeight),
+                  digitsOnly: false,
+                  onChanged: (val) =>
+                      onFieldChanged(RoutineNumberField.startWeight, val),
                 ),
               ),
             ],
@@ -446,12 +542,18 @@ class _RoutineExerciseItemCard extends StatelessWidget {
 
 class _NumberField extends StatelessWidget {
   final String label;
+  final String accessibleName;
   final String initialValue;
+  final String? errorText;
+  final bool digitsOnly;
   final ValueChanged<String> onChanged;
 
   const _NumberField({
     required this.label,
+    required this.accessibleName,
     required this.initialValue,
+    required this.errorText,
+    required this.digitsOnly,
     required this.onChanged,
   });
 
@@ -460,43 +562,80 @@ class _NumberField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: AppTypography.labelSmall.copyWith(
-            color: AppColors.onSurfaceVariant,
+        // The visible label is read as part of the field (see below), not
+        // twice.
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: AppTypography.labelSmall.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(height: 4),
-        TextFormField(
-          initialValue: initialValue,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          textAlign: TextAlign.center,
-          style: AppTypography.bodyMedium,
-          decoration: InputDecoration(
-            constraints: const BoxConstraints(minHeight: 48),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 12,
-            ),
-            filled: true,
-            fillColor: AppColors.surfaceContainerHighest,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.outline, width: 1),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.outline, width: 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
+        Semantics(
+          label: accessibleName,
+          child: TextFormField(
+            initialValue: initialValue,
+            keyboardType: digitsOnly
+                ? TextInputType.number
+                : const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: digitsOnly
+                ? [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(3),
+                  ]
+                : [
+                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    LengthLimitingTextInputFormatter(7),
+                  ],
+            textAlign: TextAlign.center,
+            style: AppTypography.bodyMedium,
+            decoration: InputDecoration(
+              constraints: const BoxConstraints(minHeight: 48),
+              errorText: errorText,
+              errorMaxLines: 3,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 12,
+              ),
+              filled: true,
+              fillColor: AppColors.surfaceContainerHighest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(
+                  color: AppColors.outline,
+                  width: 1,
+                ),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(
+                  color: AppColors.outline,
+                  width: 1,
+                ),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(
+                  color: AppColors.primary,
+                  width: 1.5,
+                ),
+              ),
+              errorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(
+                  color: AppColors.error,
+                  width: 1.5,
+                ),
+              ),
+              focusedErrorBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: const BorderSide(color: AppColors.error, width: 2),
               ),
             ),
+            onChanged: onChanged,
           ),
-          onChanged: onChanged,
         ),
       ],
     );
@@ -639,37 +778,40 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                 ),
                 const SizedBox(height: 16),
                 if (!_isCreatingCustom) ...[
-                  TextField(
-                    controller: _searchController,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: 'Search or type exercise name...',
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: AppColors.surfaceContainerHigh,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.outline,
-                          width: 1,
+                  Semantics(
+                    label: 'Search or type an exercise name',
+                    child: TextField(
+                      controller: _searchController,
+                      autofocus: true,
+                      decoration: InputDecoration(
+                        hintText: 'Search or type exercise name...',
+                        prefixIcon: const Icon(Icons.search),
+                        filled: true,
+                        fillColor: AppColors.surfaceContainerHigh,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(
+                            color: AppColors.outline,
+                            width: 1,
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(
+                            color: AppColors.outline,
+                            width: 1,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1.5,
+                          ),
                         ),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.outline,
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.5,
-                        ),
-                      ),
+                      onChanged: (val) => _performSearch(val),
                     ),
-                    onChanged: (val) => _performSearch(val),
                   ),
                   const SizedBox(height: 16),
                   Expanded(

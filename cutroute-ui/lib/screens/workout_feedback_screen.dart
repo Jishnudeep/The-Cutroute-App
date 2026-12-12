@@ -146,7 +146,9 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
     try {
       context.go('/workouts');
     } catch (_) {
-      Navigator.of(context).maybePop();
+      // No router above (a bare screen). Pop directly: maybePop would ask this
+      // screen's own PopScope, which sends us back here.
+      Navigator.of(context).pop();
     }
   }
 
@@ -235,557 +237,575 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
     final isZeroSets = result.setsLogged == 0;
     final activeLevel = _rpeLevels[_selectedRpe]!;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'SESSION COMPLETE',
-                          style: AppTypography.labelSmall.copyWith(
-                            fontSize: 10,
-                            letterSpacing: 2,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: const BoxDecoration(
-                                color: AppColors.secondary,
-                                shape: BoxShape.circle,
-                              ),
+    // The workout is already finished, so back from here goes to Workouts (not
+    // out of the app, and not back into the finished workout).
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isSaving && !_isDiscarding) _navigateAway();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'SESSION COMPLETE',
+                            style: AppTypography.labelSmall.copyWith(
+                              fontSize: 10,
+                              letterSpacing: 2,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
                             ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                'Today · Completion Flow',
-                                style: GoogleFonts.fraunces(
-                                  fontStyle: FontStyle.italic,
-                                  color: AppColors.onSurfaceVariant,
-                                  fontSize: 13,
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.secondary,
+                                  shape: BoxShape.circle,
                                 ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Today · Completion Flow',
+                                  style: GoogleFonts.fraunces(
+                                    fontStyle: FontStyle.italic,
+                                    color: AppColors.onSurfaceVariant,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 32),
+
+                // Metrics Row
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceAround,
+                    spacing: 24,
+                    runSpacing: 16,
+                    children: [
+                      _buildMetricColumn(
+                        'DURATION',
+                        '${result.durationMinutes}',
+                        'min',
+                      ),
+                      _buildMetricColumn(
+                        'SETS',
+                        '${result.setsLogged}',
+                        result.setsLogged == 1 ? 'set' : 'sets',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+
+                if (_errorMessage != null) ...[
+                  ErrorBanner(
+                    _errorMessage!,
+                    onRetry: isZeroSets ? _discardEmptyWorkout : null,
+                  ),
+                  const SizedBox(height: 24),
+                ],
+
+                if (isZeroSets) ...[
+                  // Empty workout state
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppColors.outlineVariant.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          color: AppColors.warning,
+                          size: 48,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No sets logged',
+                          style: AppTypography.titleLarge,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'No exercise sets were logged during this session.',
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 24),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.errorContainer,
+                            foregroundColor: AppColors.error,
+                            minimumSize: const Size(double.infinity, 50),
+                          ),
+                          onPressed: _isDiscarding
+                              ? null
+                              : _confirmAndDiscardEmptyWorkout,
+                          child: const Text('Discard workout'),
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 32),
-
-              // Metrics Row
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceAround,
-                  spacing: 24,
-                  runSpacing: 16,
-                  children: [
-                    _buildMetricColumn(
-                      'DURATION',
-                      '${result.durationMinutes}',
-                      'min',
-                    ),
-                    _buildMetricColumn(
-                      'SETS',
-                      '${result.setsLogged}',
-                      result.setsLogged == 1 ? 'set' : 'sets',
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 32),
-
-              if (_errorMessage != null) ...[
-                ErrorBanner(
-                  _errorMessage!,
-                  onRetry: isZeroSets ? _discardEmptyWorkout : null,
-                ),
-                const SizedBox(height: 24),
-              ],
-
-              if (isZeroSets) ...[
-                // Empty workout state
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: AppColors.outlineVariant.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.warning_amber_rounded,
-                        color: AppColors.warning,
-                        size: 48,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        'No sets logged',
-                        style: AppTypography.titleLarge,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'No exercise sets were logged during this session.',
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.errorContainer,
-                          foregroundColor: AppColors.error,
-                          minimumSize: const Size(double.infinity, 50),
-                        ),
-                        onPressed: _isDiscarding
-                            ? null
-                            : _confirmAndDiscardEmptyWorkout,
-                        child: const Text('Discard workout'),
-                      ),
-                    ],
-                  ),
-                ),
-              ] else ...[
-                // Normal RPE rating flow
-                Text(
-                  'RATE OF PERCEIVED EXERTION',
-                  style: AppTypography.labelSmall.copyWith(
-                    fontSize: 10,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text.rich(
-                  TextSpan(
-                    style: AppTypography.displaySmall.copyWith(
-                      fontSize: 36,
-                      fontWeight: FontWeight.w900,
-                      height: 1.1,
-                    ),
-                    children: [
-                      const TextSpan(text: 'How hard\ndid that '),
-                      TextSpan(
-                        text: 'feel',
-                        style: GoogleFonts.fraunces(
-                          fontStyle: FontStyle.italic,
-                          fontWeight: FontWeight.normal,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      const TextSpan(text: '?'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-                // Huge Display Number + Halo + Descriptor block
-                Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Positioned(
-                      left: -40,
-                      child: Container(
-                        width: 260,
-                        height: 260,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: RadialGradient(
-                            colors: [
-                              activeLevel.accent,
-                              activeLevel.accent.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final textScale = MediaQuery.textScalerOf(
-                          context,
-                        ).scale(1.0);
-                        final stackVertically =
-                            textScale > 1.35 || constraints.maxWidth < 300;
-                        final numberBlock = Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$_selectedRpe',
-                              style: GoogleFonts.manrope(
-                                // Original 130 pt at normal text; smaller only when stacked.
-                                fontSize: stackVertically ? 88 : 130,
-                                fontWeight: FontWeight.w800,
-                                height: 0.95,
-                                color: activeLevel.color,
-                              ),
-                            ),
-                            Text(
-                              'OUT OF TEN',
-                              style: AppTypography.labelSmall.copyWith(
-                                fontSize: 10,
-                                letterSpacing: 1.5,
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        );
-                        final descriptorBlock = Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: activeLevel.color.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  activeLevel.tag.toUpperCase(),
-                                  style: AppTypography.labelSmall.copyWith(
-                                    fontSize: 10,
-                                    letterSpacing: 1.5,
-                                    fontWeight: FontWeight.bold,
-                                    color: activeLevel.color,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                activeLevel.title,
-                                style: AppTypography.titleLarge.copyWith(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                activeLevel.body,
-                                style: AppTypography.bodySmall.copyWith(
-                                  fontSize: 12,
-                                  color: AppColors.onSurfaceVariant,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-
-                        if (stackVertically) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              numberBlock,
-                              const SizedBox(height: 16),
-                              descriptorBlock,
-                            ],
-                          );
-                        }
-
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            ConstrainedBox(
-                              constraints: const BoxConstraints(minWidth: 112),
-                              child: numberBlock,
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(child: descriptorBlock),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 32),
-
-                // 1-10 ladder selector: single >= 48 dp tap + horizontal drag zone
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    int levelFromDx(double dx) {
-                      final width = constraints.maxWidth;
-                      if (width <= 0) return _selectedRpe;
-                      final ratio = (dx / width).clamp(0.0, 0.9999);
-                      return (ratio * 10).floor() + 1;
-                    }
-
-                    void selectAt(double dx) {
-                      final level = levelFromDx(dx);
-                      if (level != _selectedRpe) {
-                        setState(() {
-                          _selectedRpe = level;
-                        });
-                      }
-                    }
-
-                    return GestureDetector(
-                      key: const Key('rpe-ladder'),
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (details) =>
-                          selectAt(details.localPosition.dx),
-                      onHorizontalDragStart: (details) =>
-                          selectAt(details.localPosition.dx),
-                      onHorizontalDragUpdate: (details) =>
-                          selectAt(details.localPosition.dx),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 80),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: List.generate(10, (index) {
-                            final level = index + 1;
-                            final isSelected = level == _selectedRpe;
-                            final barHeight = 14.0 + (level * 4.5);
-                            final color = _getLadderColor(level);
-
-                            return Expanded(
-                              child: Semantics(
-                                button: true,
-                                label:
-                                    'RPE Level $level: ${_rpeLevels[level]?.tag}',
-                                selected: isSelected,
-                                onTap: () => setState(() {
-                                  _selectedRpe = level;
-                                }),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      level.toString().padLeft(2, '0'),
-                                      style: GoogleFonts.inter(
-                                        fontSize: 9,
-                                        fontWeight: isSelected
-                                            ? FontWeight.bold
-                                            : FontWeight.normal,
-                                        color: isSelected
-                                            ? color
-                                            : AppColors.onSurfaceVariant,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Container(
-                                      width: isSelected ? 4.0 : 2.0,
-                                      height: barHeight,
-                                      decoration: BoxDecoration(
-                                        color: color,
-                                        borderRadius: BorderRadius.circular(99),
-                                        boxShadow: isSelected
-                                            ? [
-                                                BoxShadow(
-                                                  color: color.withValues(
-                                                    alpha: 0.6,
-                                                  ),
-                                                  blurRadius: 4.0 + level * 1.2,
-                                                ),
-                                              ]
-                                            : null,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        'EASY',
-                        style: AppTypography.labelSmall.copyWith(
-                          fontSize: 10,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        'drag or tap',
-                        style: GoogleFonts.fraunces(
-                          fontStyle: FontStyle.italic,
-                          fontSize: 13,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      Text(
-                        'ALL OUT',
-                        style: AppTypography.labelSmall.copyWith(
-                          fontSize: 10,
-                          color: const Color(0xFFDE7062),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-                // Private Notes
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.lock_outline,
-                      size: 14,
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        'PRIVATE NOTES',
-                        style: AppTypography.labelSmall.copyWith(
-                          fontSize: 10,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _notesController,
-                  maxLines: 2,
-                  style: AppTypography.bodyLarge,
-                  decoration: const InputDecoration(
-                    hintText: 'What felt off? What clicked?',
-                  ),
-                ),
-                const SizedBox(height: 32),
-
-                // Affected muscles
-                if (result.muscleGroups.isNotEmpty) ...[
+                ] else ...[
+                  // Normal RPE rating flow
                   Text(
-                    'FATIGUED MUSCLES IN PROGRAM',
+                    'RATE OF PERCEIVED EXERTION',
                     style: AppTypography.labelSmall.copyWith(
                       fontSize: 10,
                       letterSpacing: 2,
                       fontWeight: FontWeight.bold,
-                      color: AppColors.onSurfaceVariant,
+                      color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: result.muscleGroups.map((mg) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
+                  const SizedBox(height: 8),
+                  Text.rich(
+                    TextSpan(
+                      style: AppTypography.displaySmall.copyWith(
+                        fontSize: 36,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
+                      children: [
+                        const TextSpan(text: 'How hard\ndid that '),
+                        TextSpan(
+                          text: 'feel',
+                          style: GoogleFonts.fraunces(
+                            fontStyle: FontStyle.italic,
+                            fontWeight: FontWeight.normal,
+                            color: AppColors.primary,
+                          ),
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerHigh,
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                            color: AppColors.outlineVariant.withValues(
-                              alpha: 0.3,
+                        const TextSpan(text: '?'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Huge Display Number + Halo + Descriptor block
+                  Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      Positioned(
+                        left: -40,
+                        child: Container(
+                          width: 260,
+                          height: 260,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: RadialGradient(
+                              colors: [
+                                activeLevel.accent,
+                                activeLevel.accent.withValues(alpha: 0.0),
+                              ],
                             ),
                           ),
                         ),
-                        child: Text(
-                          mg.label,
-                          style: AppTypography.bodySmall.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.onSurface,
+                      ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final textScale = MediaQuery.textScalerOf(
+                            context,
+                          ).scale(1.0);
+                          final stackVertically =
+                              textScale > 1.35 || constraints.maxWidth < 300;
+                          final numberBlock = Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '$_selectedRpe',
+                                style: GoogleFonts.manrope(
+                                  // Original 130 pt at normal text; smaller only when stacked.
+                                  fontSize: stackVertically ? 88 : 130,
+                                  fontWeight: FontWeight.w800,
+                                  height: 0.95,
+                                  color: activeLevel.color,
+                                ),
+                              ),
+                              Text(
+                                'OUT OF TEN',
+                                style: AppTypography.labelSmall.copyWith(
+                                  fontSize: 10,
+                                  letterSpacing: 1.5,
+                                  color: AppColors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          );
+                          final descriptorBlock = Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: activeLevel.color.withValues(
+                                      alpha: 0.12,
+                                    ),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    activeLevel.tag.toUpperCase(),
+                                    style: AppTypography.labelSmall.copyWith(
+                                      fontSize: 10,
+                                      letterSpacing: 1.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: activeLevel.color,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  activeLevel.title,
+                                  style: AppTypography.titleLarge.copyWith(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  activeLevel.body,
+                                  style: AppTypography.bodySmall.copyWith(
+                                    fontSize: 12,
+                                    color: AppColors.onSurfaceVariant,
+                                    height: 1.4,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (stackVertically) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                numberBlock,
+                                const SizedBox(height: 16),
+                                descriptorBlock,
+                              ],
+                            );
+                          }
+
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 112,
+                                ),
+                                child: numberBlock,
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(child: descriptorBlock),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+
+                  // 1-10 ladder selector: single >= 48 dp tap + horizontal drag zone
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      int levelFromDx(double dx) {
+                        final width = constraints.maxWidth;
+                        if (width <= 0) return _selectedRpe;
+                        final ratio = (dx / width).clamp(0.0, 0.9999);
+                        return (ratio * 10).floor() + 1;
+                      }
+
+                      void selectAt(double dx) {
+                        final level = levelFromDx(dx);
+                        if (level != _selectedRpe) {
+                          setState(() {
+                            _selectedRpe = level;
+                          });
+                        }
+                      }
+
+                      return GestureDetector(
+                        key: const Key('rpe-ladder'),
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (details) =>
+                            selectAt(details.localPosition.dx),
+                        onHorizontalDragStart: (details) =>
+                            selectAt(details.localPosition.dx),
+                        onHorizontalDragUpdate: (details) =>
+                            selectAt(details.localPosition.dx),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 80),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: List.generate(10, (index) {
+                              final level = index + 1;
+                              final isSelected = level == _selectedRpe;
+                              final barHeight = 14.0 + (level * 4.5);
+                              final color = _getLadderColor(level);
+
+                              return Expanded(
+                                child: Semantics(
+                                  button: true,
+                                  label:
+                                      'RPE Level $level: ${_rpeLevels[level]?.tag}',
+                                  selected: isSelected,
+                                  onTap: () => setState(() {
+                                    _selectedRpe = level;
+                                  }),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        level.toString().padLeft(2, '0'),
+                                        style: GoogleFonts.inter(
+                                          fontSize: 9,
+                                          fontWeight: isSelected
+                                              ? FontWeight.bold
+                                              : FontWeight.normal,
+                                          color: isSelected
+                                              ? color
+                                              : AppColors.onSurfaceVariant,
+                                          letterSpacing: 0.5,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        width: isSelected ? 4.0 : 2.0,
+                                        height: barHeight,
+                                        decoration: BoxDecoration(
+                                          color: color,
+                                          borderRadius: BorderRadius.circular(
+                                            99,
+                                          ),
+                                          boxShadow: isSelected
+                                              ? [
+                                                  BoxShadow(
+                                                    color: color.withValues(
+                                                      alpha: 0.6,
+                                                    ),
+                                                    blurRadius:
+                                                        4.0 + level * 1.2,
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }),
                           ),
                         ),
                       );
-                    }).toList(),
+                    },
                   ),
-                  const SizedBox(height: 40),
-                ],
-
-                // CTAs
-                ElevatedButton(
-                  onPressed: _isSaving ? null : _saveFeedback,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryContainer,
-                    foregroundColor: AppColors.onGradient,
-                    minimumSize: const Size(double.infinity, 56),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          'EASY',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontSize: 10,
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          'drag or tap',
+                          style: GoogleFonts.fraunces(
+                            fontStyle: FontStyle.italic,
+                            fontSize: 13,
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                        Text(
+                          'ALL OUT',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontSize: 10,
+                            color: const Color(0xFFDE7062),
+                          ),
+                        ),
+                      ],
                     ),
-                    elevation: 0,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  const SizedBox(height: 32),
+
+                  // Private Notes
+                  Row(
                     children: [
+                      const Icon(
+                        Icons.lock_outline,
+                        size: 14,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          _isSaving ? 'Saving...' : 'Save & Begin Recovery',
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.labelLarge.copyWith(
-                            color: AppColors.onGradient,
+                          'PRIVATE NOTES',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontSize: 10,
+                            letterSpacing: 2,
                             fontWeight: FontWeight.bold,
+                            color: AppColors.onSurfaceVariant,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.arrow_forward, size: 20),
                     ],
                   ),
-                ),
-                const SizedBox(height: 12),
-                Center(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: _navigateAway,
-                    child: Text(
-                      'Skip feedback',
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
+                  const SizedBox(height: 8),
+                  Semantics(
+                    label: 'Private notes',
+                    child: TextField(
+                      controller: _notesController,
+                      maxLines: 2,
+                      style: AppTypography.bodyLarge,
+                      decoration: const InputDecoration(
+                        labelText: 'Private notes',
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        hintText: 'What felt off? What clicked?',
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(height: 32),
+
+                  // Affected muscles
+                  if (result.muscleGroups.isNotEmpty) ...[
+                    Text(
+                      'FATIGUED MUSCLES IN PROGRAM',
+                      style: AppTypography.labelSmall.copyWith(
+                        fontSize: 10,
+                        letterSpacing: 2,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: result.muscleGroups.map((mg) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: AppColors.outlineVariant.withValues(
+                                alpha: 0.3,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            mg.label,
+                            style: AppTypography.bodySmall.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.onSurface,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 40),
+                  ],
+
+                  // CTAs
+                  ElevatedButton(
+                    onPressed: _isSaving ? null : _saveFeedback,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryContainer,
+                      foregroundColor: AppColors.onGradient,
+                      minimumSize: const Size(double.infinity, 56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _isSaving ? 'Saving...' : 'Save & Begin Recovery',
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.labelLarge.copyWith(
+                              color: AppColors.onGradient,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward, size: 20),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Center(
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: _navigateAway,
+                      child: Text(
+                        'Skip feedback',
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

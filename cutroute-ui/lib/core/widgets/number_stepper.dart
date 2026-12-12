@@ -14,6 +14,10 @@ class NumberStepper extends StatelessWidget {
   final Key? plusKey;
   final String? semanticsLabel;
 
+  /// How the unit is spoken by a screen reader, for example "kilograms" for
+  /// "kg". Defaults to [unit].
+  final String? spokenUnit;
+
   const NumberStepper({
     super.key,
     required this.label,
@@ -26,13 +30,21 @@ class NumberStepper extends StatelessWidget {
     this.minusKey,
     this.plusKey,
     this.semanticsLabel,
+    this.spokenUnit,
   });
 
-  String get _displayValue {
+  String _format(num v) {
     if (value is double || step is double) {
-      return value.toStringAsFixed(1);
+      return v.toStringAsFixed(1);
     }
-    return value.toString();
+    return v.toString();
+  }
+
+  String get _displayValue => _format(value);
+
+  String _spoken(num v) {
+    final unitWords = spokenUnit ?? unit;
+    return unitWords.isEmpty ? _format(v) : '${_format(v)} $unitWords';
   }
 
   void _showEditDialog(BuildContext context) {
@@ -43,15 +55,21 @@ class NumberStepper extends StatelessWidget {
         return AlertDialog(
           backgroundColor: AppColors.surfaceContainer,
           title: Text('Edit $label', style: AppTypography.titleMedium),
-          content: TextField(
-            controller: controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            autofocus: true,
-            style: AppTypography.headlineMedium,
-            decoration: InputDecoration(
-              suffixText: unit.isNotEmpty ? unit : null,
-              suffixStyle: AppTypography.titleMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
+          content: Semantics(
+            label: label,
+            child: TextField(
+              controller: controller,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              autofocus: true,
+              style: AppTypography.headlineMedium,
+              decoration: InputDecoration(
+                labelText: label,
+                suffixText: unit.isNotEmpty ? unit : null,
+                suffixStyle: AppTypography.titleMedium.copyWith(
+                  color: AppColors.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -78,13 +96,31 @@ class NumberStepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveSemantics =
-        semanticsLabel ??
-        '$label, $_displayValue ${unit.isNotEmpty ? unit : ''}, adjustable';
+    final canIncrease = value < max;
+    final canDecrease = value > min;
 
+    // One adjustable control for a screen reader: swipe up or down to change
+    // the value, double tap to type one. The visible label, value and the + and
+    // - buttons are excluded below so nothing is read twice; the buttons stay
+    // for fingers (and keep their tooltips).
     return Semantics(
-      label: effectiveSemantics,
       container: true,
+      label: semanticsLabel ?? label,
+      value: _spoken(value),
+      increasedValue: canIncrease
+          ? _spoken((value + step).clamp(min, max))
+          : null,
+      decreasedValue: canDecrease
+          ? _spoken((value - step).clamp(min, max))
+          : null,
+      onIncrease: canIncrease
+          ? () => onChanged((value + step).clamp(min, max))
+          : null,
+      onDecrease: canDecrease
+          ? () => onChanged((value - step).clamp(min, max))
+          : null,
+      onTap: () => _showEditDialog(context),
+      excludeSemantics: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

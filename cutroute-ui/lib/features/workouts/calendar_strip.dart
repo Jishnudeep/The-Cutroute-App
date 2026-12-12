@@ -49,6 +49,38 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
   static String _weekdayInitial(int weekday) =>
       const ['M', 'T', 'W', 'T', 'F', 'S', 'S'][weekday - 1];
 
+  static const _weekdayNames = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
+
+  static const _monthNames = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+
+  /// "Tuesday 9 December, workout done" (or "no workout"): the same facts the
+  /// day chip shows with a dot, said in words.
+  static String dayLabel(DateTime date, {required bool hasWorkout}) =>
+      '${_weekdayNames[date.weekday - 1]} ${date.day} '
+      '${_monthNames[date.month - 1]}, '
+      '${hasWorkout ? 'workout done' : 'no workout'}';
+
   @override
   Widget build(BuildContext context) {
     final today = widget.today;
@@ -84,54 +116,60 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
               final isToday = day == today.day;
               final hasWorkout = widget.workoutDays.contains(day);
 
-              return Container(
-                width: itemWidth,
-                decoration: BoxDecoration(
-                  color: isToday
-                      ? AppColors.primaryContainer.withValues(alpha: 0.3)
-                      : AppColors.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(12),
-                  border: isToday
-                      ? Border.all(color: AppColors.primary, width: 1.5)
-                      : null,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _weekdayInitial(date.weekday),
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
-                        color: isToday
-                            ? AppColors.primary
-                            : AppColors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$day',
-                      style: AppTypography.bodyMedium.copyWith(
-                        fontWeight: isToday
-                            ? FontWeight.bold
-                            : FontWeight.normal,
-                        color: isToday
-                            ? AppColors.primary
-                            : AppColors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    if (hasWorkout)
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
+              return Semantics(
+                container: true,
+                excludeSemantics: true,
+                label: dayLabel(date, hasWorkout: hasWorkout),
+                hint: isToday ? 'Today' : null,
+                child: Container(
+                  width: itemWidth,
+                  decoration: BoxDecoration(
+                    color: isToday
+                        ? AppColors.primaryContainer.withValues(alpha: 0.3)
+                        : AppColors.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(12),
+                    border: isToday
+                        ? Border.all(color: AppColors.primary, width: 1.5)
+                        : null,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        _weekdayInitial(date.weekday),
+                        style: AppTypography.labelSmall.copyWith(
+                          fontSize: 10,
+                          color: isToday
+                              ? AppColors.primary
+                              : AppColors.onSurfaceVariant,
                         ),
-                      )
-                    else
-                      const SizedBox(height: 5),
-                  ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '$day',
+                        style: AppTypography.bodyMedium.copyWith(
+                          fontWeight: isToday
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: isToday
+                              ? AppColors.primary
+                              : AppColors.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      if (hasWorkout)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: const BoxDecoration(
+                            color: AppColors.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 5),
+                    ],
+                  ),
                 ),
               );
             },

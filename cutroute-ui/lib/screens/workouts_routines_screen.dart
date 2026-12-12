@@ -12,6 +12,7 @@ import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_profile_avatar.dart';
+import '../features/routines/routine_editor_controller.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
 import '../features/routines/routine_repository.dart';
@@ -48,6 +49,18 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         ref.invalidate(activeWorkoutSessionProvider);
       }
     });
+  }
+
+  /// Opens the editor on an empty draft, never on what someone left behind.
+  void _openNewRoutine(BuildContext context, WidgetRef ref) {
+    ref.read(routineEditorControllerProvider.notifier).startNew();
+    context.push('/routine/new');
+  }
+
+  /// Opens the editor with [routine] loaded into the draft.
+  void _openEditRoutine(BuildContext context, WidgetRef ref, Routine routine) {
+    ref.read(routineEditorControllerProvider.notifier).loadForEdit(routine);
+    context.push('/routine/${routine.id}');
   }
 
   Routine? _findRoutineById(WidgetRef ref, String? routineId) {
@@ -157,6 +170,11 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
       ),
       builder: (_) => _RoutinePreviewSheet(
         routine: routine,
+        onEdit: () {
+          if (screenContext.mounted) {
+            _openEditRoutine(screenContext, ref, routine);
+          }
+        },
         onNavigateToWorkout: () {
           if (screenContext.mounted) {
             _pushActiveWorkout(screenContext, ref);
@@ -251,7 +269,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      onPressed: () => context.push('/routine/new'),
+                      onPressed: () => _openNewRoutine(context, ref),
                       icon: const Icon(
                         Icons.add_circle,
                         size: 20,
@@ -308,7 +326,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               },
               data: (routines) {
                 if (routines.isEmpty) {
-                  return _buildEmptyState(context);
+                  return _buildEmptyState(context, ref);
                 }
                 return Column(
                   children: routines
@@ -349,13 +367,13 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Muscle Recovery State',
+                  'Recovery estimate',
                   style: AppTypography.titleMedium.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 Text(
-                  'View recovery readiness by muscle group',
+                  'See which muscles are rested',
                   style: AppTypography.bodySmall.copyWith(
                     color: AppColors.onSurfaceVariant,
                   ),
@@ -369,7 +387,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState(BuildContext context) {
+  Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
     return KineticCard(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
@@ -398,7 +416,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 32),
             ElevatedButton(
-              onPressed: () => context.push('/routine/new'),
+              onPressed: () => _openNewRoutine(context, ref),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryContainer,
                 foregroundColor: AppColors.onGradient,
@@ -610,11 +628,13 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
 
 class _RoutinePreviewSheet extends ConsumerStatefulWidget {
   final Routine routine;
+  final VoidCallback onEdit;
   final VoidCallback onNavigateToWorkout;
   final void Function(WorkoutSession) onConflict;
 
   const _RoutinePreviewSheet({
     required this.routine,
+    required this.onEdit,
     required this.onNavigateToWorkout,
     required this.onConflict,
   });
@@ -626,9 +646,46 @@ class _RoutinePreviewSheet extends ConsumerStatefulWidget {
 
 class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
   bool _isStarting = false;
+  bool _isDeleting = false;
+  String? _deleteError;
+  final _errorKey = GlobalKey();
+
+  Future<void> _handleDelete() async {
+    if (_isDeleting || _isStarting) return;
+    final routine = widget.routine;
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Delete ${routine.name}?',
+      message: 'Past workouts keep their history.',
+      confirmLabel: 'Delete',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _isDeleting = true;
+      _deleteError = null;
+    });
+    try {
+      await ref.read(routineRepositoryProvider).delete(routine.id);
+      ref.invalidate(routineListControllerProvider);
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      debugPrint('Delete routine failed: $e');
+      if (mounted) {
+        setState(() {
+          _isDeleting = false;
+          _deleteError = userMessageFor(e);
+        });
+        // The message sits below the exercises: bring it into view.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final target = _errorKey.currentContext;
+          if (target != null) Scrollable.ensureVisible(target);
+        });
+      }
+    }
+  }
 
   Future<void> _handleStart() async {
-    if (_isStarting) return;
+    if (_isStarting || _isDeleting) return;
     setState(() => _isStarting = true);
 
     var navigated = false;
@@ -719,6 +776,52 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                             ],
                           ),
                         ),
+                      if (_deleteError != null) ...[
+                        const SizedBox(height: 12),
+                        KeyedSubtree(
+                          key: _errorKey,
+                          child: ErrorBanner(_deleteError!),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 8,
+                        children: [
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                            ),
+                            onPressed: _isStarting || _isDeleting
+                                ? null
+                                : () {
+                                    Navigator.of(context).pop();
+                                    widget.onEdit();
+                                  },
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: const Text('Edit'),
+                          ),
+                          TextButton.icon(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              foregroundColor: AppColors.error,
+                            ),
+                            onPressed: _isStarting || _isDeleting
+                                ? null
+                                : _handleDelete,
+                            icon: _isDeleting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.delete_outline, size: 18),
+                            label: const Text('Delete routine'),
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

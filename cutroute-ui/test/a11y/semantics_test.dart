@@ -1,0 +1,566 @@
+// Screen-reader behaviour, checked through the semantics tree only. Nothing
+// here was heard on a real device with TalkBack or VoiceOver.
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/token_store.dart';
+import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/core/widgets/number_stepper.dart';
+import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/routines/routine_models.dart';
+import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/features/workouts/active_workout_controller.dart';
+import 'package:cutroute/features/workouts/calendar_strip.dart';
+import 'package:cutroute/features/workouts/workout_models.dart';
+import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/muscle_recovery_screen.dart';
+import 'package:cutroute/screens/routine_editor_screen.dart';
+import 'package:cutroute/screens/sign_in_screen.dart';
+import 'package:cutroute/screens/sign_up_screen.dart';
+import 'package:cutroute/screens/workout_feedback_screen.dart';
+import 'package:cutroute/screens/workouts_routines_screen.dart';
+import '../test_utils/layout_harness.dart';
+
+class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
+
+class _MockRoutineRepository extends Mock implements RoutineRepository {}
+
+class _FakeLoggedSet extends Fake implements LoggedSet {}
+
+class _SilentAuthRepository implements AuthRepository {
+  @override
+  TokenStore get tokenStore => InMemoryTokenStore();
+  @override
+  Future<void> signIn(String email, String password) async {}
+  @override
+  Future<AuthResult> signUp(String email, String password) async =>
+      const ConfirmationRequired(email: 'a@example.com');
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<RestoreResult> restore() async => RestoreResult.signedOut;
+}
+
+/// The text a screen reader would say for the field's node.
+String _labelOf(WidgetTester tester, Finder field) =>
+    tester.getSemantics(field).label;
+
+Routine _routine(int exercises) => Routine(
+  id: 'r',
+  name: 'Push Day',
+  exercises: [
+    for (var i = 0; i < exercises; i++)
+      RoutineExercise(
+        id: 're-$i',
+        exerciseId: 'ex-$i',
+        name: i == 2 ? 'Bench press' : 'Lift $i',
+        muscleGroup: MuscleGroup.chest,
+        sortOrder: i + 1,
+        targetSets: i == 2 ? 3 : 4,
+        targetRepsMin: 8,
+        startWeightKg: 40,
+      ),
+  ],
+);
+
+void main() {
+  setUpAll(() => registerFallbackValue(_FakeLoggedSet()));
+
+  late _MockWorkoutRepository workoutRepo;
+  late _MockRoutineRepository routineRepo;
+
+  setUp(() {
+    workoutRepo = _MockWorkoutRepository();
+    routineRepo = _MockRoutineRepository();
+    when(() => workoutRepo.active()).thenAnswer((_) async => null);
+    when(() => workoutRepo.calendar(any())).thenAnswer((_) async => []);
+    when(() => workoutRepo.previous(any())).thenAnswer((_) async => null);
+    when(() => workoutRepo.recovery()).thenAnswer((_) async => []);
+    when(() => routineRepo.list()).thenAnswer((_) async => [_routine(3)]);
+    when(
+      () => routineRepo.searchExercises(any()),
+    ).thenAnswer((_) async => const []);
+    when(
+      () => workoutRepo.start(
+        clientId: any(named: 'clientId'),
+        routineId: any(named: 'routineId'),
+      ),
+    ).thenAnswer(
+      (_) async => WorkoutSession(
+        id: 's',
+        routineId: 'r',
+        startTime: DateTime.now(),
+        status: 'in_progress',
+        localDate: '2026-12-12',
+      ),
+    );
+    when(() => workoutRepo.logSet(any(), any())).thenAnswer(
+      (_) async => const LoggedSet(
+        clientId: 'c',
+        exerciseId: 'ex-0',
+        setNumber: 1,
+        weightKg: 40,
+        reps: 8,
+      ),
+    );
+  });
+
+  group('text fields have a name a screen reader says', () {
+    testWidgets('sign-in email and password', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        const SignInScreen(),
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+        ],
+      );
+      final fields = find.byType(TextField);
+      expect(_labelOf(tester, fields.at(0)), contains('Email'));
+      expect(_labelOf(tester, fields.at(1)), contains('Password'));
+      handle.dispose();
+    });
+
+    testWidgets('sign-up email, password and confirm password', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        const SignUpScreen(),
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+        ],
+      );
+      final fields = find.byType(TextField);
+      expect(fields, findsNWidgets(3));
+      expect(_labelOf(tester, fields.at(0)), contains('Email'));
+      expect(_labelOf(tester, fields.at(1)), contains('Password'));
+      expect(_labelOf(tester, fields.at(2)), contains('Confirm Password'));
+      handle.dispose();
+    });
+
+    testWidgets('routine name, notes, number fields and exercise search', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      when(() => routineRepo.searchExercises(any())).thenAnswer(
+        (_) async => const [
+          Exercise(
+            id: 'ex-1',
+            name: 'Bench Press',
+            muscleGroup: MuscleGroup.chest,
+          ),
+        ],
+      );
+      await pumpAtScale(
+        tester,
+        const RoutineEditorScreen(),
+        overrides: [routineRepositoryProvider.overrideWithValue(routineRepo)],
+      );
+      expect(
+        _labelOf(tester, find.byType(TextField).at(0)),
+        contains('Routine Name'),
+      );
+      expect(_labelOf(tester, find.byType(TextField).at(1)), contains('Notes'));
+
+      await tester.tap(find.text('Add Exercise'));
+      await tester.pumpAndSettle();
+      expect(
+        _labelOf(tester, find.byType(TextField).last),
+        contains('Search or type an exercise name'),
+      );
+      await tester.tap(find.text('Bench Press'));
+      await tester.pumpAndSettle();
+
+      final fields = find.byType(TextField);
+      expect(_labelOf(tester, fields.at(2)), contains('Sets for Bench Press'));
+      expect(
+        _labelOf(tester, fields.at(3)),
+        contains('Minimum reps for Bench Press'),
+      );
+      expect(
+        _labelOf(tester, fields.at(4)),
+        contains('Maximum reps for Bench Press'),
+      );
+      expect(
+        _labelOf(tester, fields.at(5)),
+        contains('Starting weight in kilograms for Bench Press'),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('rating notes and the stepper edit dialog', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        WorkoutFeedbackScreen(
+          finishResult: FinishResult(
+            session: WorkoutSession(
+              id: 's',
+              startTime: DateTime.now(),
+              status: 'completed',
+              localDate: '2026-12-12',
+            ),
+            setsLogged: 3,
+            durationMinutes: 20,
+            muscleGroups: const [MuscleGroup.chest],
+          ),
+        ),
+        height: 1600,
+        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+      );
+      await tester.pumpAndSettle();
+      expect(
+        _labelOf(tester, find.byType(TextField)),
+        contains('Private notes'),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('the stepper edit dialog field is named', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: NumberStepper(
+            label: 'Weight',
+            value: 62.5,
+            unit: 'kg',
+            step: 2.5,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      await tester.tap(find.text('62.5'));
+      await tester.pumpAndSettle();
+      expect(_labelOf(tester, find.byType(TextField)), contains('Weight'));
+      handle.dispose();
+    });
+
+    testWidgets('a sign-in field error is announced (live region)', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        const SignInScreen(),
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+        ],
+      );
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+
+      // The error under the field is a live region, so a screen reader says
+      // it when it appears without the user hunting for it.
+      final live = find.semantics.byPredicate((n) {
+        final data = n.getSemanticsData();
+        return data.flagsCollection.isLiveRegion &&
+            data.label.contains('Enter your email');
+      });
+      final announced = live.evaluate().isNotEmpty;
+      expect(announced, isTrue);
+      handle.dispose();
+    });
+  });
+
+  group('icon buttons have a tooltip (name for a screen reader)', () {
+    void expectEveryIconButtonHasTooltip(WidgetTester tester, String screen) {
+      final buttons = find.byType(IconButton);
+      for (final element in buttons.evaluate()) {
+        final b = element.widget as IconButton;
+        expect(
+          b.tooltip,
+          isNotNull,
+          reason: '$screen has an IconButton without a tooltip: ${b.icon}',
+        );
+        expect(b.tooltip, isNotEmpty);
+      }
+    }
+
+    testWidgets('sign-in and sign-up (including the password toggle)', (
+      tester,
+    ) async {
+      for (final screen in [const SignInScreen(), const SignUpScreen()]) {
+        await pumpAtScale(
+          tester,
+          screen,
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(IconButton), findsWidgets);
+        expectEveryIconButtonHasTooltip(tester, screen.runtimeType.toString());
+      }
+    });
+
+    testWidgets('workouts home, recovery, rating and the routine editor', (
+      tester,
+    ) async {
+      final overrides = [
+        workoutRepositoryProvider.overrideWithValue(workoutRepo),
+        routineRepositoryProvider.overrideWithValue(routineRepo),
+      ];
+      final screens = <String, Widget>{
+        'WorkoutsRoutinesScreen': const WorkoutsRoutinesScreen(),
+        'MuscleRecoveryScreen': const MuscleRecoveryScreen(),
+        'RoutineEditorScreen': const RoutineEditorScreen(),
+        'WorkoutFeedbackScreen': WorkoutFeedbackScreen(
+          finishResult: FinishResult(
+            session: WorkoutSession(
+              id: 's',
+              startTime: DateTime.now(),
+              status: 'completed',
+              localDate: '2026-12-12',
+            ),
+            setsLogged: 3,
+            durationMinutes: 20,
+            muscleGroups: const [MuscleGroup.chest],
+          ),
+        ),
+      };
+      for (final entry in screens.entries) {
+        await pumpAtScale(tester, entry.value, overrides: overrides);
+        await tester.pumpAndSettle();
+        expectEveryIconButtonHasTooltip(tester, entry.key);
+      }
+    });
+
+    testWidgets('the editor with an exercise (delete) and the active workout', (
+      tester,
+    ) async {
+      final container = ProviderContainer(
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          routineRepositoryProvider.overrideWithValue(routineRepo),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(activeWorkoutControllerProvider.notifier)
+          .start(_routine(3));
+      await pumpAtScale(
+        tester,
+        const ActiveWorkoutScreen(),
+        container: container,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Overview'), findsOneWidget);
+      expectEveryIconButtonHasTooltip(tester, 'ActiveWorkoutScreen');
+      await tester.tap(find.text('Log set 1'));
+      await tester.pumpAndSettle();
+      expectEveryIconButtonHasTooltip(tester, 'ActiveWorkoutScreen (resting)');
+      container.read(activeWorkoutControllerProvider.notifier).skipRest();
+      await tester.pumpWidget(const SizedBox());
+    });
+  });
+
+  group('NumberStepper is one adjustable control', () {
+    testWidgets('value, increase and decrease for a screen reader', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final changes = <num>[];
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: NumberStepper(
+            label: 'Weight',
+            value: 62.5,
+            unit: 'kg',
+            spokenUnit: 'kilograms',
+            step: 2.5,
+            onChanged: changes.add,
+          ),
+        ),
+      );
+
+      final node = tester.getSemantics(find.byType(NumberStepper));
+      final data = node.getSemanticsData();
+      expect(data.label, 'Weight');
+      expect(data.value, '62.5 kilograms');
+      expect(data.increasedValue, '65.0 kilograms');
+      expect(data.decreasedValue, '60.0 kilograms');
+      expect(data.hasAction(SemanticsAction.increase), isTrue);
+      expect(data.hasAction(SemanticsAction.decrease), isTrue);
+
+      tester.semantics.performAction(
+        find.semantics.byLabel('Weight'),
+        SemanticsAction.increase,
+      );
+      tester.semantics.performAction(
+        find.semantics.byLabel('Weight'),
+        SemanticsAction.decrease,
+      );
+      expect(changes, [65, 60]);
+
+      // The + and - buttons are not separate items (nothing read twice).
+      expect(find.bySemanticsLabel(RegExp('Increase')), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('Decrease')), findsNothing);
+      handle.dispose();
+    });
+
+    testWidgets('no decrease action at the minimum', (tester) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: NumberStepper(
+            label: 'Reps',
+            value: 0,
+            unit: 'reps',
+            min: 0,
+            max: 100,
+            onChanged: (_) {},
+          ),
+        ),
+      );
+      final data = tester
+          .getSemantics(find.byType(NumberStepper))
+          .getSemanticsData();
+      expect(data.hasAction(SemanticsAction.decrease), isFalse);
+      expect(data.hasAction(SemanticsAction.increase), isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('the +/- buttons still work for fingers', (tester) async {
+      final changes = <num>[];
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: NumberStepper(
+            label: 'Reps',
+            value: 8,
+            unit: 'reps',
+            onChanged: changes.add,
+            plusKey: const Key('plus'),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('plus')));
+      expect(changes, [9]);
+    });
+  });
+
+  group('state is said in words, not only shown', () {
+    testWidgets('exercise chips and set dots on the active workout', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final container = ProviderContainer(
+        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+      );
+      addTearDown(container.dispose);
+      await container
+          .read(activeWorkoutControllerProvider.notifier)
+          .start(_routine(6));
+      container.read(activeWorkoutControllerProvider.notifier).jumpTo(2);
+      await pumpAtScale(
+        tester,
+        const ActiveWorkoutScreen(),
+        container: container,
+        height: 900,
+      );
+      await tester.pumpAndSettle();
+
+      // Chip 3 is the current one (Bench press, 3 sets target, none done).
+      final chip3 = tester
+          .getSemantics(find.byKey(const Key('exercise-chip-3')))
+          .getSemanticsData();
+      expect(chip3.label, 'Exercise 3 of 6: Bench press, 0 of 3 sets done');
+      expect(chip3.flagsCollection.isSelected, Tristate.isTrue);
+      final chip1 = tester
+          .getSemantics(find.byKey(const Key('exercise-chip-1')))
+          .getSemanticsData();
+      expect(chip1.label, 'Exercise 1 of 6: Lift 0, 0 of 4 sets done');
+      expect(chip1.flagsCollection.isSelected, isNot(Tristate.isTrue));
+
+      expect(find.bySemanticsLabel('Set 1 of 3'), findsOneWidget);
+
+      await tester.tap(find.text('Log set 1'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Set 2 of 3'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('exercise-chip-3')))
+            .getSemanticsData()
+            .label,
+        'Exercise 3 of 6: Bench press, 1 of 3 sets done',
+      );
+      container.read(activeWorkoutControllerProvider.notifier).skipRest();
+      await tester.pumpWidget(const SizedBox());
+      handle.dispose();
+    });
+
+    testWidgets('calendar days say the day and whether there was a workout', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: WorkoutCalendarStrip(
+            today: DateTime(2026, 12, 9),
+            workoutDays: const {9, 10},
+          ),
+        ),
+      );
+      expect(
+        find.bySemanticsLabel('Wednesday 9 December, workout done'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Thursday 10 December, workout done'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Tuesday 8 December, no workout'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('each body-map region has a text label', (tester) async {
+      final handle = tester.ensureSemantics();
+      when(() => workoutRepo.recovery()).thenAnswer(
+        (_) async => [
+          for (final g in MuscleGroup.values)
+            MuscleRecovery(
+              muscleGroup: g,
+              recoveryPct: g == MuscleGroup.chest ? 35.0 : 90.0,
+              baseRecoveryHours: 48,
+              effectiveRecoveryHours: 48,
+              lastTrainedAt: g == MuscleGroup.quads
+                  ? null
+                  : DateTime.now().subtract(const Duration(hours: 10)),
+            ),
+        ],
+      );
+      await pumpAtScale(
+        tester,
+        const MuscleRecoveryScreen(),
+        height: 1400,
+        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recovery-tab-anatomy')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.semantics.byLabel('Chest, 35 percent recovered'),
+        findsOneWidget,
+      );
+      expect(
+        find.semantics.byLabel('Lats, 90 percent recovered'),
+        findsOneWidget,
+      );
+      expect(find.semantics.byLabel('Quads, no data yet'), findsOneWidget);
+      handle.dispose();
+    });
+  });
+}

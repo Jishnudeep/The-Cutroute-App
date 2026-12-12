@@ -1114,7 +1114,7 @@ void main() {
         expectNoOverflow(tester);
 
         // Breakdown is default
-        expect(find.text('SYSTEM-WIDE RECOVERY STATUS'), findsOneWidget);
+        expect(find.text('ALL MUSCLE GROUPS'), findsOneWidget);
 
         // Headline scales with system text (Text.rich, not RichText)
         final headline = tester.renderObject<RenderParagraph>(
