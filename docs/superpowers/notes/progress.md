@@ -85,3 +85,4 @@ Started: 2026-10-23
   - Gate 1: Supabase migration 006 is prepared and held for owner approval to apply to live database.
   - Gate 2: Task 10 containerization & deployment notes prepared; held for owner hosting account credentials/direction.
 
+| Live RLS check (director) | Ran `backend/scripts/two_user_rls_check.py` against a local backend on the live project `ryycjqqfralolbshuaru` with owner approval (2026-12-12). | 40/40 checks blocked, exit 0 (API and direct PostgREST on routines, routine_exercises, workout_sessions, workout_sets_logged, workout_feedback) | Both throwaway auth users deleted by the director via the Supabase connector; cascades removed all their rows (verified 0 left). |
