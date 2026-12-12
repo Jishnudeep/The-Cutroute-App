@@ -11,12 +11,12 @@ double calendarScrollOffset({
   required int dayOfMonth,
   required int daysInMonth,
   required double viewportWidth,
+  double itemWidth = calendarItemWidth,
 }) {
-  const step = calendarItemWidth + calendarItemGap;
-  final target =
-      (dayOfMonth - 1) * step + calendarItemWidth / 2 - viewportWidth / 2;
+  final step = itemWidth + calendarItemGap;
+  final target = (dayOfMonth - 1) * step + itemWidth / 2 - viewportWidth / 2;
   final maxExtent =
-      daysInMonth * calendarItemWidth +
+      daysInMonth * itemWidth +
       (daysInMonth - 1) * calendarItemGap -
       viewportWidth;
   return target.clamp(0.0, maxExtent < 0 ? 0.0 : maxExtent);
@@ -53,9 +53,14 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
   Widget build(BuildContext context) {
     final today = widget.today;
     final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
+    final textScale = MediaQuery.textScalerOf(
+      context,
+    ).scale(1.0).clamp(1.0, 2.0);
+    final itemWidth = calendarItemWidth * (textScale > 1.3 ? 1.5 : 1.0);
+    final stripHeight = 64.0 + (textScale - 1.0) * 60.0;
 
     return SizedBox(
-      height: 64,
+      height: stripHeight,
       child: LayoutBuilder(
         builder: (context, constraints) {
           // Created once, on the first layout, when the viewport width is known.
@@ -64,6 +69,7 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
               dayOfMonth: today.day,
               daysInMonth: daysInMonth,
               viewportWidth: constraints.maxWidth,
+              itemWidth: itemWidth,
             ),
           );
 
@@ -79,7 +85,7 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
               final hasWorkout = widget.workoutDays.contains(day);
 
               return Container(
-                width: calendarItemWidth,
+                width: itemWidth,
                 decoration: BoxDecoration(
                   color: isToday
                       ? AppColors.primaryContainer.withValues(alpha: 0.3)

@@ -215,57 +215,66 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'SESSION COMPLETE',
-                        style: AppTypography.labelSmall.copyWith(
-                          fontSize: 10,
-                          letterSpacing: 2,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'SESSION COMPLETE',
+                          style: AppTypography.labelSmall.copyWith(
+                            fontSize: 10,
+                            letterSpacing: 2,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          Container(
-                            width: 6,
-                            height: 6,
-                            decoration: const BoxDecoration(
-                              color: AppColors.secondary,
-                              shape: BoxShape.circle,
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: const BoxDecoration(
+                                color: AppColors.secondary,
+                                shape: BoxShape.circle,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Today · Completion Flow',
-                            style: GoogleFonts.fraunces(
-                              fontStyle: FontStyle.italic,
-                              color: AppColors.onSurfaceVariant,
-                              fontSize: 13,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Today · Completion Flow',
+                                style: GoogleFonts.fraunces(
+                                  fontStyle: FontStyle.italic,
+                                  color: AppColors.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
               const SizedBox(height: 32),
 
               // Metrics Row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildMetricColumn(
-                    'DURATION',
-                    '${result.durationMinutes}',
-                    'min',
-                  ),
-                  _buildMetricColumn('SETS', '${result.setsLogged}', 'sets'),
-                ],
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceAround,
+                  spacing: 24,
+                  runSpacing: 16,
+                  children: [
+                    _buildMetricColumn(
+                      'DURATION',
+                      '${result.durationMinutes}',
+                      'min',
+                    ),
+                    _buildMetricColumn('SETS', '${result.setsLogged}', 'sets'),
+                  ],
+                ),
               ),
               const SizedBox(height: 32),
 
@@ -331,8 +340,8 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                RichText(
-                  text: TextSpan(
+                Text.rich(
+                  TextSpan(
                     style: AppTypography.displaySmall.copyWith(
                       fontSize: 36,
                       fontWeight: FontWeight.w900,
@@ -374,187 +383,236 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                         ),
                       ),
                     ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        SizedBox(
-                          width: 120,
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale = MediaQuery.textScalerOf(
+                          context,
+                        ).scale(1.0);
+                        final stackVertically =
+                            textScale > 1.35 || constraints.maxWidth < 300;
+                        final numberBlock = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$_selectedRpe',
+                              style: GoogleFonts.manrope(
+                                fontSize: 88,
+                                fontWeight: FontWeight.w800,
+                                height: 0.95,
+                                color: activeLevel.color,
+                              ),
+                            ),
+                            Text(
+                              'OUT OF TEN',
+                              style: AppTypography.labelSmall.copyWith(
+                                fontSize: 10,
+                                letterSpacing: 1.5,
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        );
+                        final descriptorBlock = Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(
-                                '$_selectedRpe',
-                                style: GoogleFonts.manrope(
-                                  fontSize: 130,
-                                  fontWeight: FontWeight.w800,
-                                  height: 0.95,
-                                  color: activeLevel.color,
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: activeLevel.color.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  activeLevel.tag.toUpperCase(),
+                                  style: AppTypography.labelSmall.copyWith(
+                                    fontSize: 10,
+                                    letterSpacing: 1.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: activeLevel.color,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(height: 8),
                               Text(
-                                'OUT OF TEN',
-                                style: AppTypography.labelSmall.copyWith(
-                                  fontSize: 9,
-                                  letterSpacing: 1.5,
+                                activeLevel.title,
+                                style: AppTypography.titleLarge.copyWith(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                activeLevel.body,
+                                style: AppTypography.bodySmall.copyWith(
+                                  fontSize: 12,
                                   color: AppColors.onSurfaceVariant,
+                                  height: 1.4,
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: activeLevel.color.withValues(
-                                      alpha: 0.12,
-                                    ),
-                                    borderRadius: BorderRadius.circular(99),
-                                  ),
-                                  child: Text(
-                                    activeLevel.tag.toUpperCase(),
-                                    style: AppTypography.labelSmall.copyWith(
-                                      fontSize: 9,
-                                      letterSpacing: 1.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: activeLevel.color,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  activeLevel.title,
-                                  style: AppTypography.titleLarge.copyWith(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  activeLevel.body,
-                                  style: AppTypography.bodySmall.copyWith(
-                                    fontSize: 12,
-                                    color: AppColors.onSurfaceVariant,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
+                        );
+
+                        if (stackVertically) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              numberBlock,
+                              const SizedBox(height: 16),
+                              descriptorBlock,
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 112),
+                              child: numberBlock,
                             ),
-                          ),
-                        ),
-                      ],
+                            const SizedBox(width: 16),
+                            Expanded(child: descriptorBlock),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ),
                 const SizedBox(height: 32),
 
-                // 1-10 ladder selector
-                Container(
-                  height: 80,
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: List.generate(10, (index) {
-                      final level = index + 1;
-                      final isSelected = level == _selectedRpe;
-                      final barHeight = 14.0 + (level * 4.5);
-                      final color = _getLadderColor(level);
+                // 1-10 ladder selector: single >= 48 dp tap + horizontal drag zone
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    int levelFromDx(double dx) {
+                      final width = constraints.maxWidth;
+                      if (width <= 0) return _selectedRpe;
+                      final ratio = (dx / width).clamp(0.0, 0.9999);
+                      return (ratio * 10).floor() + 1;
+                    }
 
-                      return Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _selectedRpe = level;
-                            });
-                          },
-                          child: Semantics(
-                            button: true,
-                            label:
-                                'RPE Level $level: ${_rpeLevels[level]?.tag}',
-                            selected: isSelected,
-                            child: Container(
-                              color: Colors.transparent,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    level.toString().padLeft(2, '0'),
-                                    style: GoogleFonts.inter(
-                                      fontSize: 9,
-                                      fontWeight: isSelected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                      color: isSelected
-                                          ? color
-                                          : AppColors.onSurfaceVariant,
-                                      letterSpacing: 0.5,
+                    void selectAt(double dx) {
+                      final level = levelFromDx(dx);
+                      if (level != _selectedRpe) {
+                        setState(() {
+                          _selectedRpe = level;
+                        });
+                      }
+                    }
+
+                    return GestureDetector(
+                      key: const Key('rpe-ladder'),
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (details) =>
+                          selectAt(details.localPosition.dx),
+                      onHorizontalDragStart: (details) =>
+                          selectAt(details.localPosition.dx),
+                      onHorizontalDragUpdate: (details) =>
+                          selectAt(details.localPosition.dx),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 80),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: List.generate(10, (index) {
+                            final level = index + 1;
+                            final isSelected = level == _selectedRpe;
+                            final barHeight = 14.0 + (level * 4.5);
+                            final color = _getLadderColor(level);
+
+                            return Expanded(
+                              child: Semantics(
+                                button: true,
+                                label:
+                                    'RPE Level $level: ${_rpeLevels[level]?.tag}',
+                                selected: isSelected,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      level.toString().padLeft(2, '0'),
+                                      style: GoogleFonts.inter(
+                                        fontSize: 9,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        color: isSelected
+                                            ? color
+                                            : AppColors.onSurfaceVariant,
+                                        letterSpacing: 0.5,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Container(
-                                    width: isSelected ? 4.0 : 2.0,
-                                    height: barHeight,
-                                    decoration: BoxDecoration(
-                                      color: color,
-                                      borderRadius: BorderRadius.circular(99),
-                                      boxShadow: isSelected
-                                          ? [
-                                              BoxShadow(
-                                                color: color.withValues(
-                                                  alpha: 0.6,
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      width: isSelected ? 4.0 : 2.0,
+                                      height: barHeight,
+                                      decoration: BoxDecoration(
+                                        color: color,
+                                        borderRadius: BorderRadius.circular(99),
+                                        boxShadow: isSelected
+                                            ? [
+                                                BoxShadow(
+                                                  color: color.withValues(
+                                                    alpha: 0.6,
+                                                  ),
+                                                  blurRadius: 4.0 + level * 1.2,
                                                 ),
-                                                blurRadius: 4.0 + level * 1.2,
-                                              ),
-                                            ]
-                                          : null,
+                                              ]
+                                            : null,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          }),
                         ),
-                      );
-                    }),
-                  ),
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'EASY',
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
-                        color: AppColors.onSurfaceVariant,
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        'EASY',
+                        style: AppTypography.labelSmall.copyWith(
+                          fontSize: 10,
+                          color: AppColors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'drag or tap',
-                      style: GoogleFonts.fraunces(
-                        fontStyle: FontStyle.italic,
-                        fontSize: 13,
-                        color: AppColors.onSurfaceVariant,
+                      Text(
+                        'drag or tap',
+                        style: GoogleFonts.fraunces(
+                          fontStyle: FontStyle.italic,
+                          fontSize: 13,
+                          color: AppColors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    Text(
-                      'ALL OUT',
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
-                        color: const Color(0xFFDE7062),
+                      Text(
+                        'ALL OUT',
+                        style: AppTypography.labelSmall.copyWith(
+                          fontSize: 10,
+                          color: const Color(0xFFDE7062),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 32),
 
@@ -567,13 +625,15 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                       color: AppColors.onSurfaceVariant,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      'PRIVATE NOTES',
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
-                        letterSpacing: 2,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.onSurfaceVariant,
+                    Flexible(
+                      child: Text(
+                        'PRIVATE NOTES',
+                        style: AppTypography.labelSmall.copyWith(
+                          fontSize: 10,
+                          letterSpacing: 2,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -666,6 +726,9 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                 const SizedBox(height: 12),
                 Center(
                   child: TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                    ),
                     onPressed: _navigateAway,
                     child: Text(
                       'Skip feedback',
@@ -699,6 +762,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
         ),
         const SizedBox(height: 6),
         Row(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.baseline,
           textBaseline: TextBaseline.alphabetic,
           children: [

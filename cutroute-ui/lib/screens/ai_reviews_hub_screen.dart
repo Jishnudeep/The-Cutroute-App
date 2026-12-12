@@ -357,8 +357,8 @@ class AiReviewsHubScreen extends StatelessWidget {
                     Row(
                       children: [
                         Flexible(
-                          child: RichText(
-                            text: TextSpan(
+                          child: Text.rich(
+                            TextSpan(
                               children: [
                                 TextSpan(
                                   text: '9.2',

@@ -32,6 +32,17 @@ class _CutRouteAppState extends ConsumerState<CutRouteApp> {
       theme: AppTheme.darkTheme,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
+      // Text-scale policy: never clamp body text below 200%; clamp at the app
+      // root to 2.0x so layouts remain usable at extreme system font scales.
+      builder: (context, child) {
+        final scaler = MediaQuery.textScalerOf(
+          context,
+        ).clamp(maxScaleFactor: 2.0);
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: scaler),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
     );
   }
 }

@@ -187,38 +187,38 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      GestureDetector(
-                        onTap: () {
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: () {
                           if (context.canPop()) {
                             context.pop();
                           } else {
                             context.go('/workouts');
                           }
                         },
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                            color: AppColors.surfaceContainerHigh,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back,
-                            color: AppColors.onSurface,
-                            size: 22,
-                          ),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.surfaceContainerHigh,
+                          minimumSize: const Size(48, 48),
+                        ),
+                        icon: const Icon(
+                          Icons.arrow_back,
+                          color: AppColors.onSurface,
+                          size: 22,
                         ),
                       ),
-                      Text(
-                        'Recovery estimate',
-                        style: AppTypography.titleMedium.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
+                      Expanded(
+                        child: Text(
+                          'Recovery estimate',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.titleMedium.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                       Container(
-                        width: 44,
-                        height: 44,
+                        width: 48,
+                        height: 48,
                         decoration: const BoxDecoration(
                           color: AppColors.surfaceContainerHigh,
                           shape: BoxShape.circle,
@@ -234,8 +234,8 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                   const SizedBox(height: 32),
 
                   // Headline and Description
-                  RichText(
-                    text: TextSpan(
+                  Text.rich(
+                    TextSpan(
                       style: AppTypography.displaySmall.copyWith(
                         fontSize: 40,
                         fontWeight: FontWeight.w900,
@@ -310,27 +310,30 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                   const SizedBox(height: 32),
 
                   // View Toggle
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(99),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        _buildTabButton(
+                          'Anatomy',
+                          _showSilhouette,
+                          () => setState(() => _showSilhouette = true),
+                          key: const Key('recovery-tab-anatomy'),
                         ),
-                        child: Row(
-                          children: [
-                            _buildTabButton('Anatomy', _showSilhouette, () {
-                              setState(() => _showSilhouette = true);
-                            }),
-                            _buildTabButton('Breakdown', !_showSilhouette, () {
-                              setState(() => _showSilhouette = false);
-                            }),
-                          ],
+                        _buildTabButton(
+                          'Breakdown',
+                          !_showSilhouette,
+                          () => setState(() => _showSilhouette = false),
+                          key: const Key('recovery-tab-breakdown'),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 24),
 
@@ -395,57 +398,63 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  state.muscleGroup.label.toUpperCase(),
-                                  style: AppTypography.titleLarge.copyWith(
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    state.muscleGroup.label.toUpperCase(),
+                                    style: AppTypography.titleLarge.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _muscleDescriptions[state.muscleGroup.key
+                                            .toLowerCase()
+                                            .replaceAll('_', ' ')] ??
+                                        state.muscleGroup.label,
+                                    style: GoogleFonts.fraunces(
+                                      fontStyle: FontStyle.italic,
+                                      fontSize: 13,
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: statusColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  status.toUpperCase(),
+                                  style: AppTypography.labelSmall.copyWith(
+                                    fontSize: 10,
+                                    letterSpacing: 1.0,
                                     fontWeight: FontWeight.bold,
+                                    color: statusColor,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _muscleDescriptions[state.muscleGroup.key
-                                          .toLowerCase()
-                                          .replaceAll('_', ' ')] ??
-                                      state.muscleGroup.label,
-                                  style: GoogleFonts.fraunces(
-                                    fontStyle: FontStyle.italic,
-                                    fontSize: 13,
-                                    color: AppColors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
                               ),
-                              decoration: BoxDecoration(
-                                color: statusColor.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                status.toUpperCase(),
-                                style: AppTypography.labelSmall.copyWith(
-                                  fontSize: 10,
-                                  letterSpacing: 1.0,
-                                  fontWeight: FontWeight.bold,
-                                  color: statusColor,
-                                ),
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 24),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          spacing: 4,
                           children: [
                             Text(
                               '${state.recoveryPct.round()}',
@@ -455,7 +464,6 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                                 height: 0.9,
                               ),
                             ),
-                            const SizedBox(width: 4),
                             Text(
                               '%',
                               style: AppTypography.titleLarge.copyWith(
@@ -682,26 +690,32 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'SYSTEM-WIDE RECOVERY STATUS',
-                style: AppTypography.labelSmall.copyWith(
-                  fontSize: 10,
-                  letterSpacing: 1.5,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.primary,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  'SYSTEM-WIDE RECOVERY STATUS',
+                  style: AppTypography.labelSmall.copyWith(
+                    fontSize: 10,
+                    letterSpacing: 1.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
                 ),
-              ),
-              Text(
-                '${sortedStates.length} GROUPS',
-                style: AppTypography.labelSmall.copyWith(
-                  fontSize: 10,
-                  color: AppColors.onSurfaceVariant,
+                Text(
+                  '${sortedStates.length} GROUPS',
+                  style: AppTypography.labelSmall.copyWith(
+                    fontSize: 10,
+                    color: AppColors.onSurfaceVariant,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 24),
           ListView.separated(
@@ -733,66 +747,76 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                   color: Colors.transparent,
                   child: Column(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                item.muscleGroup.label,
-                                style: AppTypography.bodyLarge.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                _muscleDescriptions[item.muscleGroup.key
-                                        .toLowerCase()
-                                        .replaceAll('_', ' ')] ??
-                                    '',
-                                style: GoogleFonts.fraunces(
-                                  fontStyle: FontStyle.italic,
-                                  fontSize: 11,
-                                  color: AppColors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: _getStatusChipColor(
-                                    statusStr,
-                                  ).withValues(alpha: 0.1),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  statusStr.toUpperCase(),
-                                  style: AppTypography.labelSmall.copyWith(
-                                    fontSize: 8,
-                                    letterSpacing: 1.0,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 2,
+                              children: [
+                                Text(
+                                  item.muscleGroup.label,
+                                  style: AppTypography.bodyLarge.copyWith(
                                     fontWeight: FontWeight.bold,
-                                    color: _getStatusChipColor(statusStr),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${item.recoveryPct.round()}%',
-                                style: AppTypography.titleLarge.copyWith(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: itemColor,
+                                Text(
+                                  _muscleDescriptions[item.muscleGroup.key
+                                          .toLowerCase()
+                                          .replaceAll('_', ' ')] ??
+                                      '',
+                                  style: GoogleFonts.fraunces(
+                                    fontStyle: FontStyle.italic,
+                                    fontSize: 11,
+                                    color: AppColors.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                              ],
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 2,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _getStatusChipColor(
+                                      statusStr,
+                                    ).withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    statusStr.toUpperCase(),
+                                    style: AppTypography.labelSmall.copyWith(
+                                      fontSize: 8,
+                                      letterSpacing: 1.0,
+                                      fontWeight: FontWeight.bold,
+                                      color: _getStatusChipColor(statusStr),
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '${item.recoveryPct.round()}%',
+                                  style: AppTypography.titleLarge.copyWith(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                    color: itemColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 8),
                       Container(
@@ -819,26 +843,31 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '$detailHours · effort ${item.lastRpe ?? "--"}/10',
-                            style: AppTypography.bodySmall.copyWith(
-                              fontSize: 11,
-                              color: AppColors.onSurfaceVariant,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          runSpacing: 2,
+                          children: [
+                            Text(
+                              '$detailHours · effort ${item.lastRpe ?? "--"}/10',
+                              style: AppTypography.bodySmall.copyWith(
+                                fontSize: 11,
+                                color: AppColors.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                          Text(
-                            recoveryTime,
-                            style: AppTypography.bodySmall.copyWith(
-                              fontSize: 11,
-                              color: item.recoveryPct >= 85.0
-                                  ? AppColors.secondary
-                                  : AppColors.onSurfaceVariant,
+                            Text(
+                              recoveryTime,
+                              style: AppTypography.bodySmall.copyWith(
+                                fontSize: 11,
+                                color: item.recoveryPct >= 85.0
+                                    ? AppColors.secondary
+                                    : AppColors.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -851,24 +880,47 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
     );
   }
 
-  Widget _buildTabButton(String text, bool active, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-        decoration: BoxDecoration(
-          color: active ? AppColors.surfaceContainerHigh : Colors.transparent,
+  Widget _buildTabButton(
+    String text,
+    bool active,
+    VoidCallback onTap, {
+    Key? key,
+  }) {
+    return Semantics(
+      button: true,
+      selected: active,
+      label: text,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
           borderRadius: BorderRadius.circular(99),
-          border: active
-              ? Border.all(color: AppColors.outlineVariant)
-              : Border.all(color: Colors.transparent),
-        ),
-        child: Text(
-          text,
-          style: AppTypography.labelLarge.copyWith(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: active ? AppColors.onSurface : AppColors.onSurfaceVariant,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active
+                    ? AppColors.surfaceContainerHigh
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(99),
+                border: active
+                    ? Border.all(color: AppColors.outlineVariant)
+                    : Border.all(color: Colors.transparent),
+              ),
+              child: Text(
+                text,
+                style: AppTypography.labelLarge.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: active
+                      ? AppColors.onSurface
+                      : AppColors.onSurfaceVariant,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -900,9 +952,9 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: 4,
             children: [
               Text(
                 value,
@@ -914,7 +966,6 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
                       : valueColor,
                 ),
               ),
-              const SizedBox(width: 2),
               Text(
                 unit,
                 style: AppTypography.bodySmall.copyWith(

@@ -104,6 +104,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
+          tooltip: 'Back',
           onPressed: () {
             ref
                 .read(authControllerProvider.notifier)
@@ -210,28 +211,37 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 ),
                 const SizedBox(height: 32),
                 Center(
-                  child: GestureDetector(
-                    onTap: () {
-                      ref
-                          .read(authControllerProvider.notifier)
-                          .clearSessionExpiredMessage();
-                      context.go('/signin');
-                    },
-                    child: RichText(
-                      text: TextSpan(
-                        text: 'Already have an account? ',
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Already have an account? ',
                         style: AppTypography.bodyMedium,
-                        children: [
-                          TextSpan(
-                            text: 'Sign In',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.primary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
                       ),
-                    ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 12,
+                          ),
+                        ),
+                        onPressed: () {
+                          ref
+                              .read(authControllerProvider.notifier)
+                              .clearSessionExpiredMessage();
+                          context.go('/signin');
+                        },
+                        child: Text(
+                          'Sign In',
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

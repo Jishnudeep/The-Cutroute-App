@@ -140,25 +140,34 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                     .setNotes(val.isEmpty ? null : val),
               ),
               const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'EXERCISES (${draft.exercises.length})',
-                    style: AppTypography.labelSmall.copyWith(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.5,
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      'EXERCISES (${draft.exercises.length})',
+                      style: AppTypography.labelSmall.copyWith(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 1.5,
+                      ),
                     ),
-                  ),
-                  // While the list is empty, the empty state below has the button.
-                  if (draft.exercises.isNotEmpty)
-                    TextButton.icon(
-                      onPressed: _showExercisePicker,
-                      icon: const Icon(Icons.add, size: 18),
-                      label: const Text('Add Exercise'),
-                    ),
-                ],
+                    // While the list is empty, the empty state below has the button.
+                    if (draft.exercises.isNotEmpty)
+                      TextButton.icon(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        onPressed: _showExercisePicker,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text('Add Exercise'),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               if (draft.exercises.isEmpty)
@@ -201,6 +210,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           foregroundColor: Colors.black,
+                          minimumSize: const Size(48, 48),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -334,19 +344,31 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                   color: AppColors.error,
                   size: 20,
                 ),
+                tooltip: 'Remove exercise',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: onDelete,
               ),
               ReorderableDragStartListener(
                 index: index,
-                child: const Icon(
-                  Icons.drag_handle,
-                  color: AppColors.onSurfaceVariant,
+                child: const Tooltip(
+                  message: 'Reorder',
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: _NumberField(
@@ -358,7 +380,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: _NumberField(
                   label: 'Min Reps',
@@ -369,7 +391,12 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
               Expanded(
                 child: _NumberField(
                   label: 'Max Reps',
@@ -380,7 +407,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: _NumberField(
                   label: 'Start (kg)',
@@ -419,7 +446,6 @@ class _NumberField extends StatelessWidget {
           label,
           style: AppTypography.labelSmall.copyWith(
             color: AppColors.onSurfaceVariant,
-            fontSize: 10,
           ),
         ),
         const SizedBox(height: 4),
@@ -429,9 +455,10 @@ class _NumberField extends StatelessWidget {
           textAlign: TextAlign.center,
           style: AppTypography.bodyMedium,
           decoration: InputDecoration(
+            constraints: const BoxConstraints(minHeight: 48),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 8,
+              horizontal: 12,
+              vertical: 12,
             ),
             filled: true,
             fillColor: AppColors.surfaceContainerHighest,
@@ -560,255 +587,279 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
     return DraggableScrollableSheet(
       initialChildSize: 0.8,
       minChildSize: 0.5,
-      maxChildSize: 0.95,
+      maxChildSize: 0.9,
       expand: false,
       builder: (context, scrollController) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 16,
-            bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _isCreatingCustom ? 'Select Muscle Group' : 'Add Exercise',
-                style: AppTypography.titleLarge.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (!_isCreatingCustom) ...[
-                TextField(
-                  controller: _searchController,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'Search or type exercise name...',
-                    prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: AppColors.surfaceContainerHigh,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
-                        color: AppColors.outline,
-                        width: 1,
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
-                        color: AppColors.outline,
-                        width: 1,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: const BorderSide(
-                        color: AppColors.primary,
-                        width: 1.5,
-                      ),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 20,
+              right: 20,
+              top: 16,
+              bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  onChanged: (val) => _performSearch(val),
                 ),
                 const SizedBox(height: 16),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _searchError != null
-                      ? Center(
-                          child: SingleChildScrollView(
-                            child: KineticCard(
-                              child: Padding(
-                                padding: const EdgeInsets.all(20),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Semantics(
-                                      liveRegion: true,
-                                      child: Text(
-                                        _searchError!,
-                                        style: AppTypography.bodyMedium
-                                            .copyWith(color: AppColors.error),
-                                        textAlign: TextAlign.center,
+                Text(
+                  _isCreatingCustom ? 'Select Muscle Group' : 'Add Exercise',
+                  style: AppTypography.titleLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (!_isCreatingCustom) ...[
+                  TextField(
+                    controller: _searchController,
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      hintText: 'Search or type exercise name...',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: AppColors.surfaceContainerHigh,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: AppColors.outline,
+                          width: 1,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: AppColors.outline,
+                          width: 1,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: AppColors.primary,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    onChanged: (val) => _performSearch(val),
+                  ),
+                  const SizedBox(height: 16),
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : _searchError != null
+                        ? Center(
+                            child: SingleChildScrollView(
+                              child: KineticCard(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(20),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Semantics(
+                                        liveRegion: true,
+                                        child: Text(
+                                          _searchError!,
+                                          style: AppTypography.bodyMedium
+                                              .copyWith(color: AppColors.error),
+                                          textAlign: TextAlign.center,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: AppColors.primary,
-                                        foregroundColor: Colors.black,
-                                        minimumSize: const Size(48, 48),
+                                      const SizedBox(height: 16),
+                                      ElevatedButton(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primary,
+                                          foregroundColor: Colors.black,
+                                          minimumSize: const Size(48, 48),
+                                        ),
+                                        onPressed: () => _performSearch(
+                                          _searchController.text,
+                                        ),
+                                        child: const Text('Try again'),
                                       ),
-                                      onPressed: () => _performSearch(
-                                        _searchController.text,
-                                      ),
-                                      child: const Text('Try again'),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        )
-                      : _results.isEmpty && query.isEmpty
-                      ? Center(
-                          child: Text(
-                            'No exercises found',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                          )
+                        : _results.isEmpty && query.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No exercises found',
+                              style: AppTypography.bodyMedium.copyWith(
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
-                            textAlign: TextAlign.center,
-                          ),
-                        )
-                      : ListView(
-                          controller: scrollController,
-                          children: [
-                            if (query.isNotEmpty && !hasExactMatch)
-                              ListTile(
-                                leading: Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary.withValues(
-                                      alpha: 0.1,
+                          )
+                        : ListView(
+                            controller: scrollController,
+                            children: [
+                              if (query.isNotEmpty && !hasExactMatch)
+                                ListTile(
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.1,
+                                      ),
+                                      shape: BoxShape.circle,
                                     ),
-                                    shape: BoxShape.circle,
+                                    child: const Icon(
+                                      Icons.add,
+                                      color: AppColors.primary,
+                                    ),
                                   ),
-                                  child: const Icon(
-                                    Icons.add,
-                                    color: AppColors.primary,
+                                  title: Text("Create '$query'"),
+                                  subtitle: const Text(
+                                    'Add new custom exercise',
+                                  ),
+                                  onTap: () {
+                                    setState(() {
+                                      _isCreatingCustom = true;
+                                      _createError = null;
+                                    });
+                                  },
+                                ),
+                              if (_results.isEmpty && query.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 24,
+                                    horizontal: 16,
+                                  ),
+                                  child: Text(
+                                    'No matching exercises found',
+                                    style: AppTypography.bodyMedium.copyWith(
+                                      color: AppColors.onSurfaceVariant,
+                                    ),
+                                    textAlign: TextAlign.center,
                                   ),
                                 ),
-                                title: Text("Create '$query'"),
-                                subtitle: const Text('Add new custom exercise'),
-                                onTap: () {
+                              ..._results.map(
+                                (exercise) => ListTile(
+                                  leading: Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(
+                                      Icons.fitness_center,
+                                      size: 20,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                  title: Text(exercise.name),
+                                  subtitle: Text(exercise.muscleGroup.label),
+                                  onTap: () =>
+                                      Navigator.of(context).pop(exercise),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ] else ...[
+                  if (_createError != null) ...[
+                    ErrorBanner(_createError!),
+                    const SizedBox(height: 12),
+                  ],
+                  // The prompt scrolls with the choices so large text cannot
+                  // push the Back and Confirm buttons off the sheet.
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: scrollController,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            "Choose target muscle group for '$query':",
+                            style: AppTypography.bodyMedium,
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: MuscleGroup.values.map((group) {
+                              final isSelected = _selectedGroup == group;
+                              return ChoiceChip(
+                                label: Text(group.label),
+                                selected: isSelected,
+                                selectedColor: AppColors.primary,
+                                checkmarkColor: AppColors.onPrimary,
+                                labelStyle: AppTypography.labelLarge.copyWith(
+                                  color: isSelected
+                                      ? AppColors.onPrimary
+                                      : AppColors.onSurfaceVariant,
+                                ),
+                                onSelected: (selected) {
                                   setState(() {
-                                    _isCreatingCustom = true;
-                                    _createError = null;
+                                    _selectedGroup = selected ? group : null;
                                   });
                                 },
-                              ),
-                            if (_results.isEmpty && query.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 24,
-                                  horizontal: 16,
-                                ),
-                                child: Text(
-                                  'No matching exercises found',
-                                  style: AppTypography.bodyMedium.copyWith(
-                                    color: AppColors.onSurfaceVariant,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            ..._results.map(
-                              (exercise) => ListTile(
-                                leading: Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Icon(
-                                    Icons.fitness_center,
-                                    size: 20,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                                title: Text(exercise.name),
-                                subtitle: Text(exercise.muscleGroup.label),
-                                onTap: () =>
-                                    Navigator.of(context).pop(exercise),
-                              ),
-                            ),
-                          ],
-                        ),
-                ),
-              ] else ...[
-                if (_createError != null) ...[
-                  ErrorBanner(_createError!),
-                  const SizedBox(height: 12),
-                ],
-                Text(
-                  "Choose target muscle group for '$query':",
-                  style: AppTypography.bodyMedium,
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: SingleChildScrollView(
-                    controller: scrollController,
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: MuscleGroup.values.map((group) {
-                        final isSelected = _selectedGroup == group;
-                        return ChoiceChip(
-                          label: Text(group.label),
-                          selected: isSelected,
-                          selectedColor: AppColors.primary,
-                          checkmarkColor: AppColors.onPrimary,
-                          labelStyle: AppTypography.labelLarge.copyWith(
-                            color: isSelected
-                                ? AppColors.onPrimary
-                                : AppColors.onSurfaceVariant,
+                              );
+                            }).toList(),
                           ),
-                          onSelected: (selected) {
-                            setState(() {
-                              _selectedGroup = selected ? group : null;
-                            });
-                          },
-                        );
-                      }).toList(),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _isCreatingCustom = false;
-                          _createError = null;
-                        });
-                      },
-                      child: const Text('Back'),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _isCreatingCustom = false;
+                              _createError = null;
+                            });
+                          },
+                          child: const Text('Back'),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.black,
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: _selectedGroup == null || _isLoading
+                              ? null
+                              : () => _createAndReturnExercise(query),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('Confirm'),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.black,
-                      ),
-                      onPressed: _selectedGroup == null || _isLoading
-                          ? null
-                          : () => _createAndReturnExercise(query),
-                      child: _isLoading
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Confirm'),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },

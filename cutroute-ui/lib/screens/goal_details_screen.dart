@@ -149,8 +149,8 @@ class _GoalDetailsScreenState extends State<GoalDetailsScreen> {
                             ),
                             const SizedBox(height: 48),
 
-                            RichText(
-                              text: TextSpan(
+                            Text.rich(
+                              TextSpan(
                                 text: 'Define your ',
                                 style: AppTypography.displayLarge.copyWith(
                                   fontSize: 40,

@@ -147,6 +147,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
   ) {
     showModalBottomSheet<void>(
       context: screenContext,
+      isScrollControlled: true,
       backgroundColor: AppColors.surfaceContainerLow,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -190,12 +191,14 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               size: 32,
             ),
             const SizedBox(width: 12),
-            Text(
-              'Workouts',
-              style: AppTypography.displaySmall.copyWith(
-                fontSize: 18,
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
+            Flexible(
+              child: Text(
+                'Workouts',
+                style: AppTypography.displaySmall.copyWith(
+                  fontSize: 18,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ],
@@ -203,6 +206,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.settings, color: AppColors.primary),
+            tooltip: 'Settings',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () {},
           ),
           const SizedBox(width: 8),
@@ -222,33 +227,42 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
             _buildCalendarSection(context, ref),
             _buildMuscleRecoveryShortcut(context),
             const SizedBox(height: 32),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'My Routines',
-                  style: AppTypography.displaySmall.copyWith(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                // While there are no routines, the empty state has the button.
-                if (routinesAsync.value?.isNotEmpty ?? false)
-                  TextButton.icon(
-                    onPressed: () => context.push('/routine/new'),
-                    icon: const Icon(
-                      Icons.add_circle,
-                      size: 20,
-                      color: AppColors.primary,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    'My Routines',
+                    style: AppTypography.displaySmall.copyWith(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
                     ),
-                    label: Text(
-                      'Add',
-                      style: AppTypography.labelLarge.copyWith(
+                  ),
+                  // While there are no routines, the empty state has the button.
+                  if (routinesAsync.value?.isNotEmpty ?? false)
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => context.push('/routine/new'),
+                      icon: const Icon(
+                        Icons.add_circle,
+                        size: 20,
                         color: AppColors.primary,
                       ),
+                      label: Text(
+                        'Add',
+                        style: AppTypography.labelLarge.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             routinesAsync.when(
@@ -506,22 +520,28 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '$monthName $year',
-                  style: AppTypography.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  Text(
+                    '$monthName $year',
+                    style: AppTypography.titleMedium.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                Text(
-                  'Today: ${now.day} $monthName',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
+                  Text(
+                    'Today: ${now.day} $monthName',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             calendarAsync.when(
@@ -633,58 +653,84 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            widget.routine.name,
-            style: AppTypography.titleLarge.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          if (widget.routine.notes != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              widget.routine.notes!,
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Text(
-            'Exercises (${widget.routine.exercises.length})',
-            style: AppTypography.labelSmall.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...widget.routine.exercises.map(
-            (e) => Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(e.name, style: AppTypography.bodyMedium),
-                  Text(
-                    e.targetSets == 1 ? '1 set' : '${e.targetSets} sets',
-                    style: AppTypography.bodySmall,
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Everything but the primary button scrolls, so "Start workout"
+              // stays reachable with many exercises or large text.
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        widget.routine.name,
+                        style: AppTypography.titleLarge.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      if (widget.routine.notes != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.routine.notes!,
+                          style: AppTypography.bodyMedium.copyWith(
+                            color: AppColors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      Text(
+                        'Exercises (${widget.routine.exercises.length})',
+                        style: AppTypography.labelSmall.copyWith(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      for (final e in widget.routine.exercises)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  e.name,
+                                  style: AppTypography.bodyMedium,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                e.targetSets == 1
+                                    ? '1 set'
+                                    : '${e.targetSets} sets',
+                                style: AppTypography.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 20),
+              KineticButton(
+                text: 'Start workout',
+                isLoading: _isStarting,
+                onPressed: _handleStart,
+              ),
+            ],
           ),
-          const SizedBox(height: 24),
-          KineticButton(
-            text: 'Start workout',
-            isLoading: _isStarting,
-            onPressed: _handleStart,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -776,81 +822,91 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
         ),
         isInteractive: canTap,
         onTap: canTap ? _handleTap : null,
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.play_arrow_rounded,
-                color: AppColors.primary,
-                size: 28,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Resume workout',
-                    style: AppTypography.titleLarge.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    setLabel,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: AppColors.primary,
+                    size: 28,
                   ),
-                  if (routinesFailed) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      "Couldn't load your routines. Try again",
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.error,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Resume workout',
+                        style: AppTypography.titleLarge.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                        padding: EdgeInsets.zero,
-                        alignment: Alignment.centerLeft,
+                      const SizedBox(height: 4),
+                      Text(
+                        setLabel,
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
                       ),
-                      onPressed: () => ref
-                          .read(routineListControllerProvider.notifier)
-                          .refresh(),
-                      child: const Text('Try again'),
-                    ),
-                  ] else if (routineMissing) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      "This workout's routine was deleted. You can discard it.",
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.error,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                      if (routinesFailed) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          "Couldn't load your routines. Try again",
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            padding: EdgeInsets.zero,
+                            alignment: Alignment.centerLeft,
+                          ),
+                          onPressed: () => ref
+                              .read(routineListControllerProvider.notifier)
+                              .refresh(),
+                          child: const Text('Try again'),
+                        ),
+                      ] else if (routineMissing) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          "This workout's routine was deleted. You can discard it.",
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.error,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
-            TextButton(
-              onPressed: () async {
-                await ref
-                    .read(workoutRepositoryProvider)
-                    .discard(widget.session.id);
-                ref.invalidate(activeWorkoutSessionProvider);
-              },
-              child: Text(
-                'Discard',
-                style: AppTypography.labelLarge.copyWith(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.bold,
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                onPressed: () async {
+                  await ref
+                      .read(workoutRepositoryProvider)
+                      .discard(widget.session.id);
+                  ref.invalidate(activeWorkoutSessionProvider);
+                },
+                child: Text(
+                  'Discard',
+                  style: AppTypography.labelLarge.copyWith(
+                    color: AppColors.error,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),

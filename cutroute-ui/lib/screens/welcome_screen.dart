@@ -38,11 +38,13 @@ class WelcomeScreen extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Text(
-                    'CutRoute',
-                    style: AppTypography.titleLarge.copyWith(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
+                  Flexible(
+                    child: Text(
+                      'CutRoute',
+                      style: AppTypography.titleLarge.copyWith(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
+                      ),
                     ),
                   ),
                 ],
@@ -72,30 +74,43 @@ class WelcomeScreen extends ConsumerWidget {
 
               const SizedBox(height: 16),
 
-              Text(
-                'Your journey,\n',
-                style: AppTypography.displayLarge.copyWith(
-                  fontSize: 48,
-                  height: 0.9,
-                ),
-              ),
-
-              ShaderMask(
-                shaderCallback: (bounds) => const LinearGradient(
-                  colors: [
-                    AppColors.primary,
-                    AppColors.primaryContainer,
-                    AppColors.secondary,
-                  ],
-                ).createShader(bounds),
-                child: Text(
-                  'optimized.',
-                  style: AppTypography.displayLarge.copyWith(
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final baseStyle = AppTypography.displayLarge.copyWith(
                     fontSize: 48,
-                    color: Colors.white,
-                    height: 0.9,
-                  ),
-                ),
+                    height: 1.05,
+                  );
+                  final fittedSize = _maxHeadlineFontSize(
+                    words: const ['Your', 'journey,', 'optimized.'],
+                    baseStyle: baseStyle,
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxWidth: constraints.maxWidth,
+                    textDirection: Directionality.of(context),
+                  );
+                  final headlineStyle = baseStyle.copyWith(
+                    fontSize: fittedSize,
+                  );
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Your journey,', style: headlineStyle),
+                      const SizedBox(height: 4),
+                      ShaderMask(
+                        shaderCallback: (bounds) => const LinearGradient(
+                          colors: [
+                            AppColors.primary,
+                            AppColors.primaryContainer,
+                            AppColors.secondary,
+                          ],
+                        ).createShader(bounds),
+                        child: Text(
+                          'optimized.',
+                          style: headlineStyle.copyWith(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
 
               const SizedBox(height: 24),
@@ -143,5 +158,30 @@ class WelcomeScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  static double _maxHeadlineFontSize({
+    required List<String> words,
+    required TextStyle baseStyle,
+    required TextScaler textScaler,
+    required double maxWidth,
+    required TextDirection textDirection,
+  }) {
+    final baseSize = baseStyle.fontSize ?? 48.0;
+    if (maxWidth <= 0) return baseSize;
+    double widestWord = 0;
+    for (final word in words) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: baseStyle),
+        textScaler: textScaler,
+        textDirection: textDirection,
+        maxLines: 1,
+      )..layout();
+      if (painter.width > widestWord) {
+        widestWord = painter.width;
+      }
+    }
+    if (widestWord <= maxWidth) return baseSize;
+    return (baseSize * (maxWidth / widestWord) * 0.95).clamp(12.0, baseSize);
   }
 }

@@ -97,8 +97,8 @@ class NumberStepper extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Container(
-            constraints: const BoxConstraints(maxWidth: 280),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            constraints: const BoxConstraints(maxWidth: 320),
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(16),
@@ -129,23 +129,17 @@ class NumberStepper extends StatelessWidget {
                     onTap: () => _showEditDialog(context),
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              _displayValue,
-                              style: AppTypography.metric.copyWith(
-                                fontSize: 26,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              textAlign: TextAlign.center,
+                          Text(
+                            _displayValue,
+                            style: AppTypography.metric.copyWith(
+                              fontSize: 26,
+                              fontWeight: FontWeight.bold,
                             ),
+                            textAlign: TextAlign.center,
                           ),
                           if (unit.isNotEmpty)
                             Text(

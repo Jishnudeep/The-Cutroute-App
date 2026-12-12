@@ -156,9 +156,21 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Strip shows 9 exercise chips
+        // Strip shows 9 exercise chips. Each chip is a 48 dp target, so at
+        // 432 dp wide the strip is wider than the screen and scrolls
+        // sideways; chips off screen are not built until scrolled into view.
+        final strip = find.byType(ListView).first;
         for (var i = 1; i <= 9; i++) {
-          expect(find.byKey(Key('exercise-chip-$i')), findsOneWidget);
+          final chip = find.byKey(Key('exercise-chip-$i'));
+          await tester.scrollUntilVisible(
+            chip,
+            100,
+            scrollable: find.descendant(
+              of: strip,
+              matching: find.byType(Scrollable),
+            ),
+          );
+          expect(chip, findsOneWidget);
         }
 
         // FINISH is the single way to end; there is no separate close button.
