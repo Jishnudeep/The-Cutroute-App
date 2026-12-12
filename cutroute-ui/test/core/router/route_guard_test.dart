@@ -21,6 +21,10 @@ void main() {
       },
     );
 
+    test('signedOut user may stay on /confirm-email', () {
+      expect(computeRedirect(AuthState.signedOut, '/confirm-email'), isNull);
+    });
+
     test(
       'signedIn user on public routes (/, /signin, /signup) redirects to /workouts',
       () {

@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'auth_repository.dart';
+import 'user_state_reset.dart';
 
 enum AuthState { unknown, signedOut, signedIn }
 
@@ -43,6 +45,7 @@ class AuthController extends Notifier<AuthState> {
     final repo = ref.read(authRepositoryProvider);
     await repo.signIn(email, password);
     clearSessionExpiredMessage();
+    resetUserScopedProviders(ref);
     state = AuthState.signedIn;
   }
 
@@ -51,6 +54,7 @@ class AuthController extends Notifier<AuthState> {
     final repo = ref.read(authRepositoryProvider);
     final result = await repo.signUp(email, password);
     if (result is SignedUp) {
+      resetUserScopedProviders(ref);
       state = AuthState.signedIn;
     } else {
       state = AuthState.signedOut;
@@ -61,7 +65,13 @@ class AuthController extends Notifier<AuthState> {
   Future<void> signOut() async {
     clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
-    await repo.signOut();
+    try {
+      // Clears the tokens on this device; the server is told in the background.
+      await repo.signOut();
+    } catch (error) {
+      debugPrint('Sign-out cleanup failed: $error');
+    }
+    resetUserScopedProviders(ref);
     state = AuthState.signedOut;
   }
 
@@ -71,6 +81,7 @@ class AuthController extends Notifier<AuthState> {
           .read(sessionExpiredMessageProvider.notifier)
           .setMessage('Your session ended. Please sign in again.');
     }
+    resetUserScopedProviders(ref);
     state = AuthState.signedOut;
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -220,16 +221,45 @@ void main() {
       expect(tokens?.refresh, 'sign-ref');
     });
 
-    test('signOut calls /api/auth/signout and clears token store', () async {
+    test(
+      'signOut clears the token store and tells the server with the old token',
+      () async {
+        await tokenStore.write(const Tokens(access: 'acc', refresh: 'ref'));
+        when(() => mockClient.postSignOut('acc')).thenAnswer((_) async {});
+
+        await repository.signOut();
+
+        expect(await tokenStore.read(), isNull);
+        verify(() => mockClient.postSignOut('acc')).called(1);
+      },
+    );
+
+    test(
+      'signOut returns and clears tokens while the server call hangs',
+      () async {
+        await tokenStore.write(const Tokens(access: 'acc', refresh: 'ref'));
+        final hang = Completer<void>();
+        when(
+          () => mockClient.postSignOut('acc'),
+        ).thenAnswer((_) => hang.future);
+
+        await repository.signOut().timeout(const Duration(seconds: 1));
+
+        expect(await tokenStore.read(), isNull);
+        hang.complete();
+      },
+    );
+
+    test('signOut does not throw when the server call fails', () async {
       await tokenStore.write(const Tokens(access: 'acc', refresh: 'ref'));
       when(
-        () => mockClient.postJson('/api/auth/signout', null),
-      ).thenAnswer((_) async => {});
+        () => mockClient.postSignOut('acc'),
+      ).thenAnswer((_) async => throw const ApiException.offline());
 
       await repository.signOut();
+      await Future<void>.delayed(Duration.zero);
 
       expect(await tokenStore.read(), isNull);
-      verify(() => mockClient.postJson('/api/auth/signout', null)).called(1);
     });
 
     // The backend creates the profile, its timezone and the starter exercises the first

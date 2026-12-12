@@ -8,6 +8,7 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/auth/auth_controller.dart';
+import '../features/auth/auth_validation.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -21,6 +22,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   String? _errorMessage;
+  String? _emailError;
+  String? _passwordError;
 
   @override
   void dispose() {
@@ -30,13 +33,18 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _handleSignIn() async {
+    if (_isLoading) return;
     ref.read(authControllerProvider.notifier).clearSessionExpiredMessage();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
-    if (email.isEmpty || password.isEmpty) {
+    final emailError = AuthValidation.signInEmail(email);
+    final passwordError = AuthValidation.signInPassword(password);
+    if (emailError != null || passwordError != null) {
       setState(() {
-        _errorMessage = 'Please enter both email and password';
+        _emailError = emailError;
+        _passwordError = passwordError;
+        _errorMessage = null;
       });
       return;
     }
@@ -44,6 +52,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
+      _emailError = null;
+      _passwordError = null;
     });
 
     try {
@@ -108,77 +118,99 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('Welcome Back', style: AppTypography.headlineMedium),
-                const SizedBox(height: 8),
-                Text(
-                  'Sign in to see your workouts.',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurfaceVariant,
+            child: AutofillGroup(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Welcome Back', style: AppTypography.headlineMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Sign in to see your workouts.',
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 32),
-                if (displayError != null) ...[
-                  ErrorBanner(displayError),
-                  const SizedBox(height: 16),
-                ],
-                KineticInput(
-                  label: 'Email',
-                  hintText: 'you@example.com',
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 24),
-                KineticInput(
-                  label: 'Password',
-                  hintText: '••••••••',
-                  controller: _passwordController,
-                  obscureText: true,
-                ),
-                const SizedBox(height: 40),
-                KineticButton(
-                  text: _isLoading ? 'Signing In...' : 'Sign In',
-                  isLoading: _isLoading,
-                  onPressed: _handleSignIn,
-                ),
-                const SizedBox(height: 32),
-                Center(
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        "Don't have an account? ",
-                        style: AppTypography.bodyMedium,
-                      ),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () {
-                          ref
-                              .read(authControllerProvider.notifier)
-                              .clearSessionExpiredMessage();
-                          context.go('/signup');
-                        },
-                        child: Text(
-                          'Sign Up',
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                  const SizedBox(height: 32),
+                  if (displayError != null) ...[
+                    ErrorBanner(displayError),
+                    const SizedBox(height: 16),
+                  ],
+                  KineticInput(
+                    label: 'Email',
+                    hintText: 'you@example.com',
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [
+                      AutofillHints.username,
+                      AutofillHints.email,
                     ],
+                    textInputAction: TextInputAction.next,
+                    errorText: _emailError,
+                    onChanged: (_) {
+                      if (_emailError != null) {
+                        setState(() => _emailError = null);
+                      }
+                    },
                   ),
-                ),
-              ],
+                  const SizedBox(height: 24),
+                  KineticInput(
+                    label: 'Password',
+                    hintText: '••••••••',
+                    controller: _passwordController,
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    textInputAction: TextInputAction.done,
+                    errorText: _passwordError,
+                    onChanged: (_) {
+                      if (_passwordError != null) {
+                        setState(() => _passwordError = null);
+                      }
+                    },
+                    onSubmitted: (_) => _handleSignIn(),
+                  ),
+                  const SizedBox(height: 40),
+                  KineticButton(
+                    text: _isLoading ? 'Signing In...' : 'Sign In',
+                    isLoading: _isLoading,
+                    onPressed: _handleSignIn,
+                  ),
+                  const SizedBox(height: 32),
+                  Center(
+                    child: Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          "Don't have an account? ",
+                          style: AppTypography.bodyMedium,
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                          ),
+                          onPressed: () {
+                            ref
+                                .read(authControllerProvider.notifier)
+                                .clearSessionExpiredMessage();
+                            context.go('/signup');
+                          },
+                          child: Text(
+                            'Sign Up',
+                            style: AppTypography.bodyMedium.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

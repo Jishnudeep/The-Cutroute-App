@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
+import '../core/utils/pluralize.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/confirm_destructive.dart';
+import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
@@ -206,9 +209,9 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.settings, color: AppColors.primary),
-            tooltip: 'Settings',
+            tooltip: 'Profile and settings',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () {},
+            onPressed: () => context.push('/profile'),
           ),
           const SizedBox(width: 8),
         ],
@@ -710,9 +713,7 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                               ),
                               const SizedBox(width: 12),
                               Text(
-                                e.targetSets == 1
-                                    ? '1 set'
-                                    : '${e.targetSets} sets',
+                                pluralize(e.targetSets, 'set'),
                                 style: AppTypography.bodySmall,
                               ),
                             ],
@@ -748,6 +749,47 @@ class _ResumeCard extends ConsumerStatefulWidget {
 
 class _ResumeCardState extends ConsumerState<_ResumeCard> {
   bool _isResuming = false;
+  bool _isDiscarding = false;
+  String? _discardError;
+
+  Future<void> _confirmAndDiscard() async {
+    if (_isDiscarding) return;
+    final setCount = widget.session.sets.length;
+    final logged = setCount == 0
+        ? "You haven't logged any sets."
+        : 'You have logged ${pluralize(setCount, 'set')}.';
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Discard this workout?',
+      message: "$logged This can't be undone.",
+      confirmLabel: 'Discard workout',
+    );
+    if (!confirmed || !mounted) return;
+    await _discard();
+  }
+
+  /// Deletes the workout. On failure the card stays, with the reason and a
+  /// Try again that skips the question the person already answered.
+  Future<void> _discard() async {
+    if (_isDiscarding) return;
+    setState(() {
+      _isDiscarding = true;
+      _discardError = null;
+    });
+    try {
+      await ref.read(workoutRepositoryProvider).discard(widget.session.id);
+      ref.invalidate(activeWorkoutSessionProvider);
+    } catch (e) {
+      debugPrint('Discard workout failed: $e');
+      if (mounted) {
+        setState(() => _discardError = userMessageFor(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDiscarding = false);
+      }
+    }
+  }
 
   Routine? _findMatching(List<Routine> routines) {
     final routineId = widget.session.routineId;
@@ -801,7 +843,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
   Widget build(BuildContext context) {
     final routinesAsync = ref.watch(routineListControllerProvider);
     final setCount = widget.session.sets.length;
-    final setLabel = setCount == 1 ? '1 set logged' : '$setCount sets logged';
+    final setLabel = '${pluralize(setCount, 'set')} logged';
     final routines = routinesAsync.value;
     final routinesFailed = routinesAsync.hasError;
     final matchingRoutine = routines != null ? _findMatching(routines) : null;
@@ -811,21 +853,23 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
         (widget.session.routineId == null || matchingRoutine == null);
     final canTap = !routineMissing && !routinesFailed;
 
+    // Discard sits outside the tappable card, in its own row, so a tap meant
+    // to resume a workout can never land on it.
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
-      child: KineticCard(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.primary, width: 1.5),
-        ),
-        isInteractive: canTap,
-        onTap: canTap ? _handleTap : null,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          KineticCard(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.primary, width: 1.5),
+            ),
+            isInteractive: canTap,
+            onTap: canTap ? _handleTap : null,
+            child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -890,28 +934,28 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
                 ),
               ],
             ),
+          ),
+          if (_discardError != null) ...[
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: () async {
-                  await ref
-                      .read(workoutRepositoryProvider)
-                      .discard(widget.session.id);
-                  ref.invalidate(activeWorkoutSessionProvider);
-                },
-                child: Text(
-                  'Discard',
-                  style: AppTypography.labelLarge.copyWith(
-                    color: AppColors.error,
-                    fontWeight: FontWeight.bold,
-                  ),
+            ErrorBanner(_discardError!, onRetry: _discard),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _isDiscarding ? null : _confirmAndDiscard,
+              child: Text(
+                'Discard',
+                style: AppTypography.labelLarge.copyWith(
+                  color: _isDiscarding
+                      ? AppColors.onSurfaceVariant
+                      : AppColors.error,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

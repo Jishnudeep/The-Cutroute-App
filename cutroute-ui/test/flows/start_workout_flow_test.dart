@@ -301,6 +301,10 @@ void main() {
         // Discard still works
         await tester.tap(find.text('Discard'));
         await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(ElevatedButton, 'Discard workout'),
+        );
+        await tester.pumpAndSettle();
         verify(() => mockWorkoutRepo.discard('sess-orphan')).called(1);
       },
     );

@@ -67,6 +67,8 @@ enum ProfileActivityLevel {
 /// What the user has saved about themselves. Every field except
 /// [onboardingCompleted] can be missing.
 class Profile {
+  /// The address the person signed up with. Null when the server sent none.
+  final String? email;
   final Gender? gender;
   final int? age;
   final double? heightCm;
@@ -78,6 +80,7 @@ class Profile {
   final bool onboardingCompleted;
 
   const Profile({
+    this.email,
     this.gender,
     this.age,
     this.heightCm,
@@ -90,7 +93,9 @@ class Profile {
   });
 
   factory Profile.fromJson(Map<String, dynamic> json) {
+    final email = json['email'];
     return Profile(
+      email: email is String && email.trim().isNotEmpty ? email.trim() : null,
       gender: Gender.fromWire(json['gender']),
       age: (json['age'] as num?)?.toInt(),
       heightCm: (json['height_cm'] as num?)?.toDouble(),

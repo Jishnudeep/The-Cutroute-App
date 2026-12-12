@@ -12,6 +12,17 @@ class KineticInput extends StatefulWidget {
   final String? Function(String?)? validator;
   final ValueChanged<String>? onChanged;
 
+  /// Shown under the field in the error colour while it is not null.
+  final String? errorText;
+
+  /// For example [AutofillHints.email] or [AutofillHints.newPassword]. Wrap the
+  /// form in an [AutofillGroup] so the phone can offer saved values.
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
+
+  /// Called when the keyboard's action key (Next, Done) is pressed.
+  final ValueChanged<String>? onSubmitted;
+
   const KineticInput({
     super.key,
     this.label = "",
@@ -22,6 +33,10 @@ class KineticInput extends StatefulWidget {
     this.obscureText = false,
     this.validator,
     this.onChanged,
+    this.errorText,
+    this.autofillHints,
+    this.textInputAction,
+    this.onSubmitted,
   });
 
   @override
@@ -31,6 +46,7 @@ class KineticInput extends StatefulWidget {
 class _KineticInputState extends State<KineticInput> {
   final FocusNode _focusNode = FocusNode();
   bool _isFocused = false;
+  late bool _obscured = widget.obscureText;
 
   @override
   void initState() {
@@ -47,6 +63,8 @@ class _KineticInputState extends State<KineticInput> {
     _focusNode.dispose();
     super.dispose();
   }
+
+  bool get _isEmail => widget.keyboardType == TextInputType.emailAddress;
 
   @override
   Widget build(BuildContext context) {
@@ -81,12 +99,35 @@ class _KineticInputState extends State<KineticInput> {
             controller: widget.controller,
             focusNode: _focusNode,
             keyboardType: widget.keyboardType,
-            obscureText: widget.obscureText,
+            obscureText: _obscured,
             validator: widget.validator,
             onChanged: widget.onChanged,
+            autofillHints: widget.autofillHints,
+            textInputAction: widget.textInputAction,
+            onFieldSubmitted: widget.onSubmitted,
+            // Passwords and email addresses are not words to correct or learn.
+            autocorrect: !widget.obscureText && !_isEmail,
+            enableSuggestions: !widget.obscureText,
             style: AppTypography.bodyLarge,
             decoration: InputDecoration(
               hintText: widget.placeholder ?? widget.hintText,
+              errorText: widget.errorText,
+              suffixIcon: widget.obscureText
+                  ? IconButton(
+                      icon: Icon(
+                        _obscured
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: AppColors.onSurfaceVariant,
+                      ),
+                      tooltip: _obscured ? 'Show password' : 'Hide password',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () => setState(() => _obscured = !_obscured),
+                    )
+                  : null,
             ),
           ),
         ),

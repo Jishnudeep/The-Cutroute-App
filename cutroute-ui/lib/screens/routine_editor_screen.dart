@@ -89,6 +89,26 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     }
   }
 
+  /// Removes at once, then offers Undo, which puts the exercise back in the
+  /// same position with the same targets.
+  void _removeExercise(int index) {
+    final notifier = ref.read(routineEditorControllerProvider.notifier);
+    final removed = notifier.removeAt(index);
+    if (removed == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Removed ${removed.name ?? 'exercise'}'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () => notifier.insertAt(index, removed),
+        ),
+      ),
+    );
+  }
+
   String? _saveDisabledReason(RoutineDraft draft) {
     final missingName = draft.name.trim().isEmpty;
     final missingExercises = draft.exercises.isEmpty;
@@ -240,9 +260,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       key: ValueKey(item.exerciseId + index.toString()),
                       index: index,
                       exercise: item,
-                      onDelete: () => ref
-                          .read(routineEditorControllerProvider.notifier)
-                          .removeAt(index),
+                      onDelete: () => _removeExercise(index),
                       onTargetChanged:
                           ({sets, repsMin, repsMax, startWeightKg}) => ref
                               .read(routineEditorControllerProvider.notifier)

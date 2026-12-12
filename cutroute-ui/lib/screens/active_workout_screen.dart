@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/utils/pluralize.dart';
+import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/number_stepper.dart';
 import '../features/workouts/active_workout_controller.dart';
@@ -106,130 +108,30 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       (sum, e) => sum + e.logged.length,
     );
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surfaceContainer,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) {
-        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.9;
-        final loggedLabel = totalLogged == 1
-            ? 'You currently have 1 set logged.'
-            : 'You currently have $totalLogged sets logged.';
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 20),
-                      decoration: BoxDecoration(
-                        color: AppColors.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  Text(
-                    'End Workout?',
-                    style: AppTypography.titleLarge,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    loggedLabel,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () async {
-                      Navigator.of(sheetContext).pop();
-                      try {
-                        final finishResult = await ref
-                            .read(activeWorkoutControllerProvider.notifier)
-                            .finish();
-                        _redirectScheduled = true;
-                        if (context.mounted) {
-                          context.go('/workout-feedback', extra: finishResult);
-                        }
-                      } catch (e) {
-                        debugPrint('Finish workout failed: $e');
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(userMessageFor(e))),
-                          );
-                        }
-                      }
-                    },
-                    child: Text(
-                      'Finish workout',
-                      style: AppTypography.labelLarge.copyWith(
-                        color: AppColors.onPrimary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      side: const BorderSide(color: AppColors.outlineVariant),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: Text(
-                      'Keep going',
-                      style: AppTypography.labelLarge.copyWith(
-                        color: AppColors.onSurface,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      foregroundColor: AppColors.error,
-                    ),
-                    onPressed: () async {
-                      Navigator.of(sheetContext).pop();
-                      await ref
-                          .read(activeWorkoutControllerProvider.notifier)
-                          .discard();
-                      _redirectScheduled = true;
-                      if (context.mounted) {
-                        context.go('/');
-                      }
-                    },
-                    child: const Text('Discard workout'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (sheetContext) => _EndWorkoutSheet(
+        totalLogged: totalLogged,
+        onFinished: (finishResult) {
+          _redirectScheduled = true;
+          Navigator.of(sheetContext).pop();
+          if (context.mounted) {
+            context.go('/workout-feedback', extra: finishResult);
+          }
+        },
+        onDiscarded: () {
+          _redirectScheduled = true;
+          Navigator.of(sheetContext).pop();
+          if (context.mounted) {
+            context.go('/');
+          }
+        },
+      ),
     );
   }
 
@@ -276,8 +178,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final maxWeight = sets
         .map((s) => s.weightKg)
         .reduce((a, b) => a > b ? a : b);
-    final unit = sets.length == 1 ? 'set' : 'sets';
-    return 'Last time: ${sets.length} $unit up to ${_formatWeight(maxWeight)} kg';
+    return 'Last time: ${pluralize(sets.length, 'set')} up to ${_formatWeight(maxWeight)} kg';
   }
 
   @override
@@ -816,6 +717,226 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The "End Workout?" sheet. It stays open while a request runs (spinner on
+/// the button, nothing else tappable), shows a plain message with Try again if
+/// the request fails, and only closes once the server has said yes.
+class _EndWorkoutSheet extends ConsumerStatefulWidget {
+  final int totalLogged;
+  final void Function(FinishResult result) onFinished;
+  final VoidCallback onDiscarded;
+
+  const _EndWorkoutSheet({
+    required this.totalLogged,
+    required this.onFinished,
+    required this.onDiscarded,
+  });
+
+  @override
+  ConsumerState<_EndWorkoutSheet> createState() => _EndWorkoutSheetState();
+}
+
+enum _SheetAction { finish, discard }
+
+class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
+  _SheetAction? _running;
+  _SheetAction? _failed;
+  String? _errorMessage;
+
+  Future<void> _finish() async {
+    if (_running != null) return;
+    setState(() {
+      _running = _SheetAction.finish;
+      _errorMessage = null;
+    });
+    try {
+      final result = await ref
+          .read(activeWorkoutControllerProvider.notifier)
+          .finish();
+      // The sheet is about to close; no need to reset the spinner.
+      widget.onFinished(result);
+    } catch (e) {
+      debugPrint('Finish workout failed: $e');
+      if (mounted) {
+        setState(() {
+          _running = null;
+          _failed = _SheetAction.finish;
+          _errorMessage = userMessageFor(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmAndDiscard() async {
+    if (_running != null) return;
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Discard this workout?',
+      message: widget.totalLogged == 0
+          ? "You haven't logged any sets. This can't be undone."
+          : "You have logged ${pluralize(widget.totalLogged, 'set')}. "
+                "This can't be undone.",
+      confirmLabel: 'Discard workout',
+    );
+    if (!confirmed || !mounted) return;
+    await _discard();
+  }
+
+  Future<void> _discard() async {
+    if (_running != null) return;
+    setState(() {
+      _running = _SheetAction.discard;
+      _errorMessage = null;
+    });
+    try {
+      await ref.read(activeWorkoutControllerProvider.notifier).discard();
+      widget.onDiscarded();
+    } catch (e) {
+      debugPrint('Discard workout failed: $e');
+      if (mounted) {
+        setState(() {
+          _running = null;
+          _failed = _SheetAction.discard;
+          _errorMessage = userMessageFor(e);
+        });
+      }
+    }
+  }
+
+  void _retry() {
+    if (_failed == _SheetAction.discard) {
+      _discard();
+    } else {
+      _finish();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
+    final busy = _running != null;
+    final loggedLabel =
+        'You currently have ${pluralize(widget.totalLogged, 'set')} logged.';
+    return PopScope(
+      canPop: !busy,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 20),
+                    decoration: BoxDecoration(
+                      color: AppColors.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                Text(
+                  'End Workout?',
+                  style: AppTypography.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  loggedLabel,
+                  style: AppTypography.bodyMedium.copyWith(
+                    color: AppColors.onSurfaceVariant,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 16),
+                  ErrorBanner(_errorMessage!, onRetry: _retry),
+                ],
+                const SizedBox(height: 24),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.onPrimary,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: busy ? null : _finish,
+                  child: _running == _SheetAction.finish
+                      ? Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            const SizedBox(width: 12),
+                            Flexible(
+                              child: Text(
+                                'Finishing...',
+                                style: AppTypography.labelLarge.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : Text(
+                          'Finish workout',
+                          style: AppTypography.labelLarge.copyWith(
+                            color: AppColors.onPrimary,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: const BorderSide(color: AppColors.outlineVariant),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: busy ? null : () => Navigator.of(context).pop(),
+                  child: Text(
+                    'Keep going',
+                    style: AppTypography.labelLarge.copyWith(
+                      color: AppColors.onSurface,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: AppColors.error,
+                  ),
+                  onPressed: busy ? null : _confirmAndDiscard,
+                  child: _running == _SheetAction.discard
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Discard workout'),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

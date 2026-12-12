@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/utils/pluralize.dart';
 import '../features/workouts/active_workout_controller.dart';
 
 class WorkoutOverviewSheet extends StatelessWidget {
@@ -135,7 +136,7 @@ class WorkoutOverviewSheet extends StatelessWidget {
                           ),
                         ),
                         trailing: Text(
-                          '${prog.logged.length}/${prog.exercise.targetSets} sets',
+                          '${prog.logged.length}/${pluralize(prog.exercise.targetSets, 'set')}',
                           style: AppTypography.metricSmall.copyWith(
                             fontSize: 14,
                             color: isDone

@@ -399,6 +399,26 @@ class ApiClient {
     }
   }
 
+  /// Tells the server to end a session that has already been cleared on this
+  /// device. Sends [accessToken] by hand on a client without the sign-in queue
+  /// or the session-expired handling: the person is already signed out here,
+  /// so a 401 from this call must not show "Your session ended".
+  Future<void> postSignOut(String accessToken) async {
+    try {
+      await _runWithDeadline<dynamic>(
+        _bareDio.options,
+        hasBody: false,
+        call: (cancelToken) => _bareDio.post<dynamic>(
+          '/api/auth/signout',
+          options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+          cancelToken: cancelToken,
+        ),
+      );
+    } catch (e) {
+      throw _extractApiException(e);
+    }
+  }
+
   Future<Map<String, dynamic>> putJson(String path, Object? body) async {
     try {
       final res = await _runWithDeadline<dynamic>(

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
@@ -39,6 +40,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
   int _selectedRpe = 7;
   final TextEditingController _notesController = TextEditingController();
   bool _isSaving = false;
+  bool _isDiscarding = false;
   String? _errorMessage;
 
   @override
@@ -189,11 +191,41 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
     }
   }
 
+  Future<void> _confirmAndDiscardEmptyWorkout() async {
+    if (_isDiscarding) return;
+    final confirmed = await confirmDestructive(
+      context,
+      title: 'Discard this workout?',
+      message: "You didn't log any sets. This can't be undone.",
+      confirmLabel: 'Discard workout',
+    );
+    if (!confirmed || !mounted) return;
+    await _discardEmptyWorkout();
+  }
+
+  /// Deletes the empty workout. On failure the screen stays and says why.
   Future<void> _discardEmptyWorkout() async {
-    final repo = ref.read(workoutRepositoryProvider);
-    await repo.discard(widget.finishResult.session.id);
-    if (mounted) {
-      _navigateAway();
+    if (_isDiscarding) return;
+    setState(() {
+      _isDiscarding = true;
+      _errorMessage = null;
+    });
+    try {
+      await ref
+          .read(workoutRepositoryProvider)
+          .discard(widget.finishResult.session.id);
+      if (mounted) {
+        _navigateAway();
+      }
+    } catch (e) {
+      debugPrint('Discard workout failed: $e');
+      if (mounted) {
+        setState(() => _errorMessage = userMessageFor(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isDiscarding = false);
+      }
     }
   }
 
@@ -272,14 +304,21 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                       '${result.durationMinutes}',
                       'min',
                     ),
-                    _buildMetricColumn('SETS', '${result.setsLogged}', 'sets'),
+                    _buildMetricColumn(
+                      'SETS',
+                      '${result.setsLogged}',
+                      result.setsLogged == 1 ? 'set' : 'sets',
+                    ),
                   ],
                 ),
               ),
               const SizedBox(height: 32),
 
               if (_errorMessage != null) ...[
-                ErrorBanner(_errorMessage!),
+                ErrorBanner(
+                  _errorMessage!,
+                  onRetry: isZeroSets ? _discardEmptyWorkout : null,
+                ),
                 const SizedBox(height: 24),
               ],
 
@@ -322,7 +361,9 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                           foregroundColor: AppColors.error,
                           minimumSize: const Size(double.infinity, 50),
                         ),
-                        onPressed: _discardEmptyWorkout,
+                        onPressed: _isDiscarding
+                            ? null
+                            : _confirmAndDiscardEmptyWorkout,
                         child: const Text('Discard workout'),
                       ),
                     ],

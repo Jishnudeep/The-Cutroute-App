@@ -11,6 +11,7 @@ import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
 import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/onboarding_screen.dart';
+import '../../screens/profile_screen.dart';
 import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
@@ -27,7 +28,8 @@ String? computeRedirect(
   final isPublic =
       currentPath == '/' ||
       currentPath == '/signin' ||
-      currentPath == '/signup';
+      currentPath == '/signup' ||
+      currentPath == '/confirm-email';
 
   if (authState == AuthState.signedOut) {
     if (!isPublic) {
@@ -66,7 +68,11 @@ List<RouteBase> get appRoutes => [
   GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
   GoRoute(
     path: '/confirm-email',
-    builder: (context, state) => const ConfirmEmailScreen(),
+    // The address comes in `extra` (never the URL); without it the screen
+    // falls back to wording that needs no address.
+    builder: (context, state) => ConfirmEmailScreen(
+      email: state.extra is String ? state.extra as String : null,
+    ),
   ),
   GoRoute(
     path: '/onboarding',
@@ -114,6 +120,7 @@ List<RouteBase> get appRoutes => [
       return WorkoutFeedbackScreen(finishResult: finishResult);
     },
   ),
+  GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
   GoRoute(
     path: '/muscle-recovery',
     builder: (context, state) => const MuscleRecoveryScreen(),

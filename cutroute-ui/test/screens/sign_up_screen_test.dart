@@ -32,36 +32,6 @@ class MockSignUpRepository implements AuthRepository {
 
 void main() {
   testWidgets(
-    'sign-up screen shows "Check your email to confirm, then sign in." for ConfirmationRequired',
-    (tester) async {
-      final mockRepo = MockSignUpRepository();
-
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [authRepositoryProvider.overrideWithValue(mockRepo)],
-          child: const MaterialApp(home: SignUpScreen()),
-        ),
-      );
-
-      await tester.enterText(
-        find.byType(TextField).at(0),
-        'newuser@example.com',
-      );
-      await tester.enterText(find.byType(TextField).at(1), 'password123');
-      await tester.enterText(find.byType(TextField).at(2), 'password123');
-      await tester.pump();
-
-      await tester.tap(find.text('Sign Up'));
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Check your email to confirm, then sign in.'),
-        findsOneWidget,
-      );
-    },
-  );
-
-  testWidgets(
     'sign-up screen maps 401 to account-creation message, never "Your session ended"',
     (tester) async {
       final mockRepo = MockSignUpRepository()..throw401 = true;

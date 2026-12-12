@@ -44,10 +44,27 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
     );
   }
 
-  void removeAt(int index) {
-    if (index < 0 || index >= state.exercises.length) return;
+  /// Removes the exercise at [index] and returns it (so the screen can offer
+  /// Undo), or null when there is nothing at that index.
+  RoutineExerciseDraft? removeAt(int index) {
+    if (index < 0 || index >= state.exercises.length) return null;
     final list = List<RoutineExerciseDraft>.from(state.exercises);
-    list.removeAt(index);
+    final removed = list.removeAt(index);
+    final reordered = [
+      for (int i = 0; i < list.length; i++) list[i].copyWith(sortOrder: i + 1),
+    ];
+    state = RoutineDraft(
+      name: state.name,
+      notes: state.notes,
+      exercises: reordered,
+    );
+    return removed;
+  }
+
+  /// Puts [exercise] back at [index] (clamped to the end), keeping its targets.
+  void insertAt(int index, RoutineExerciseDraft exercise) {
+    final list = List<RoutineExerciseDraft>.from(state.exercises);
+    list.insert(index.clamp(0, list.length), exercise);
     final reordered = [
       for (int i = 0; i < list.length; i++) list[i].copyWith(sortOrder: i + 1),
     ];

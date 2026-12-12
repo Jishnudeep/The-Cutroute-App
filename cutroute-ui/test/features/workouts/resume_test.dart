@@ -80,6 +80,12 @@ void main() {
         // Tap Discard
         await tester.tap(find.text('Discard'));
         await tester.pumpAndSettle();
+        // Discarding asks first; nothing is deleted until the second tap.
+        verifyNever(() => mockWorkoutRepo.discard(any()));
+        await tester.tap(
+          find.widgetWithText(ElevatedButton, 'Discard workout'),
+        );
+        await tester.pumpAndSettle();
 
         verify(() => mockWorkoutRepo.discard('sess-active-1')).called(1);
       },

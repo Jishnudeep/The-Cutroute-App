@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
@@ -125,15 +126,24 @@ class DefaultAuthRepository implements AuthRepository {
     }
   }
 
+  /// Clears the tokens on this device first and returns, so signing out never
+  /// waits for the network. The server is told afterwards, in the background;
+  /// if that fails it is only logged (the tokens are already gone here).
   @override
   Future<void> signOut() async {
+    Tokens? tokens;
     try {
-      await _client.postJson('/api/auth/signout', null);
-    } catch (_) {
-      // Backend signout error tolerated
-    } finally {
-      await _tokenStore.clear();
+      tokens = await _tokenStore.read();
+    } catch (error) {
+      debugPrint('Reading tokens before sign-out failed: $error');
     }
+    await _tokenStore.clear();
+    if (tokens == null || tokens.access.isEmpty) return;
+    unawaited(
+      _client.postSignOut(tokens.access).catchError((Object error) {
+        debugPrint('Server sign-out failed: $error');
+      }),
+    );
   }
 }
 

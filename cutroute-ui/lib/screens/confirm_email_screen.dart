@@ -55,8 +55,8 @@ class ConfirmEmailScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     email != null && email!.isNotEmpty
-                        ? 'We sent a confirmation link to $email. Please click the link in your email to activate your account.'
-                        : 'We sent a confirmation link to your email address. Please verify your email to log in.',
+                        ? 'We sent a confirmation link to $email. Open the link in that email, then come back and sign in.'
+                        : 'We sent a confirmation link to your email address. Open the link in that email, then come back and sign in.',
                     style: AppTypography.bodyMedium.copyWith(
                       color: AppColors.onSurfaceVariant,
                     ),
@@ -64,7 +64,7 @@ class ConfirmEmailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 32),
                   KineticButton(
-                    text: 'Back to Sign In',
+                    text: 'Back to sign in',
                     onPressed: () => context.go('/signin'),
                   ),
                 ],
