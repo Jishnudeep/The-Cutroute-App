@@ -3,19 +3,43 @@ import 'auth_repository.dart';
 
 enum AuthState { unknown, signedOut, signedIn }
 
+class SessionExpiredMessageNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void setMessage(String? message) {
+    state = message;
+  }
+}
+
+final sessionExpiredMessageProvider =
+    NotifierProvider<SessionExpiredMessageNotifier, String?>(
+      SessionExpiredMessageNotifier.new,
+    );
+
 class AuthController extends Notifier<AuthState> {
   @override
   AuthState build() {
     return AuthState.unknown;
   }
 
+  String? get sessionExpiredMessage => ref.read(sessionExpiredMessageProvider);
+
+  void clearSessionExpiredMessage() {
+    ref.read(sessionExpiredMessageProvider.notifier).setMessage(null);
+  }
+
   Future<void> restore() async {
     final repo = ref.read(authRepositoryProvider);
-    final ok = await repo.restore();
-    state = ok ? AuthState.signedIn : AuthState.signedOut;
+    final result = await repo.restore();
+    state = switch (result) {
+      RestoreResult.signedIn || RestoreResult.unreachable => AuthState.signedIn,
+      RestoreResult.signedOut => AuthState.signedOut,
+    };
   }
 
   Future<void> signIn(String email, String password) async {
+    clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
     await repo.signIn(email, password);
     state = AuthState.signedIn;
@@ -33,12 +57,18 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
     await repo.signOut();
     state = AuthState.signedOut;
   }
 
-  void handleSignedOut() {
+  void handleSignedOut({bool sessionExpired = false}) {
+    if (sessionExpired) {
+      ref
+          .read(sessionExpiredMessageProvider.notifier)
+          .setMessage('Your session ended. Please sign in again.');
+    }
     state = AuthState.signedOut;
   }
 }

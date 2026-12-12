@@ -6,14 +6,14 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 
 class FakeAuthRepository implements AuthRepository {
   final TokenStore _tokenStore;
-  final bool canRestore;
+  final RestoreResult restoreResult;
   final AuthResult signUpResult;
   bool signOutCalled = false;
   String? lastSignedInEmail;
 
   FakeAuthRepository({
     TokenStore? tokenStore,
-    this.canRestore = false,
+    this.restoreResult = RestoreResult.signedOut,
     this.signUpResult = const ConfirmationRequired(email: 'user@example.com'),
   }) : _tokenStore = tokenStore ?? InMemoryTokenStore();
 
@@ -21,8 +21,8 @@ class FakeAuthRepository implements AuthRepository {
   TokenStore get tokenStore => _tokenStore;
 
   @override
-  Future<bool> restore() async {
-    return canRestore;
+  Future<RestoreResult> restore() async {
+    return restoreResult;
   }
 
   @override
@@ -46,7 +46,9 @@ void main() {
     test(
       'restore with stored tokens and successful profile fetch moves state to signedIn',
       () async {
-        final fakeRepo = FakeAuthRepository(canRestore: true);
+        final fakeRepo = FakeAuthRepository(
+          restoreResult: RestoreResult.signedIn,
+        );
         final container = ProviderContainer(
           overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
         );
@@ -58,8 +60,24 @@ void main() {
       },
     );
 
+    test('restore returning unreachable moves state to signedIn', () async {
+      final fakeRepo = FakeAuthRepository(
+        restoreResult: RestoreResult.unreachable,
+      );
+      final container = ProviderContainer(
+        overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(authControllerProvider), AuthState.unknown);
+      await container.read(authControllerProvider.notifier).restore();
+      expect(container.read(authControllerProvider), AuthState.signedIn);
+    });
+
     test('restore with no tokens moves state to signedOut', () async {
-      final fakeRepo = FakeAuthRepository(canRestore: false);
+      final fakeRepo = FakeAuthRepository(
+        restoreResult: RestoreResult.signedOut,
+      );
       final container = ProviderContainer(
         overrides: [authRepositoryProvider.overrideWithValue(fakeRepo)],
       );

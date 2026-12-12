@@ -29,7 +29,29 @@ Future<String> defaultTimezoneProvider() async {
   }
 }
 
+class _DelegatingHttpClientAdapter implements HttpClientAdapter {
+  final HttpClientAdapter Function() _getAdapter;
+
+  _DelegatingHttpClientAdapter(this._getAdapter);
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) => _getAdapter().fetch(options, requestStream, cancelFuture);
+
+  @override
+  void close({bool force = false}) {}
+}
+
 class ApiClient {
+  static const Duration connectTimeout = Duration(seconds: 10);
+  static const Duration sendTimeout = Duration(seconds: 20);
+  static const Duration receiveTimeout = Duration(seconds: 20);
+
+  static final Object _timeoutSentinel = Object();
+
   final Dio dio;
   final TokenStore store;
   final Future<Tokens> Function(String refresh) refresh;
@@ -38,6 +60,19 @@ class ApiClient {
 
   Future<Tokens>? _refreshFuture;
   Future<String>? _timezoneFuture;
+
+  late final Dio _bareDio =
+      Dio(
+          BaseOptions(
+            baseUrl: dio.options.baseUrl,
+            connectTimeout: dio.options.connectTimeout,
+            sendTimeout: dio.options.sendTimeout,
+            receiveTimeout: dio.options.receiveTimeout,
+          ),
+        )
+        ..httpClientAdapter = _DelegatingHttpClientAdapter(
+          () => dio.httpClientAdapter,
+        );
 
   Future<String> _resolveTimezone() {
     return _timezoneFuture ??= _timezoneProvider();
@@ -54,6 +89,121 @@ class ApiClient {
            timezoneProvider ??
            (timezone != null ? () async => timezone : defaultTimezoneProvider) {
     _setupInterceptors();
+  }
+
+  static String? _extractDetail(dynamic data) {
+    if (data is Map && data['detail'] != null) {
+      final detail = data['detail'];
+      if (detail is String) {
+        final trimmed = detail.trim();
+        return trimmed.isEmpty ? null : trimmed;
+      }
+      if (detail is List) {
+        final messages = detail
+            .whereType<Map>()
+            .map((item) => item['msg']?.toString().trim())
+            .where((msg) => msg != null && msg.isNotEmpty)
+            .cast<String>()
+            .toList();
+        if (messages.isNotEmpty) {
+          return messages.join('. ');
+        }
+        return null;
+      }
+      return detail.toString();
+    }
+    return null;
+  }
+
+  static ApiException buildApiException(DioException error) {
+    if (error.error is ApiException) {
+      return error.error as ApiException;
+    }
+    if (error.type == DioExceptionType.cancel &&
+        identical(error.error, _timeoutSentinel)) {
+      return const ApiException.timeout();
+    }
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return const ApiException.timeout();
+    }
+    if (error.type == DioExceptionType.connectionError) {
+      return const ApiException.offline();
+    }
+    final response = error.response;
+    if (response == null) {
+      if (error.type == DioExceptionType.cancel) {
+        return ApiException(
+          0,
+          error.message ?? 'Cancelled',
+          kind: ApiErrorKind.unknown,
+        );
+      }
+      return const ApiException.offline();
+    }
+    final status = response.statusCode ?? 500;
+    final detail = _extractDetail(response.data);
+    final fallback =
+        detail ?? response.statusMessage ?? error.message ?? 'Request failed';
+    if (status == 401) {
+      return ApiException.unauthorized(detail ?? 'Unauthorized');
+    }
+    if (status == 400 || status == 422) {
+      return ApiException.validation(
+        detail ?? 'Please check what you entered and try again.',
+        statusCode: status,
+      );
+    }
+    if (status >= 500) {
+      return ApiException.server(fallback, status);
+    }
+    return ApiException(status, fallback, kind: ApiErrorKind.unknown);
+  }
+
+  static Duration? _deadlineFor(BaseOptions options, {bool hasBody = false}) {
+    final connect = options.connectTimeout ?? Duration.zero;
+    final send = hasBody
+        ? (options.sendTimeout ?? Duration.zero)
+        : Duration.zero;
+    final receive = options.receiveTimeout ?? Duration.zero;
+    final total = connect + send + receive;
+    return total > Duration.zero ? total : null;
+  }
+
+  static Future<Response<T>> postWithTimeout<T>(
+    Dio targetDio,
+    String path, {
+    Object? data,
+  }) {
+    return _runWithDeadline<T>(
+      targetDio.options,
+      hasBody: data != null,
+      call: (cancelToken) =>
+          targetDio.post<T>(path, data: data, cancelToken: cancelToken),
+    );
+  }
+
+  static Future<Response<T>> _runWithDeadline<T>(
+    BaseOptions options, {
+    required bool hasBody,
+    required Future<Response<T>> Function(CancelToken? cancelToken) call,
+  }) async {
+    final deadline = _deadlineFor(options, hasBody: hasBody);
+    if (deadline == null) {
+      return call(null);
+    }
+    final cancelToken = CancelToken();
+    final timer = Timer(deadline, () {
+      if (!cancelToken.isCancelled) {
+        cancelToken.cancel(_timeoutSentinel);
+      }
+    });
+    try {
+      return await call(cancelToken);
+    } finally {
+      timer.cancel();
+    }
   }
 
   void _setupInterceptors() {
@@ -100,9 +250,23 @@ class ApiClient {
                   'Bearer ${newTokens.access}';
               reqOptions.headers['X-Timezone'] = await _resolveTimezone();
 
-              final retryResponse = await dio.fetch<dynamic>(reqOptions);
-              return handler.resolve(retryResponse);
-            } catch (_) {
+              try {
+                // Retry on a bare Dio so a second 401 never re-enters this queue.
+                final retryResponse = await _bareDio.fetch<dynamic>(reqOptions);
+                return handler.resolve(retryResponse);
+              } on DioException catch (retryError) {
+                final retryStatus = retryError.response?.statusCode;
+                if (retryStatus == 401 || retryStatus == 403) {
+                  await _handleSignOut();
+                }
+                return handler.reject(_wrapException(retryError));
+              }
+            } catch (refreshError) {
+              if (_isTransientRefreshError(refreshError)) {
+                return handler.reject(
+                  _wrapRefreshError(refreshError, error.requestOptions),
+                );
+              }
               await _handleSignOut();
               return handler.reject(_wrapException(error));
             }
@@ -111,6 +275,37 @@ class ApiClient {
           return handler.reject(_wrapException(error));
         },
       ),
+    );
+  }
+
+  bool _isTransientRefreshError(Object error) {
+    final ApiException apiEx;
+    if (error is ApiException) {
+      apiEx = error;
+    } else if (error is DioException) {
+      apiEx = buildApiException(error);
+    } else {
+      return false;
+    }
+    return apiEx.kind == ApiErrorKind.offline ||
+        apiEx.kind == ApiErrorKind.timeout ||
+        apiEx.kind == ApiErrorKind.server;
+  }
+
+  DioException _wrapRefreshError(
+    Object refreshError,
+    RequestOptions requestOptions,
+  ) {
+    if (refreshError is DioException) {
+      return _wrapException(refreshError);
+    }
+    final apiEx = refreshError is ApiException
+        ? refreshError
+        : ApiException(0, refreshError.toString(), kind: ApiErrorKind.unknown);
+    return DioException(
+      requestOptions: requestOptions,
+      error: apiEx,
+      message: apiEx.message,
     );
   }
 
@@ -137,38 +332,22 @@ class ApiClient {
   }
 
   DioException _wrapException(DioException error) {
-    final status = error.response?.statusCode ?? 500;
-    String message = error.message ?? 'Unknown error';
-    final data = error.response?.data;
-    if (data is Map && data['detail'] != null) {
-      message = data['detail'].toString();
-    } else if (error.response?.statusMessage != null) {
-      message = error.response!.statusMessage!;
-    }
+    final apiException = buildApiException(error);
     return DioException(
       requestOptions: error.requestOptions,
       response: error.response,
       type: error.type,
-      error: ApiException(status, message),
-      message: message,
+      error: apiException,
+      message: apiException.message,
     );
   }
 
   ApiException _extractApiException(dynamic error) {
     if (error is ApiException) return error;
     if (error is DioException) {
-      if (error.error is ApiException) {
-        return error.error as ApiException;
-      }
-      final status = error.response?.statusCode ?? 500;
-      final data = error.response?.data;
-      String message = error.message ?? 'Network error';
-      if (data is Map && data['detail'] != null) {
-        message = data['detail'].toString();
-      }
-      return ApiException(status, message);
+      return buildApiException(error);
     }
-    return ApiException(500, error.toString());
+    return ApiException(0, error.toString(), kind: ApiErrorKind.unknown);
   }
 
   Future<Map<String, dynamic>> getJson(
@@ -176,7 +355,15 @@ class ApiClient {
     Map<String, dynamic>? query,
   }) async {
     try {
-      final res = await dio.get<dynamic>(path, queryParameters: query);
+      final res = await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: false,
+        call: (cancelToken) => dio.get<dynamic>(
+          path,
+          queryParameters: query,
+          cancelToken: cancelToken,
+        ),
+      );
       if (res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
       } else if (res.data is Map) {
@@ -190,7 +377,12 @@ class ApiClient {
 
   Future<Map<String, dynamic>> postJson(String path, Object? body) async {
     try {
-      final res = await dio.post<dynamic>(path, data: body);
+      final res = await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: body != null,
+        call: (cancelToken) =>
+            dio.post<dynamic>(path, data: body, cancelToken: cancelToken),
+      );
       if (res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
       } else if (res.data is Map) {
@@ -204,7 +396,12 @@ class ApiClient {
 
   Future<Map<String, dynamic>> putJson(String path, Object? body) async {
     try {
-      final res = await dio.put<dynamic>(path, data: body);
+      final res = await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: body != null,
+        call: (cancelToken) =>
+            dio.put<dynamic>(path, data: body, cancelToken: cancelToken),
+      );
       if (res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
       } else if (res.data is Map) {
@@ -218,7 +415,12 @@ class ApiClient {
 
   Future<void> delete(String path) async {
     try {
-      await dio.delete<dynamic>(path);
+      await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: false,
+        call: (cancelToken) =>
+            dio.delete<dynamic>(path, cancelToken: cancelToken),
+      );
     } catch (e) {
       throw _extractApiException(e);
     }
@@ -234,7 +436,17 @@ final timezoneProvider = Provider<TimezoneProvider>((ref) {
 });
 
 final apiClientProvider = Provider<ApiClient>((ref) {
-  final dio = Dio(BaseOptions(baseUrl: ApiConfig.baseUrl));
+  final baseOptions = BaseOptions(
+    baseUrl: ApiConfig.baseUrl,
+    connectTimeout: ApiClient.connectTimeout,
+    sendTimeout: ApiClient.sendTimeout,
+    receiveTimeout: ApiClient.receiveTimeout,
+  );
+  final dio = Dio(baseOptions);
+  final refreshDio = Dio(baseOptions)
+    ..httpClientAdapter = _DelegatingHttpClientAdapter(
+      () => dio.httpClientAdapter,
+    );
   final store = ref.watch(tokenStoreProvider);
   final getTimezone = ref.watch(timezoneProvider);
   return ApiClient(
@@ -242,10 +454,10 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     store: store,
     timezoneProvider: getTimezone,
     refresh: (refresh) async {
-      final response = await dio.post<Map<String, dynamic>>(
+      final response = await ApiClient.postWithTimeout<Map<String, dynamic>>(
+        refreshDio,
         '/api/auth/refresh',
         data: {'refresh_token': refresh},
-        options: Options(headers: {'_skipAuth': true}),
       );
       final data = response.data!;
       return Tokens(
@@ -254,7 +466,9 @@ final apiClientProvider = Provider<ApiClient>((ref) {
       );
     },
     onSignedOut: () {
-      ref.read(authControllerProvider.notifier).handleSignedOut();
+      ref
+          .read(authControllerProvider.notifier)
+          .handleSignedOut(sessionExpired: true);
     },
   );
 });

@@ -45,7 +45,12 @@ void main() {
         await tester.pumpWidget(createTestWidget());
         await tester.pumpAndSettle();
 
-        expect(find.text('Failed to fetch routines'), findsOneWidget);
+        expect(
+          find.text(
+            'Something went wrong on our side. Please try again in a moment.',
+          ),
+          findsOneWidget,
+        );
         expect(find.text('Try again'), findsOneWidget);
 
         // Verify retry

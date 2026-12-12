@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
@@ -74,13 +75,10 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         }
       }
     } catch (e) {
+      debugPrint('Sign up failed: $e');
       if (mounted) {
         setState(() {
-          if (e is ApiException) {
-            _errorMessage = e.message;
-          } else {
-            _errorMessage = 'Sign up failed. Please try again.';
-          }
+          _errorMessage = userMessageFor(e);
         });
       }
     } finally {
@@ -170,27 +168,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   const SizedBox(height: 16),
                 ],
                 if (_errorMessage != null) ...[
-                  KineticCard(
-                    decoration: BoxDecoration(
-                      color: AppColors.errorContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline, color: AppColors.error),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.onError,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ErrorBanner(_errorMessage!),
                   const SizedBox(height: 16),
                 ],
                 KineticInput(

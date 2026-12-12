@@ -441,6 +441,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     }
 
     // Start rest timer
+    final wasRestActive = _timer.isActive;
     _timer.start(60);
 
     // Set optimistic state
@@ -465,8 +466,23 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
         state = AsyncData(updatedState.copyWith(isLogging: false, error: null));
       }
     } catch (e) {
-      // Rollback optimistic add, keep error and pending clientId for retry
-      state = AsyncData(current.copyWith(isLogging: false, error: e));
+      debugPrint('Log set failed: $e');
+      if (!wasRestActive) {
+        _timer.stop();
+      }
+      // Rollback optimistic set add and keep any stepper edits the user made.
+      final latest = state.value;
+      final keepLatestSteppers =
+          latest != null && latest.currentIndex == current.currentIndex;
+      state = AsyncData(
+        current.copyWith(
+          weightKg: keepLatestSteppers ? latest.weightKg : current.weightKg,
+          reps: keepLatestSteppers ? latest.reps : current.reps,
+          rest: wasRestActive && latest != null ? latest.rest : current.rest,
+          isLogging: false,
+          error: e,
+        ),
+      );
     }
   }
 

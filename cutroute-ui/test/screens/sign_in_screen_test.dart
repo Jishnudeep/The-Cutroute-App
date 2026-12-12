@@ -29,7 +29,7 @@ class MockAuthRepository implements AuthRepository {
   Future<void> signOut() async {}
 
   @override
-  Future<bool> restore() async => false;
+  Future<RestoreResult> restore() async => RestoreResult.signedOut;
 }
 
 void main() {

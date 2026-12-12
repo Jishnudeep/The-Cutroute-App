@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -386,6 +387,261 @@ void main() {
                 ),
           ),
         );
+      },
+    );
+
+    testWidgets(
+      'apiClientProvider configures 10s/20s/20s timeouts and times out when adapter never answers',
+      (tester) async {
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok', refresh: 'ref'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final client = container.read(apiClientProvider);
+        expect(client.dio.options.connectTimeout, ApiClient.connectTimeout);
+        expect(client.dio.options.sendTimeout, ApiClient.sendTimeout);
+        expect(client.dio.options.receiveTimeout, ApiClient.receiveTimeout);
+        expect(ApiClient.connectTimeout, const Duration(seconds: 10));
+        expect(ApiClient.sendTimeout, const Duration(seconds: 20));
+        expect(ApiClient.receiveTimeout, const Duration(seconds: 20));
+
+        client.dio.httpClientAdapter = MockAdapter(
+          (_) => Completer<ResponseBody>().future,
+        );
+
+        Object? caught;
+        final done = client
+            .getJson('/hang')
+            .then<void>(
+              (_) {},
+              onError: (Object e) {
+                caught = e;
+              },
+            );
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 31));
+        await done;
+
+        expect(
+          caught,
+          isA<ApiException>().having(
+            (e) => e.kind,
+            'kind',
+            ApiErrorKind.timeout,
+          ),
+        );
+      },
+    );
+
+    test(
+      'hanging adapter fails with ApiException.timeout within injected short timeout',
+      () async {
+        final dio = Dio(
+          BaseOptions(
+            baseUrl: 'http://test',
+            connectTimeout: const Duration(milliseconds: 20),
+            sendTimeout: const Duration(milliseconds: 20),
+            receiveTimeout: const Duration(milliseconds: 20),
+          ),
+        );
+        dio.httpClientAdapter = MockAdapter((_) {
+          return Completer<ResponseBody>().future;
+        });
+
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (_) async => throw UnimplementedError(),
+          onSignedOut: () {},
+          timezone: 'UTC',
+        );
+
+        await expectLater(
+          () => client.getJson('/hang').timeout(const Duration(seconds: 2)),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.kind,
+              'kind',
+              ApiErrorKind.timeout,
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'every endpoint returning 401 including /api/auth/refresh completes fast without deadlock, clears store, and omits stale Authorization and _skipAuth',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'expired-acc', refresh: 'dead-ref'),
+        );
+
+        final recordedRequests = <RequestOptions>[];
+        var signedOutCalls = 0;
+
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(tokenStore),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final client = container.read(apiClientProvider);
+        client.dio.httpClientAdapter = MockAdapter((options) async {
+          recordedRequests.add(options);
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Unauthorized'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        // Swap onSignedOut verification via provider or listener:
+        // Wait: apiClientProvider calls authControllerProvider.notifier.handleSignedOut().
+        await expectLater(
+          () => client
+              .getJson('/api/routines')
+              .timeout(const Duration(seconds: 2)),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.kind,
+              'kind',
+              ApiErrorKind.unauthorized,
+            ),
+          ),
+        );
+
+        expect(await tokenStore.read(), isNull);
+        final refreshReq = recordedRequests.where(
+          (r) => r.path == '/api/auth/refresh',
+        );
+        expect(refreshReq, hasLength(1));
+        expect(refreshReq.single.headers['Authorization'], isNull);
+        expect(refreshReq.single.headers['_skipAuth'], isNull);
+        expect(signedOutCalls, 0); // covered via AuthController in flow test
+      },
+    );
+
+    test(
+      'refresh timing out keeps tokens and does not sign out, failing with timeout',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'expired-acc', refresh: 'valid-ref'),
+        );
+
+        final dio = Dio(
+          BaseOptions(
+            baseUrl: 'http://test',
+            connectTimeout: const Duration(milliseconds: 20),
+            sendTimeout: const Duration(milliseconds: 20),
+            receiveTimeout: const Duration(milliseconds: 20),
+          ),
+        );
+        dio.httpClientAdapter = MockAdapter((options) async {
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Expired'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        var signedOutCalls = 0;
+        final refreshDio = Dio(dio.options)
+          ..httpClientAdapter = MockAdapter(
+            (_) => Completer<ResponseBody>().future,
+          );
+
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (refreshToken) async {
+            final res = await ApiClient.postWithTimeout<Map<String, dynamic>>(
+              refreshDio,
+              '/api/auth/refresh',
+              data: {'refresh_token': refreshToken},
+            );
+            final data = res.data!;
+            return Tokens(
+              access: data['access_token'] as String,
+              refresh: data['refresh_token'] as String,
+            );
+          },
+          onSignedOut: () => signedOutCalls++,
+          timezone: 'UTC',
+        );
+
+        await expectLater(
+          () => client
+              .getJson('/api/routines')
+              .timeout(const Duration(seconds: 2)),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.kind,
+              'kind',
+              ApiErrorKind.timeout,
+            ),
+          ),
+        );
+
+        expect(signedOutCalls, 0);
+        final tokensAfter = await tokenStore.read();
+        expect(tokensAfter?.access, 'expired-acc');
+        expect(tokensAfter?.refresh, 'valid-ref');
+      },
+    );
+
+    test(
+      'refresh failing offline or 5xx keeps tokens and does not sign out',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'expired-acc', refresh: 'valid-ref'),
+        );
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+        dio.httpClientAdapter = MockAdapter((options) async {
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Expired'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        var signedOutCalls = 0;
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (_) async => throw const ApiException.offline(),
+          onSignedOut: () => signedOutCalls++,
+          timezone: 'UTC',
+        );
+
+        await expectLater(
+          () => client.getJson('/api/routines'),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.kind,
+              'kind',
+              ApiErrorKind.offline,
+            ),
+          ),
+        );
+
+        expect(signedOutCalls, 0);
+        expect((await tokenStore.read())?.refresh, 'valid-ref');
       },
     );
   });

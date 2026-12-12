@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
 
@@ -166,18 +167,18 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
         _navigateAway();
       }
     } on ApiException catch (e) {
-      if (e.statusCode == 409) {
-        setState(() {
-          _errorMessage = 'Rating already saved.';
-        });
-      } else {
-        setState(() {
-          _errorMessage = e.message;
-        });
-      }
-    } catch (e) {
+      debugPrint('Submit feedback failed: $e');
       setState(() {
-        _errorMessage = e.toString();
+        if (e.statusCode == 409) {
+          _errorMessage = 'Rating already saved.';
+        } else {
+          _errorMessage = e.userMessage;
+        }
+      });
+    } catch (e) {
+      debugPrint('Submit feedback failed: $e');
+      setState(() {
+        _errorMessage = userMessageFor(e);
       });
     } finally {
       if (mounted) {
@@ -269,29 +270,8 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
               const SizedBox(height: 32),
 
               if (_errorMessage != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 24),
-                  decoration: BoxDecoration(
-                    color: AppColors.errorContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.info_outline, color: AppColors.onError),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.onError,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ErrorBanner(_errorMessage!),
+                const SizedBox(height: 24),
               ],
 
               if (isZeroSets) ...[

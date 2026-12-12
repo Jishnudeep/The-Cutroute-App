@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../core/api/api_exception.dart';
 import '../core/models/muscle_group.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
 
@@ -139,19 +141,25 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
       ),
-      error: (err, _) => Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
+      error: (err, _) {
+        debugPrint('Failed to load recovery: $err');
+        return Scaffold(
           backgroundColor: AppColors.background,
-          title: const Text('Recovery estimate'),
-        ),
-        body: Center(
-          child: Text(
-            'Failed to load recovery: $err',
-            style: AppTypography.bodyMedium,
+          appBar: AppBar(
+            backgroundColor: AppColors.background,
+            title: const Text('Recovery estimate'),
           ),
-        ),
-      ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: ErrorBanner(
+                userMessageFor(err),
+                onRetry: () => ref.invalidate(muscleRecoveryProvider),
+              ),
+            ),
+          ),
+        );
+      },
       data: (states) {
         final state = _getStateForMuscle(_selectedMuscle, states);
         final status = _getStatusLabel(state.recoveryPct);

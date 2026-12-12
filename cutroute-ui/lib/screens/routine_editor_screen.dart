@@ -5,6 +5,7 @@ import '../core/api/api_exception.dart';
 import '../core/models/muscle_group.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
@@ -55,9 +56,10 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
         context.pop();
       }
     } catch (e) {
+      debugPrint('Save routine failed: $e');
       if (mounted) {
         setState(() {
-          _errorMessage = e is StateError ? e.message : e.toString();
+          _errorMessage = e is StateError ? e.message : userMessageFor(e);
         });
       }
     } finally {
@@ -105,27 +107,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_errorMessage != null) ...[
-                KineticCard(
-                  decoration: BoxDecoration(
-                    color: AppColors.errorContainer,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline, color: AppColors.error),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.onError,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                ErrorBanner(_errorMessage!),
                 const SizedBox(height: 16),
               ],
               KineticInput(
@@ -506,9 +488,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
       if (mounted && seq == _searchSeq) {
         setState(() {
           _results = [];
-          _searchError = e is ApiException
-              ? e.message
-              : 'Failed to load exercises';
+          _searchError = userMessageFor(e);
         });
       }
     } finally {
@@ -537,9 +517,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
       debugPrint('Create exercise failed: $e');
       if (mounted) {
         setState(() {
-          _createError = e is ApiException
-              ? e.message
-              : 'Failed to create exercise';
+          _createError = userMessageFor(e);
         });
       }
     } finally {
@@ -724,12 +702,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                 ),
               ] else ...[
                 if (_createError != null) ...[
-                  Text(
-                    _createError!,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.error,
-                    ),
-                  ),
+                  ErrorBanner(_createError!),
                   const SizedBox(height: 12),
                 ],
                 Text(

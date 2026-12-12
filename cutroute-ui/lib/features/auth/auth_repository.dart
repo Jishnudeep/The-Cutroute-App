@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
+import '../../core/api/api_exception.dart';
 import '../../core/api/token_store.dart';
+
+enum RestoreResult { signedIn, signedOut, unreachable }
 
 sealed class AuthResult {
   const AuthResult();
@@ -25,7 +28,7 @@ abstract class AuthRepository {
   Future<AuthResult> signUp(String email, String password);
   Future<void> signIn(String email, String password);
   Future<void> signOut();
-  Future<bool> restore();
+  Future<RestoreResult> restore();
   TokenStore get tokenStore;
 }
 
@@ -98,17 +101,27 @@ class DefaultAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<bool> restore() async {
+  Future<RestoreResult> restore() async {
     final tokens = await _tokenStore.read();
     if (tokens == null || tokens.access.isEmpty) {
-      return false;
+      return RestoreResult.signedOut;
     }
     try {
       await _client.getJson('/api/profiles/me');
-      return true;
-    } catch (_) {
-      await _tokenStore.clear();
-      return false;
+      return RestoreResult.signedIn;
+    } on ApiException catch (e) {
+      debugPrint('Auth restore failed: $e');
+      if (e.statusCode == 401 ||
+          e.statusCode == 403 ||
+          e.kind == ApiErrorKind.unauthorized) {
+        await _tokenStore.clear();
+        return RestoreResult.signedOut;
+      }
+      // Keep stored tokens on offline, timeout, or 5xx so launching offline stays signed in.
+      return RestoreResult.unreachable;
+    } catch (e) {
+      debugPrint('Auth restore failed: $e');
+      return RestoreResult.unreachable;
     }
   }
 

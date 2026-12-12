@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../core/widgets/number_stepper.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/workout_models.dart';
@@ -164,9 +165,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         context.go('/workout-feedback', extra: finishResult);
                       }
                     } catch (e) {
+                      debugPrint('Finish workout failed: $e');
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Failed to finish: $e')),
+                          SnackBar(content: Text(userMessageFor(e))),
                         );
                       }
                     }
@@ -232,12 +234,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       }
       final inner = error.error;
       if (inner is ApiException) {
-        return inner.statusCode == 500;
+        return inner.kind == ApiErrorKind.offline ||
+            inner.kind == ApiErrorKind.timeout;
       }
       return false;
     }
     if (error is ApiException) {
-      return error.statusCode == 500;
+      return error.kind == ApiErrorKind.offline ||
+          error.kind == ApiErrorKind.timeout;
     }
     return false;
   }
@@ -498,23 +502,6 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         },
                       ),
                       const SizedBox(height: 16),
-
-                      // Error banner if any
-                      if (state.error != null)
-                        Container(
-                          margin: const EdgeInsets.only(top: 8),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: AppColors.errorContainer,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            'Logging error: ${state.error}',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.onError,
-                            ),
-                          ),
-                        ),
                     ],
                   ),
                 ),
@@ -723,6 +710,18 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   ],
                 ),
               ),
+            ],
+
+            if (state.error != null) ...[
+              ErrorBanner(
+                userMessageFor(state.error!),
+                onRetry: state.isLogging
+                    ? null
+                    : () => ref
+                          .read(activeWorkoutControllerProvider.notifier)
+                          .logSet(),
+              ),
+              const SizedBox(height: 12),
             ],
 
             // 56 dp full-width "Log set N" button

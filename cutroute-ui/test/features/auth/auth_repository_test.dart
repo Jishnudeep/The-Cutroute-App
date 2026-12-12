@@ -23,7 +23,7 @@ void main() {
     });
 
     test(
-      'restore with stored tokens and successful profile returns true',
+      'restore with stored tokens and successful profile returns signedIn',
       () async {
         await tokenStore.write(
           const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
@@ -34,37 +34,92 @@ void main() {
 
         final result = await repository.restore();
 
-        expect(result, isTrue);
+        expect(result, RestoreResult.signedIn);
         verify(() => mockClient.getJson('/api/profiles/me')).called(1);
       },
     );
 
     test(
-      'restore with no stored tokens returns false without calling API',
+      'restore with no stored tokens returns signedOut without calling API',
       () async {
         final result = await repository.restore();
 
-        expect(result, isFalse);
+        expect(result, RestoreResult.signedOut);
         verifyNever(() => mockClient.getJson(any()));
       },
     );
 
-    test(
-      'restore with failed profile call clears tokens and returns false',
-      () async {
-        await tokenStore.write(
-          const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
-        );
-        when(
-          () => mockClient.getJson('/api/profiles/me'),
-        ).thenThrow(const ApiException(401, 'Unauthorized'));
+    test('restore with 401 clears tokens and returns signedOut', () async {
+      await tokenStore.write(
+        const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+      );
+      when(
+        () => mockClient.getJson('/api/profiles/me'),
+      ).thenThrow(const ApiException(401, 'Unauthorized'));
 
-        final result = await repository.restore();
+      final result = await repository.restore();
 
-        expect(result, isFalse);
-        expect(await tokenStore.read(), isNull);
-      },
-    );
+      expect(result, RestoreResult.signedOut);
+      expect(await tokenStore.read(), isNull);
+    });
+
+    test('restore with 403 clears tokens and returns signedOut', () async {
+      await tokenStore.write(
+        const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+      );
+      when(
+        () => mockClient.getJson('/api/profiles/me'),
+      ).thenThrow(const ApiException(403, 'Forbidden'));
+
+      final result = await repository.restore();
+
+      expect(result, RestoreResult.signedOut);
+      expect(await tokenStore.read(), isNull);
+    });
+
+    test('restore when offline keeps tokens and returns unreachable', () async {
+      await tokenStore.write(
+        const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+      );
+      when(
+        () => mockClient.getJson('/api/profiles/me'),
+      ).thenThrow(const ApiException.offline());
+
+      final result = await repository.restore();
+
+      expect(result, RestoreResult.unreachable);
+      final tokensAfter = await tokenStore.read();
+      expect(tokensAfter?.access, 'stored-acc');
+      expect(tokensAfter?.refresh, 'stored-ref');
+    });
+
+    test('restore on timeout keeps tokens and returns unreachable', () async {
+      await tokenStore.write(
+        const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+      );
+      when(
+        () => mockClient.getJson('/api/profiles/me'),
+      ).thenThrow(const ApiException.timeout());
+
+      final result = await repository.restore();
+
+      expect(result, RestoreResult.unreachable);
+      expect((await tokenStore.read())?.access, 'stored-acc');
+    });
+
+    test('restore on 5xx keeps tokens and returns unreachable', () async {
+      await tokenStore.write(
+        const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+      );
+      when(
+        () => mockClient.getJson('/api/profiles/me'),
+      ).thenThrow(const ApiException.server('Server error', 503));
+
+      final result = await repository.restore();
+
+      expect(result, RestoreResult.unreachable);
+      expect((await tokenStore.read())?.access, 'stored-acc');
+    });
 
     test('signIn calls /api/auth/signin and writes tokens to store', () async {
       when(

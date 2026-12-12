@@ -4,8 +4,8 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
-import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/auth/auth_controller.dart';
 
@@ -30,6 +30,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 
   Future<void> _handleSignIn() async {
+    ref.read(authControllerProvider.notifier).clearSessionExpiredMessage();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
@@ -51,16 +52,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         context.go('/workouts');
       }
     } catch (e) {
+      debugPrint('Sign in failed: $e');
       if (mounted) {
         setState(() {
-          if (e is ApiException) {
-            if (e.statusCode == 401) {
-              _errorMessage = 'Email or password is wrong.';
-            } else {
-              _errorMessage = e.message;
-            }
-          } else {
+          if (e is ApiException &&
+              e.statusCode == 401 &&
+              e.kind == ApiErrorKind.unauthorized) {
             _errorMessage = 'Email or password is wrong.';
+          } else {
+            _errorMessage = userMessageFor(e);
           }
         });
       }
@@ -75,6 +75,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final sessionExpiredMessage = ref.watch(sessionExpiredMessageProvider);
+    final displayError = _errorMessage ?? sessionExpiredMessage;
+
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
@@ -113,28 +116,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ),
                 ),
                 const SizedBox(height: 32),
-                if (_errorMessage != null) ...[
-                  KineticCard(
-                    decoration: BoxDecoration(
-                      color: AppColors.errorContainer,
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.error_outline, color: AppColors.error),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _errorMessage!,
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.onError,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                if (displayError != null) ...[
+                  ErrorBanner(displayError),
                   const SizedBox(height: 16),
                 ],
                 KineticInput(

@@ -169,7 +169,9 @@ void main() {
           await tester.tap(find.text('Add Exercise').first);
           await tester.pumpAndSettle();
 
-          expect(find.text('Failed to load exercises'), findsOneWidget);
+          const serverMsg =
+              'Something went wrong on our side. Please try again in a moment.';
+          expect(find.text(serverMsg), findsOneWidget);
           final retryFinder = find.widgetWithText(ElevatedButton, 'Try again');
           expect(retryFinder, findsOneWidget);
 
@@ -177,10 +179,7 @@ void main() {
           expect(retrySize.width, greaterThanOrEqualTo(48));
           expect(retrySize.height, greaterThanOrEqualTo(48));
           expect(find.bySemanticsLabel('Try again'), findsOneWidget);
-          expect(
-            find.bySemanticsLabel('Failed to load exercises'),
-            findsOneWidget,
-          );
+          expect(find.bySemanticsLabel(serverMsg), findsOneWidget);
 
           when(() => mockRepo.searchExercises(any())).thenAnswer(
             (_) async => [
@@ -196,7 +195,7 @@ void main() {
           await tester.pumpAndSettle();
 
           verify(() => mockRepo.searchExercises('')).called(2);
-          expect(find.text('Failed to load exercises'), findsNothing);
+          expect(find.text(serverMsg), findsNothing);
           expect(retryFinder, findsNothing);
           expect(find.text('Barbell Row'), findsOneWidget);
         } finally {
@@ -249,7 +248,9 @@ void main() {
         await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Could not save exercise'), findsOneWidget);
+        const serverMsg =
+            'Something went wrong on our side. Please try again in a moment.';
+        expect(find.text(serverMsg), findsOneWidget);
 
         await tester.tap(find.widgetWithText(TextButton, 'Back'));
         await tester.pumpAndSettle();
@@ -257,7 +258,7 @@ void main() {
         await tester.tap(find.text("Create 'Dragon Flag'"));
         await tester.pumpAndSettle();
 
-        expect(find.text('Could not save exercise'), findsNothing);
+        expect(find.text(serverMsg), findsNothing);
       },
     );
   });

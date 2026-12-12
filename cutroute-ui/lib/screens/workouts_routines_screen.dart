@@ -259,9 +259,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 ),
               ),
               error: (err, stack) {
-                final message = err is ApiException
-                    ? err.message
-                    : 'Failed to fetch routines';
+                debugPrint('Failed to load routines: $err');
+                final message = userMessageFor(err);
                 return KineticCard(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
@@ -464,7 +463,32 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         );
       },
       loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
+      error: (err, _) {
+        debugPrint('Failed to load active session: $err');
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 24),
+          child: KineticCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    "Couldn't load. Try again",
+                    style: AppTypography.bodyMedium.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => ref.invalidate(activeWorkoutSessionProvider),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -512,7 +536,28 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 );
               },
               loading: () => const SizedBox(height: 64),
-              error: (_, _) => const SizedBox.shrink(),
+              error: (err, _) {
+                debugPrint('Failed to load workout calendar: $err');
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Couldn't load. Try again",
+                        style: AppTypography.bodyMedium.copyWith(
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                      ),
+                      onPressed: () => ref.invalidate(workoutCalendarProvider),
+                      child: const Text('Try again'),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),

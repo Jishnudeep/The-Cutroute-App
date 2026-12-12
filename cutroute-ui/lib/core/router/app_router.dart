@@ -16,11 +16,16 @@ import '../../screens/onboarding_screen.dart';
 import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
+import '../../screens/splash_screen.dart';
 import '../../screens/welcome_screen.dart';
 import '../../screens/workout_feedback_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
 
-String? computeRedirect(AuthState authState, String currentPath) {
+String? computeRedirect(
+  AuthState authState,
+  String currentPath, {
+  bool sessionExpired = false,
+}) {
   final isPublic =
       currentPath == '/' ||
       currentPath == '/signin' ||
@@ -28,7 +33,7 @@ String? computeRedirect(AuthState authState, String currentPath) {
 
   if (authState == AuthState.signedOut) {
     if (!isPublic) {
-      return '/';
+      return sessionExpired ? '/signin' : '/';
     }
     return null;
   }
@@ -43,8 +48,21 @@ String? computeRedirect(AuthState authState, String currentPath) {
   return null;
 }
 
+class _RootAuthGate extends ConsumerWidget {
+  const _RootAuthGate();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authControllerProvider);
+    if (authState == AuthState.unknown) {
+      return const SplashScreen();
+    }
+    return const WelcomeScreen();
+  }
+}
+
 List<RouteBase> get appRoutes => [
-  GoRoute(path: '/', builder: (context, state) => const WelcomeScreen()),
+  GoRoute(path: '/', builder: (context, state) => const _RootAuthGate()),
   GoRoute(path: '/welcome', builder: (context, state) => const WelcomeScreen()),
   GoRoute(path: '/signin', builder: (context, state) => const SignInScreen()),
   GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
@@ -129,7 +147,7 @@ class AuthRouterListenable extends ChangeNotifier {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final initialAuthState = ref.watch(authControllerProvider);
+  final initialAuthState = ref.read(authControllerProvider);
   final listenable = AuthRouterListenable(initialAuthState);
 
   ref.listen<AuthState>(authControllerProvider, (_, next) {
@@ -142,7 +160,12 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: listenable,
     redirect: (context, state) {
       final currentAuthState = ref.read(authControllerProvider);
-      return computeRedirect(currentAuthState, state.uri.path);
+      final sessionExpired = ref.read(sessionExpiredMessageProvider) != null;
+      return computeRedirect(
+        currentAuthState,
+        state.uri.path,
+        sessionExpired: sessionExpired,
+      );
     },
     routes: appRoutes,
   );
