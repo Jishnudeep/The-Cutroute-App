@@ -49,6 +49,8 @@ The script: signs up two throwaway users (A and B) through the backend HTTP API;
 
 Check what endpoints actually exist (routers) and cover every one that touches those four resource types; if an endpoint for an action does not exist, say so in the script output and progress log instead of inventing it. User deletion: find how e2e_slice.py cleans up and reuse the same approach; if that needs a service-role key, stop and ask rather than adding one.
 
+**Owner decision (2026-12-12) on user cleanup:** no service-role key. The script cleans up only what it created (routines, exercises, sessions/sets/feedback where an endpoint allows, cancel any open session) and signs both users out, in try/finally. At the end, whether it passed or failed, it prints the two throwaway account emails (never passwords or tokens) under a clear heading such as "Delete these throwaway auth users:". The director deletes those auth users afterwards with the Supabase connector. Use a recognisable email prefix like `rls-check-<random>@example.com` (match whatever e2e_slice.py uses for its throwaway domain) so they are easy to find.
+
 Pytest: test the script's logic against fakes or a stub HTTP layer: (a) all-blocked passes, (b) a leak (B receives A's data) fails and is reported, (c) cleanup still runs when a check raises. The leak test must fail if the assertion logic were removed.
 
 HARD RULE: do NOT run `two_user_rls_check.py` against the live Supabase project or any real backend URL. Running it creates and deletes real users; only the director runs it, after the owner says yes. Tests only.
