@@ -71,7 +71,7 @@ async def verify_token(token: str) -> dict:
         kid = unverified_header.get("kid")
 
         if alg == "HS256":
-            if not settings or not settings.SUPABASE_JWT_SECRET:
+            if not settings.SUPABASE_JWT_SECRET:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Could not validate credentials",
@@ -83,7 +83,7 @@ async def verify_token(token: str) -> dict:
                 audience="authenticated",
             )
         elif alg in ("RS256", "ES256"):
-            if not settings or not settings.SUPABASE_JWKS_URL:
+            if not settings.SUPABASE_JWKS_URL:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Could not validate credentials",

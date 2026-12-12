@@ -3,11 +3,11 @@ from .config import settings
 
 
 def get_supabase_url() -> str:
-    return settings.SUPABASE_URL if settings else ""
+    return settings.SUPABASE_URL
 
 
 def get_supabase_key() -> str:
-    return settings.SUPABASE_KEY if settings else ""
+    return settings.SUPABASE_KEY
 
 
 url: str = get_supabase_url()

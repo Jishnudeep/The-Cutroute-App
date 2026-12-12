@@ -28,7 +28,7 @@ DEFAULT_ORIGINS = [
 ]
 
 env_origins = None
-if settings and getattr(settings, "CORS_ALLOW_ORIGINS", None):
+if settings.CORS_ALLOW_ORIGINS:
     env_origins = [o.strip() for o in settings.CORS_ALLOW_ORIGINS.split(",") if o.strip()]
 elif os.getenv("CORS_ALLOW_ORIGINS"):
     env_origins = [o.strip() for o in os.environ["CORS_ALLOW_ORIGINS"].split(",") if o.strip()]

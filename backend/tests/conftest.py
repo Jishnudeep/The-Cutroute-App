@@ -7,10 +7,6 @@ os.environ.setdefault("SUPABASE_URL", "https://fake.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "fake-anon-key")
 os.environ.setdefault("SUPABASE_JWT_SECRET", "fake-jwt-secret-at-least-32-characters-long")
 
-import backend.config
-if backend.config.settings is None:
-    backend.config.settings = backend.config.Settings()
-
 from backend.main import app
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.tests.fakes import FakeSupabase
