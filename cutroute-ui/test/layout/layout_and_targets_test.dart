@@ -901,6 +901,169 @@ void main() {
     );
   });
 
+  group('Rating ladder semantics', () {
+    testWidgets('screen-reader tap action on a level selects it', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final result = FinishResult(
+        session: WorkoutSession(
+          id: 'sess-sem',
+          startTime: DateTime.now().subtract(const Duration(minutes: 30)),
+          status: 'completed',
+          localDate: '2026-12-12',
+        ),
+        setsLogged: 4,
+        durationMinutes: 30,
+        muscleGroups: const [MuscleGroup.chest],
+      );
+      await pumpAtScale(
+        tester,
+        WorkoutFeedbackScreen(finishResult: result),
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepository()),
+        ],
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('rpe-ladder')));
+      await tester.pumpAndSettle();
+
+      // Default is 7; the big number shows the selected level.
+      expect(find.text('7'), findsOneWidget);
+      final level3 = find.semantics.byLabel(RegExp(r'^RPE Level 3:'));
+      expect(level3, findsOneWidget);
+      tester.semantics.performAction(level3, SemanticsAction.tap);
+      await tester.pumpAndSettle();
+      expect(find.text('3'), findsOneWidget);
+      expect(find.text('7'), findsNothing);
+      handle.dispose();
+    });
+  });
+
+  group(
+    'Controls rewritten for 48 dp keep their tap action for screen readers',
+    () {
+      testWidgets('recovery tabs and back button', (tester) async {
+        final handle = tester.ensureSemantics();
+        final repo = _MockWorkoutRepository();
+        when(() => repo.recovery()).thenAnswer(
+          (_) async => [
+            MuscleRecovery(
+              muscleGroup: MuscleGroup.chest,
+              recoveryPct: 80,
+              baseRecoveryHours: 48,
+              effectiveRecoveryHours: 48,
+              lastTrainedAt: DateTime.now().subtract(const Duration(hours: 20)),
+              lastRpe: 8,
+            ),
+          ],
+        );
+        await pumpAtScale(
+          tester,
+          const MuscleRecoveryScreen(),
+          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+        );
+        await tester.pumpAndSettle();
+        for (final f in [
+          find.byKey(const Key('recovery-tab-anatomy')),
+          find.byKey(const Key('recovery-tab-breakdown')),
+          find.byTooltip('Back'),
+        ]) {
+          final data = tester.getSemantics(f).getSemanticsData();
+          expect(
+            data.hasAction(SemanticsAction.tap),
+            isTrue,
+            reason: 'no tap action on $f',
+          );
+        }
+        handle.dispose();
+      });
+
+      testWidgets('exercise chips, rest buttons, overview button', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        final repo = _MockWorkoutRepository();
+        when(() => repo.active()).thenAnswer((_) async => null);
+        final session = WorkoutSession(
+          id: 's',
+          routineId: 'r',
+          startTime: DateTime.now(),
+          status: 'in_progress',
+          localDate: '2026-12-12',
+        );
+        when(
+          () => repo.start(
+            clientId: any(named: 'clientId'),
+            routineId: any(named: 'routineId'),
+          ),
+        ).thenAnswer((_) async => session);
+        when(() => repo.previous(any())).thenAnswer(
+          (_) async => const PreviousSets(localDate: '2026-12-10', sets: []),
+        );
+        when(() => repo.logSet(any(), any())).thenAnswer(
+          (_) async => const LoggedSet(
+            clientId: 'c',
+            exerciseId: 'ex-0',
+            setNumber: 1,
+            weightKg: 0,
+            reps: 8,
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+        );
+        addTearDown(container.dispose);
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              Routine(
+                id: 'r',
+                name: 'R',
+                exercises: List.generate(
+                  3,
+                  (i) => RoutineExercise(
+                    id: 're-$i',
+                    exerciseId: 'ex-$i',
+                    name: 'Lift $i',
+                    muscleGroup: MuscleGroup.chest,
+                    sortOrder: i + 1,
+                    targetSets: 3,
+                  ),
+                ),
+              ),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        void expectTap(Finder f) {
+          final data = tester.getSemantics(f).getSemanticsData();
+          expect(
+            data.hasAction(SemanticsAction.tap),
+            isTrue,
+            reason: 'no tap action on $f',
+          );
+        }
+
+        expectTap(find.byKey(const Key('exercise-chip-2')));
+        expectTap(find.byTooltip('Overview'));
+
+        await tester.tap(find.text('Log set 1'));
+        await tester.pumpAndSettle();
+        expectTap(find.widgetWithText(TextButton, '-15s'));
+        expectTap(find.widgetWithText(TextButton, '+15s'));
+        expectTap(find.byTooltip('Skip rest'));
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+        handle.dispose();
+      });
+    },
+  );
+
   group('MuscleRecoveryScreen layout & targets (360x640)', () {
     late _MockWorkoutRepository mockWorkoutRepo;
 

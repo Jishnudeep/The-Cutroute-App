@@ -397,7 +397,8 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                             Text(
                               '$_selectedRpe',
                               style: GoogleFonts.manrope(
-                                fontSize: 88,
+                                // Original 130 pt at normal text; smaller only when stacked.
+                                fontSize: stackVertically ? 88 : 130,
                                 fontWeight: FontWeight.w800,
                                 height: 0.95,
                                 color: activeLevel.color,
@@ -534,6 +535,9 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                                 label:
                                     'RPE Level $level: ${_rpeLevels[level]?.tag}',
                                 selected: isSelected,
+                                onTap: () => setState(() {
+                                  _selectedRpe = level;
+                                }),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   mainAxisAlignment: MainAxisAlignment.end,
