@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_button.dart';
+import '../features/auth/auth_controller.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends ConsumerWidget {
   const WelcomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -110,14 +112,24 @@ class WelcomeScreen extends StatelessWidget {
               // Actions
               KineticButton(
                 text: 'Get Started',
-                onPressed: () => context.go('/signup'),
+                onPressed: () {
+                  ref
+                      .read(authControllerProvider.notifier)
+                      .clearSessionExpiredMessage();
+                  context.go('/signup');
+                },
               ),
 
               const SizedBox(height: 16),
 
               Center(
                 child: TextButton(
-                  onPressed: () => context.go('/signin'),
+                  onPressed: () {
+                    ref
+                        .read(authControllerProvider.notifier)
+                        .clearSessionExpiredMessage();
+                    context.go('/signin');
+                  },
                   child: Text(
                     'Sign In',
                     style: AppTypography.titleMedium.copyWith(

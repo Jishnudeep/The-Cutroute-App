@@ -42,10 +42,12 @@ class AuthController extends Notifier<AuthState> {
     clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
     await repo.signIn(email, password);
+    clearSessionExpiredMessage();
     state = AuthState.signedIn;
   }
 
   Future<AuthResult> signUp(String email, String password) async {
+    clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
     final result = await repo.signUp(email, password);
     if (result is SignedUp) {

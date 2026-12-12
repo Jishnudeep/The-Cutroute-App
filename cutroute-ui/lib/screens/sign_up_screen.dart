@@ -35,6 +35,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   }
 
   Future<void> _handleSignUp() async {
+    ref.read(authControllerProvider.notifier).clearSessionExpiredMessage();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final confirmPassword = _confirmPasswordController.text;
@@ -78,7 +79,14 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       debugPrint('Sign up failed: $e');
       if (mounted) {
         setState(() {
-          _errorMessage = userMessageFor(e);
+          if (e is ApiException &&
+              e.statusCode == 401 &&
+              e.kind == ApiErrorKind.unauthorized) {
+            _errorMessage =
+                'Could not create your account. Please check your details and try again.';
+          } else {
+            _errorMessage = userMessageFor(e);
+          }
         });
       }
     } finally {
@@ -97,6 +105,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () {
+            ref
+                .read(authControllerProvider.notifier)
+                .clearSessionExpiredMessage();
             if (context.canPop()) {
               context.pop();
             } else {
@@ -200,7 +211,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 const SizedBox(height: 32),
                 Center(
                   child: GestureDetector(
-                    onTap: () => context.go('/signin'),
+                    onTap: () {
+                      ref
+                          .read(authControllerProvider.notifier)
+                          .clearSessionExpiredMessage();
+                      context.go('/signin');
+                    },
                     child: RichText(
                       text: TextSpan(
                         text: 'Already have an account? ',

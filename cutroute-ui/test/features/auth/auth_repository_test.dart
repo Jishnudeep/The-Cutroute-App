@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_client.dart';
@@ -120,6 +121,34 @@ void main() {
       expect(result, RestoreResult.unreachable);
       expect((await tokenStore.read())?.access, 'stored-acc');
     });
+
+    test(
+      'restore on unexpected non-ApiException logs with debugPrint, keeps tokens, and returns unreachable',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'stored-acc', refresh: 'stored-ref'),
+        );
+        when(
+          () => mockClient.getJson('/api/profiles/me'),
+        ).thenThrow(const FormatException('Unexpected payload'));
+
+        final logs = <String>[];
+        final originalDebugPrint = debugPrint;
+        debugPrint = (String? message, {int? wrapWidth}) {
+          if (message != null) logs.add(message);
+        };
+        addTearDown(() {
+          debugPrint = originalDebugPrint;
+        });
+
+        final result = await repository.restore();
+
+        expect(result, RestoreResult.unreachable);
+        expect((await tokenStore.read())?.access, 'stored-acc');
+        expect(logs.join('\n'), contains('Auth restore failed'));
+        expect(logs.join('\n'), contains('Unexpected payload'));
+      },
+    );
 
     test('signIn calls /api/auth/signin and writes tokens to store', () async {
       when(

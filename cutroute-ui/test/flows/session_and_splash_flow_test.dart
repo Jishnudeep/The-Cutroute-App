@@ -307,5 +307,185 @@ void main() {
         expect((await tokenStore.read())?.access, 'fresh-acc');
       },
     );
+
+    testWidgets(
+      'wrong-password 401 on SignInScreen keeps sessionExpiredMessage null and reopening SignIn shows no banner',
+      (tester) async {
+        final tokenStore = InMemoryTokenStore();
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              tokenStoreProvider.overrideWithValue(tokenStore),
+              timezoneProvider.overrideWithValue(() async => 'UTC'),
+            ],
+            child: const CutRouteApp(),
+          ),
+        );
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(CutRouteApp)),
+        );
+        container.read(apiClientProvider).dio.httpClientAdapter = _AdapterStub((
+          options,
+        ) async {
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Invalid credentials.'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        await tester.pumpAndSettle();
+
+        // Navigate from WelcomeScreen to SignInScreen.
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SignInScreen), findsOneWidget);
+
+        await tester.enterText(
+          find.byType(TextField).at(0),
+          'user@example.com',
+        );
+        await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Email or password is wrong.'), findsOneWidget);
+        expect(container.read(sessionExpiredMessageProvider), isNull);
+
+        // Leave SignInScreen back to WelcomeScreen and reopen SignInScreen.
+        await tester.tap(find.byIcon(Icons.arrow_back));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Your session ended. Please sign in again.'),
+          findsNothing,
+        );
+        expect(container.read(sessionExpiredMessageProvider), isNull);
+      },
+    );
+
+    testWidgets(
+      'leaving expired SignInScreen back to Welcome or via Sign Up clears sessionExpiredMessage',
+      (tester) async {
+        final tokenStore = InMemoryTokenStore(
+          const Tokens(access: 'old-acc', refresh: 'dead-ref'),
+        );
+        var fail401 = false;
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              tokenStoreProvider.overrideWithValue(tokenStore),
+              timezoneProvider.overrideWithValue(() async => 'UTC'),
+            ],
+            child: const CutRouteApp(),
+          ),
+        );
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(CutRouteApp)),
+        );
+        container.read(apiClientProvider).dio.httpClientAdapter = _AdapterStub((
+          options,
+        ) async {
+          if (!fail401 && options.path == '/api/profiles/me') {
+            return ResponseBody.fromString(
+              jsonEncode({'id': 'u1'}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          if (!fail401 && options.path == '/api/routines') {
+            return ResponseBody.fromString(
+              jsonEncode({'data': []}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          if (!fail401 && options.path == '/api/workouts/calendar') {
+            return ResponseBody.fromString(
+              jsonEncode({'dates': []}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          if (!fail401 && options.path == '/api/workouts/active') {
+            return ResponseBody.fromString(
+              jsonEncode({'data': null}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Unauthorized'}),
+            401,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        await tester.pumpAndSettle();
+        fail401 = true;
+        final req = container
+            .read(routineRepositoryProvider)
+            .list()
+            .then<void>((_) {}, onError: (_) {});
+        await tester.pumpAndSettle();
+        await req;
+
+        expect(find.byType(SignInScreen), findsOneWidget);
+        expect(
+          find.text('Your session ended. Please sign in again.'),
+          findsOneWidget,
+        );
+
+        // User goes back to WelcomeScreen by their own action -> clears message.
+        await tester.tap(find.byIcon(Icons.arrow_back));
+        await tester.pumpAndSettle();
+        expect(container.read(sessionExpiredMessageProvider), isNull);
+
+        // Opening SignInScreen again shows no stale session-expired banner.
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Your session ended. Please sign in again.'),
+          findsNothing,
+        );
+
+        // Also check when expired SignInScreen is left via Sign Up link.
+        container
+            .read(authControllerProvider.notifier)
+            .handleSignedOut(sessionExpired: true);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Your session ended. Please sign in again.'),
+          findsOneWidget,
+        );
+        final signUpLink = find.textContaining('Sign Up', findRichText: true);
+        await tester.ensureVisible(signUpLink);
+        await tester.tap(signUpLink);
+        await tester.pumpAndSettle();
+        expect(container.read(sessionExpiredMessageProvider), isNull);
+      },
+    );
   });
 }

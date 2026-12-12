@@ -644,5 +644,58 @@ void main() {
         expect((await tokenStore.read())?.refresh, 'valid-ref');
       },
     );
+
+    test(
+      '401 then refresh succeeds then 403 on retry does not sign out and throws 403 ApiException',
+      () async {
+        await tokenStore.write(
+          const Tokens(access: 'expired-acc', refresh: 'valid-ref'),
+        );
+
+        final dio = Dio(BaseOptions(baseUrl: 'http://test'));
+        dio.httpClientAdapter = MockAdapter((options) async {
+          if (options.headers['Authorization'] == 'Bearer expired-acc') {
+            return ResponseBody.fromString(
+              jsonEncode({'detail': 'Expired'}),
+              401,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          return ResponseBody.fromString(
+            jsonEncode({'detail': 'Forbidden'}),
+            403,
+            headers: {
+              Headers.contentTypeHeader: [Headers.jsonContentType],
+            },
+          );
+        });
+
+        var signedOutCalls = 0;
+        final client = ApiClient(
+          dio: dio,
+          store: tokenStore,
+          refresh: (_) async =>
+              const Tokens(access: 'fresh-acc', refresh: 'fresh-ref'),
+          onSignedOut: () => signedOutCalls++,
+          timezone: 'UTC',
+        );
+
+        await expectLater(
+          () => client.getJson('/api/routines'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 403)
+                .having((e) => e.userMessage, 'userMessage', 'Forbidden'),
+          ),
+        );
+
+        expect(signedOutCalls, 0);
+        final tokensAfter = await tokenStore.read();
+        expect(tokensAfter?.access, 'fresh-acc');
+        expect(tokensAfter?.refresh, 'fresh-ref');
+      },
+    );
   });
 }

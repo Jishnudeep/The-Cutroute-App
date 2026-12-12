@@ -228,6 +228,12 @@ class ApiClient {
                 ? authHeader.substring(7)
                 : null;
 
+            if (failedAccessToken == null) {
+              // Unauthenticated requests (e.g. /api/auth/signin or /signup) must
+              // not trigger sign-out or a session-expired message on 401.
+              return handler.reject(_wrapException(error));
+            }
+
             final tokens = await store.read();
             if (tokens == null || tokens.refresh.isEmpty) {
               await _handleSignOut();
@@ -236,8 +242,7 @@ class ApiClient {
 
             try {
               Tokens newTokens;
-              if (failedAccessToken != null &&
-                  tokens.access != failedAccessToken) {
+              if (tokens.access != failedAccessToken) {
                 // A concurrent refresh has already updated the token store
                 newTokens = tokens;
               } else {
@@ -256,7 +261,7 @@ class ApiClient {
                 return handler.resolve(retryResponse);
               } on DioException catch (retryError) {
                 final retryStatus = retryError.response?.statusCode;
-                if (retryStatus == 401 || retryStatus == 403) {
+                if (retryStatus == 401) {
                   await _handleSignOut();
                 }
                 return handler.reject(_wrapException(retryError));

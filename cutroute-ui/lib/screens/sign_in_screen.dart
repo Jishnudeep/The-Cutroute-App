@@ -83,6 +83,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () {
+            ref
+                .read(authControllerProvider.notifier)
+                .clearSessionExpiredMessage();
             if (context.canPop()) {
               context.pop();
             } else {
@@ -142,7 +145,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 const SizedBox(height: 32),
                 Center(
                   child: GestureDetector(
-                    onTap: () => context.go('/signup'),
+                    onTap: () {
+                      ref
+                          .read(authControllerProvider.notifier)
+                          .clearSessionExpiredMessage();
+                      context.go('/signup');
+                    },
                     child: RichText(
                       text: TextSpan(
                         text: "Don't have an account? ",
