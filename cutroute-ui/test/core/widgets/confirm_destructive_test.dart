@@ -7,7 +7,9 @@ import '../../test_utils/layout_harness.dart';
 import '../../test_utils/wcag_contrast.dart';
 
 class _Host extends StatefulWidget {
-  const _Host();
+  final bool isDestructive;
+
+  const _Host({this.isDestructive = true});
 
   @override
   State<_Host> createState() => _HostState();
@@ -29,6 +31,7 @@ class _HostState extends State<_Host> {
                   title: 'Discard this workout?',
                   message: "You have logged 3 sets. This can't be undone.",
                   confirmLabel: 'Discard workout',
+                  isDestructive: widget.isDestructive,
                 );
                 setState(() => result = r);
               },
@@ -43,8 +46,16 @@ class _HostState extends State<_Host> {
 }
 
 void main() {
-  Future<void> open(WidgetTester tester, {double scale = 1.0}) async {
-    await pumpAtScale(tester, const _Host(), textScale: scale);
+  Future<void> open(
+    WidgetTester tester, {
+    double scale = 1.0,
+    bool isDestructive = true,
+  }) async {
+    await pumpAtScale(
+      tester,
+      _Host(isDestructive: isDestructive),
+      textScale: scale,
+    );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
   }
@@ -98,9 +109,31 @@ void main() {
     final fg = style.foregroundColor!.resolve({})!;
     final bg = style.backgroundColor!.resolve({})!;
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
+    expect(bg, AppColors.errorContainer);
+    expect(fg, AppColors.error);
+    expect(style.side!.resolve({})!.color, AppColors.error);
     // Visibly different from Cancel.
     expect(bg, isNot(AppColors.surfaceContainer));
     expect(AppTheme.darkTheme, isNotNull);
+  });
+
+  testWidgets('non-destructive variant uses primary button style', (
+    tester,
+  ) async {
+    await open(tester, isDestructive: false);
+    final confirm = find.widgetWithText(ElevatedButton, 'Discard workout');
+    expectMinTapTarget(tester, confirm);
+    final style = tester.widget<ElevatedButton>(confirm).style!;
+    final fg = style.foregroundColor!.resolve({})!;
+    final bg = style.backgroundColor!.resolve({})!;
+    expect(bg, AppColors.primary);
+    expect(fg, AppColors.onPrimary);
+    expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
+    expect(style.side?.resolve({}), isNull);
+
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('result: true'), findsOneWidget);
   });
 
   for (final scale in [1.0, 1.3, 2.0]) {

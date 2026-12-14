@@ -3,12 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/confirm_destructive.dart';
-import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/reviews/review_logic.dart';
 import '../features/reviews/review_models.dart';
 import '../features/reviews/review_providers.dart';
+import '../features/reviews/review_widgets.dart';
 
 class ReviewDetailScreen extends ConsumerStatefulWidget {
   final Review review;
@@ -22,6 +22,7 @@ class ReviewDetailScreen extends ConsumerStatefulWidget {
 class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
   late Review _displayedReview;
   ReviewActionFailure? _redoFailure;
+  bool _isCheckingConsent = false;
 
   @override
   void initState() {
@@ -29,20 +30,55 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     _displayedReview = widget.review;
   }
 
+  Future<bool> _ensureConsent() async {
+    if (_isCheckingConsent) return false;
+    final consentStore = ref.read(reviewConsentStoreProvider);
+    setState(() {
+      _isCheckingConsent = true;
+    });
+    try {
+      return await ensureReviewGoogleConsent(context, consentStore);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCheckingConsent = false;
+        });
+      }
+    }
+  }
+
   Future<void> _confirmAndRedo(Review currentReview) async {
+    if (_isCheckingConsent) return;
     final isRedoing = ref
         .read(reviewsControllerProvider)
         .redoingIds
         .contains(currentReview.id);
     if (isRedoing) return;
 
+    final allowed = await _ensureConsent();
+    if (!allowed || !mounted) return;
+
     final confirmed = await confirmDestructive(
       context,
       title: 'Write this review again?',
       message: 'The new review replaces this one.',
       confirmLabel: 'Redo',
+      isDestructive: false,
     );
     if (!confirmed || !mounted) return;
+    await _performRedo(currentReview);
+  }
+
+  Future<void> _retryRedo(Review currentReview) async {
+    if (_isCheckingConsent) return;
+    final isRedoing = ref
+        .read(reviewsControllerProvider)
+        .redoingIds
+        .contains(currentReview.id);
+    if (isRedoing) return;
+
+    final allowed = await _ensureConsent();
+    if (!allowed || !mounted) return;
     await _performRedo(currentReview);
   }
 
@@ -134,34 +170,15 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
               ),
               if (_redoFailure != null) ...[
                 const SizedBox(height: 16),
-                if (_redoFailure!.isNotice)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceContainerHigh,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.outline),
-                    ),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _redoFailure!.message,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.onSurface,
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  ErrorBanner(
-                    _redoFailure!.message,
-                    onRetry: _redoFailure!.canRetry && !isRedoing
-                        ? () => _performRedo(activeReview)
-                        : null,
-                  ),
+                ReviewActionFailureBox(
+                  failure: _redoFailure!,
+                  onRetry:
+                      _redoFailure!.canRetry &&
+                          !isRedoing &&
+                          !_isCheckingConsent
+                      ? () => _retryRedo(activeReview)
+                      : null,
+                ),
               ],
               const SizedBox(height: 20),
               KineticCard(
@@ -218,8 +235,9 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
               const SizedBox(height: 24),
               KineticButton(
                 text: 'Redo',
+                variant: KineticButtonVariant.secondary,
                 isLoading: isRedoing,
-                onPressed: isRedoing
+                onPressed: (_isCheckingConsent || isRedoing)
                     ? null
                     : () => _confirmAndRedo(activeReview),
               ),

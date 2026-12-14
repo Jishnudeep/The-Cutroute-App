@@ -1,5 +1,6 @@
 // Screen-reader behaviour, checked through the semantics tree only. Nothing
 // here was heard on a real device with TalkBack or VoiceOver.
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
@@ -959,7 +960,11 @@ void main() {
             final d = n.getSemanticsData();
             return d.flagsCollection.isButton &&
                 d.label.contains("Review today's workout") &&
-                d.label.contains('Looks at the sets you logged');
+                d.label.contains('Looks at the sets you logged') &&
+                RegExp(
+                      RegExp.escape("Review today's workout"),
+                    ).allMatches(d.label).length ==
+                    1;
           }),
           findsOneWidget,
         );
@@ -967,7 +972,11 @@ void main() {
           find.semantics.byPredicate((n) {
             final d = n.getSemanticsData();
             return d.flagsCollection.isButton &&
-                d.label.contains("Review today's meals");
+                d.label.contains("Review today's meals") &&
+                RegExp(
+                      RegExp.escape("Review today's meals"),
+                    ).allMatches(d.label).length ==
+                    1;
           }),
           findsOneWidget,
         );
@@ -975,7 +984,11 @@ void main() {
           find.semantics.byPredicate((n) {
             final d = n.getSemanticsData();
             return d.flagsCollection.isButton &&
-                d.label.contains('Review this week');
+                d.label.contains('Review this week') &&
+                RegExp(
+                      RegExp.escape('Review this week'),
+                    ).allMatches(d.label).length ==
+                    1;
           }),
           findsOneWidget,
         );
@@ -991,10 +1004,42 @@ void main() {
             final d = n.getSemanticsData();
             return d.flagsCollection.isButton &&
                 d.label.contains('Workout review') &&
-                d.label.contains('Yesterday');
+                d.label.contains('Yesterday') &&
+                RegExp(
+                      RegExp.escape('Workout review'),
+                    ).allMatches(d.label).length ==
+                    1;
           }),
           findsOneWidget,
         );
+
+        // Live region announces when generating starts.
+        final holdCreate = Completer<void>();
+        when(
+          () => reviewRepo.create(
+            type: ReviewType.dailyMeal,
+            date: '2026-12-14',
+            redo: false,
+          ),
+        ).thenAnswer((_) async {
+          await holdCreate.future;
+          throw const ApiException.offline();
+        });
+        await tester.tap(find.text("Review today's meals"));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 10));
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isLiveRegion &&
+                d.label.contains(
+                  'Writing your review. This can take up to 20 seconds.',
+                );
+          }),
+          findsOneWidget,
+        );
+        holdCreate.complete();
+        await tester.pumpAndSettle();
 
         await tester.tap(find.text("Review today's workout"));
         await tester.pumpAndSettle();

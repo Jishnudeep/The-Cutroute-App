@@ -6,12 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
+import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/utils/consent_store.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
+import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/auth/auth_controller.dart';
 import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
+import 'package:cutroute/features/reviews/review_widgets.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
@@ -336,6 +339,8 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.byType(ReviewActionFailureBox), findsOneWidget);
+      expect(find.byType(ReviewNoticeBox), findsOneWidget);
       expect(find.byType(ErrorBanner), findsNothing);
       expect(find.text('Try again'), findsNothing);
 
@@ -718,6 +723,347 @@ void main() {
       expect(find.text('User B own meal review.'), findsOneWidget);
       expect(find.text('USER_A_SECRET_REVIEW'), findsNothing);
       expect(find.byType(ReviewDetailScreen), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Redo checks Google consent before confirm dialog; Not now sends nothing; Continue then Redo sends once; Try again checks missing consent',
+    (tester) async {
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: false,
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            reviews: [
+              _reviewJson(
+                id: 'rev-past',
+                type: 'daily_workout',
+                date: '2026-12-13',
+                text: 'Past workout summary.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // Open past review through the real router without consent.
+      await tester.tap(find.text('Workout review'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewDetailScreen), findsOneWidget);
+
+      // Tap Redo -> Google notice first, NOT confirm dialog; Not now -> no request, text unchanged.
+      await tester.ensureVisible(find.text('Redo'));
+      await tester.tap(find.text('Redo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your log is sent to Google'), findsOneWidget);
+      expect(find.text('Write this review again?'), findsNothing);
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(backend.reviewCreateBodies, isEmpty);
+      expect(find.text('Past workout summary.'), findsOneWidget);
+      expect(await consentStore.hasAccepted(), isFalse);
+
+      // Tap Redo -> Continue -> Write this review again? -> Redo -> one request.
+      await tester.tap(find.text('Redo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your log is sent to Google'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Write this review again?'), findsOneWidget);
+      backend.reviewTextBuilder = (_, _, _) => 'Updated past workout summary.';
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Redo'));
+      await tester.pumpAndSettle();
+
+      expect(backend.reviewCreateBodies, [
+        {'review_type': 'daily_workout', 'date': '2026-12-13', 'redo': true},
+      ]);
+      expect(find.text('Updated past workout summary.'), findsOneWidget);
+      expect(await consentStore.hasAccepted(), isTrue);
+
+      // Failed redo -> Try again checks consent if consent became missing.
+      backend.reviewCreateStatus = 503;
+      await tester.ensureVisible(find.text('Redo'));
+      await tester.tap(find.text('Redo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Redo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      expect(backend.reviewCreateBodies, hasLength(2));
+
+      await consentStore.clear();
+      backend.reviewCreateStatus = null;
+      backend.reviewTextBuilder = (_, _, _) => 'Retried after consent.';
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your log is sent to Google'), findsOneWidget);
+      expect(backend.reviewCreateBodies, hasLength(2));
+
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(backend.reviewCreateBodies, hasLength(2));
+
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Continue'));
+      await tester.pumpAndSettle();
+      expect(backend.reviewCreateBodies, hasLength(3));
+      expect(find.text('Retried after consent.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'create during a held list load drops stale answer, reloads, and clears loading flags',
+    (tester) async {
+      final holdInitialLoad = Completer<void>();
+      final holdReload = Completer<void>();
+
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: true,
+        initialRoute: '/workouts',
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            reviews: [
+              _reviewJson(
+                id: 'rev-old',
+                type: 'daily_meal',
+                date: '2026-12-13',
+                text: 'Older meal review.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // Start initial load held with stale snapshot [rev-old].
+      backend.holdReviewsGet = holdInitialLoad;
+      await tester.tap(find.text('AI Reviews'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(container.read(reviewsControllerProvider).isLoading, isTrue);
+
+      // Next list load (triggered after create) will wait on holdReload.
+      backend.holdReviewsGet = holdReload;
+      backend.reviewTextBuilder = (_, _, _) => 'Brand new workout review.';
+
+      await tester.tap(find.text("Review today's workout"));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewDetailScreen), findsOneWidget);
+      expect(find.text('Brand new workout review.'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Brand new workout review.'), findsOneWidget);
+
+      // Resolve slow initial load FIRST -> must be dropped, must NOT wipe the new review!
+      holdInitialLoad.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Brand new workout review.'), findsOneWidget);
+
+      // Resolve reload -> both reviews shown and all loading flags off.
+      holdReload.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Brand new workout review.'), findsOneWidget);
+      expect(find.text('Older meal review.'), findsOneWidget);
+      final finalState = container.read(reviewsControllerProvider);
+      expect(finalState.isLoading, isFalse);
+      expect(finalState.isRefreshing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'redo during a held refresh drops stale answer, reloads, and clears loading flags',
+    (tester) async {
+      final holdRefresh = Completer<void>();
+      final holdReload = Completer<void>();
+
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: true,
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            reviews: [
+              _reviewJson(
+                id: 'rev-w',
+                type: 'weekly',
+                date: '2026-12-11',
+                text: 'Original weekly text.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // Switch to Workouts and back with a held refresh so refresh has stale snapshot.
+      await tester.tap(find.text('Workouts'));
+      await tester.pumpAndSettle();
+      backend.holdReviewsGet = holdRefresh;
+      await tester.tap(find.text('AI Reviews'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(container.read(reviewsControllerProvider).isRefreshing, isTrue);
+
+      // Open the review while refresh is still held.
+      await tester.tap(find.text('Weekly review'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewDetailScreen), findsOneWidget);
+
+      // Next load triggered after redo waits on holdReload.
+      backend.holdReviewsGet = holdReload;
+      backend.reviewTextBuilder = (_, _, _) => 'Freshly redone weekly text.';
+      await tester.ensureVisible(find.text('Redo'));
+      await tester.tap(find.text('Redo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Redo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Freshly redone weekly text.'), findsOneWidget);
+
+      // Stale refresh finishes first -> must be dropped, must NOT revert text!
+      holdRefresh.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Freshly redone weekly text.'), findsOneWidget);
+      expect(find.text('Original weekly text.'), findsNothing);
+
+      // Reload finishes -> updated text remains and loading flags are off.
+      holdReload.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Freshly redone weekly text.'), findsOneWidget);
+      final finalState = container.read(reviewsControllerProvider);
+      expect(finalState.isLoading, isFalse);
+      expect(finalState.isRefreshing, isFalse);
+    },
+  );
+
+  testWidgets(
+    'create after a failed load shows only the new review without error, loads older ones, and keeps loading flags off',
+    (tester) async {
+      final holdReload = Completer<void>();
+
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: true,
+        initialRoute: '/workouts',
+      );
+      backend.failReviewsGet = true;
+      await tester.tap(find.text('AI Reviews'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ErrorBanner), findsOneWidget);
+      expect(container.read(reviewsControllerProvider).reviews, isNull);
+
+      // Server actually has an older review and will succeed on reload.
+      backend.failReviewsGet = false;
+      backend.holdReviewsGet = holdReload;
+      backend.usersByEmail['a@example.com']!.reviews.add(
+        _reviewJson(
+          id: 'rev-older',
+          type: 'daily_meal',
+          date: '2026-12-12',
+          text: 'Earlier meal review.',
+        ),
+      );
+      backend.reviewTextBuilder = (_, _, _) => 'New workout review after fail.';
+
+      await tester.tap(find.text("Review today's workout"));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReviewDetailScreen), findsOneWidget);
+
+      // Go back while reload is still held -> sees only the new review and NO error banner!
+      await tester.pageBack();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text('New workout review after fail.'), findsOneWidget);
+      expect(find.byType(ErrorBanner), findsNothing);
+      final midState = container.read(reviewsControllerProvider);
+      expect(midState.reviews, hasLength(1));
+      expect(midState.loadError, isNull);
+      expect(midState.refreshError, isNull);
+      expect(midState.isLoading, isFalse);
+
+      // Reload completes -> both reviews visible and all loading flags off.
+      holdReload.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('New workout review after fail.'), findsOneWidget);
+      expect(find.text('Earlier meal review.'), findsOneWidget);
+      final finalState = container.read(reviewsControllerProvider);
+      expect(finalState.isLoading, isFalse);
+      expect(finalState.isRefreshing, isFalse);
+      expect(finalState.loadError, isNull);
+      expect(finalState.refreshError, isNull);
+    },
+  );
+
+  testWidgets(
+    'Redo uses secondary button variant, primary confirm button, and shared 422 notice box',
+    (tester) async {
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: true,
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            reviews: [
+              _reviewJson(
+                id: 'rev-1',
+                type: 'daily_workout',
+                date: '2026-12-14',
+                text: 'Today workout summary.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      await tester.tap(find.text('Workout review'));
+      await tester.pumpAndSettle();
+
+      final redoButton = tester.widget<KineticButton>(
+        find.widgetWithText(KineticButton, 'Redo'),
+      );
+      expect(redoButton.variant, KineticButtonVariant.secondary);
+
+      await tester.ensureVisible(find.text('Redo'));
+      await tester.tap(find.text('Redo'));
+      await tester.pumpAndSettle();
+
+      final dialogRedo = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, 'Redo'),
+      );
+      final style = dialogRedo.style!;
+      expect(style.backgroundColor!.resolve({}), AppColors.primary);
+      expect(style.foregroundColor!.resolve({}), AppColors.onPrimary);
+
+      backend.reviewCreateStatus = 422;
+      backend.reviewCreateErrorDetail =
+          'No workouts logged today. Log one, then come back for a review.';
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Redo'));
+      await tester.pumpAndSettle();
+
+      // Shared notice box matches hub screen (info icon + message, no ErrorBanner, no Try again).
+      expect(
+        find.text(
+          'No workouts logged today. Log one, then come back for a review.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(ReviewActionFailureBox), findsOneWidget);
+      expect(find.byType(ReviewNoticeBox), findsOneWidget);
+      expect(find.byIcon(Icons.info_outline), findsOneWidget);
+      expect(find.byType(ErrorBanner), findsNothing);
+      expect(find.text('Try again'), findsNothing);
     },
   );
 }

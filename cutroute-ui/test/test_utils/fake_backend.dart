@@ -892,14 +892,11 @@ class FakeBackend implements HttpClientAdapter {
     final days =
         int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
     reviewsDaysQueries.add(days);
-    final hold = holdReviewsGet;
-    if (hold != null) await hold.future;
-    if (failReviewsGet) return _json({'detail': 'boom'}, 500);
-
     final start = _windowStartWire(days);
     final rows =
         user.reviews
             .where((r) => (r['date'] as String).compareTo(start) >= 0)
+            .map((r) => Map<String, dynamic>.from(r))
             .toList()
           ..sort((a, b) {
             final cmp = (b['date'] as String).compareTo(a['date'] as String);
@@ -908,6 +905,9 @@ class FakeBackend implements HttpClientAdapter {
               (a['updated_at'] ?? '') as String,
             );
           });
+    final hold = holdReviewsGet;
+    if (hold != null) await hold.future;
+    if (failReviewsGet) return _json({'detail': 'boom'}, 500);
     return _json(rows);
   }
 

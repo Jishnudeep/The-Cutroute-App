@@ -106,6 +106,7 @@ class ReviewsState {
 
 class ReviewsController extends Notifier<ReviewsState> {
   int _loadSeq = 0;
+  int _inFlightLoads = 0;
   bool _pendingInitialLoad = false;
   bool _active = false;
   int _buildGen = 0;
@@ -122,6 +123,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       }
     });
     _loadSeq = 0;
+    _inFlightLoads = 0;
     final today = stripTime(ref.read(reviewsClockProvider)());
     _pendingInitialLoad = true;
     Future.microtask(() {
@@ -191,6 +193,7 @@ class ReviewsController extends Notifier<ReviewsState> {
     }
 
     final seq = ++_loadSeq;
+    _inFlightLoads++;
     final repo = ref.read(reviewRepositoryProvider);
     final canKeep =
         keepExisting && state.today == targetToday && state.reviews != null;
@@ -238,6 +241,10 @@ class ReviewsController extends Notifier<ReviewsState> {
           loadError: e,
         );
       }
+    } finally {
+      if (_isMounted && _buildGen == callGen && _inFlightLoads > 0) {
+        _inFlightLoads--;
+      }
     }
   }
 
@@ -262,18 +269,24 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (!_isMounted || _buildGen != callGen) {
         return null;
       }
+      final wasListNull = state.reviews == null;
+      final hadInFlightLoad = _inFlightLoads > 0;
       final updatedList = upsertReviewInList(
         state.reviews ?? const [],
         created,
       );
       state = state.copyWith(
         reviews: updatedList,
+        isLoading: false,
         generatingType: null,
         loadError: null,
         refreshError: null,
         actionFailure: null,
         lastFailedType: null,
       );
+      if (hadInFlightLoad || wasListNull) {
+        unawaited(loadReviews(keepExisting: true));
+      }
       return created;
     } catch (e) {
       debugPrint('Failed to create review: ${e.runtimeType}');
@@ -313,6 +326,8 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (!_isMounted || _buildGen != callGen) {
         return (review: null, failure: null);
       }
+      final wasListNull = state.reviews == null;
+      final hadInFlightLoad = _inFlightLoads > 0;
       final nextRedoing = Set<String>.from(state.redoingIds)..remove(review.id);
       final updatedList = upsertReviewInList(
         state.reviews ?? const [],
@@ -320,9 +335,14 @@ class ReviewsController extends Notifier<ReviewsState> {
       );
       state = state.copyWith(
         reviews: updatedList,
+        isLoading: false,
         redoingIds: nextRedoing,
         loadError: null,
+        refreshError: null,
       );
+      if (hadInFlightLoad || wasListNull) {
+        unawaited(loadReviews(keepExisting: true));
+      }
       return (review: updated, failure: null);
     } catch (e) {
       debugPrint('Failed to redo review: ${e.runtimeType}');

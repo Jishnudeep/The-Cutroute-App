@@ -6,13 +6,13 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
-import '../core/utils/consent_store.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/reviews/review_logic.dart';
 import '../features/reviews/review_models.dart';
 import '../features/reviews/review_providers.dart';
+import '../features/reviews/review_widgets.dart';
 
 class AiReviewsHubScreen extends ConsumerStatefulWidget {
   const AiReviewsHubScreen({super.key});
@@ -72,66 +72,6 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
     });
   }
 
-  Future<bool> _showGoogleConsentDialog() async {
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
-        scrollable: true,
-        title: const Text('Your log is sent to Google'),
-        content: Text(
-          'To write a review, CutRoute sends what you logged for that day or week '
-          '(workouts, meals, cardio, steps, weight, your goal and daily targets) '
-          "to Google's Gemini service. Google may keep it, use it to improve its "
-          'products, and have people review it. Your private workout notes are never sent.',
-          style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
-        ),
-        actionsOverflowDirection: VerticalDirection.down,
-        actionsOverflowButtonSpacing: 8,
-        actions: [
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              foregroundColor: AppColors.primary,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Not now'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.onPrimary,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    return accepted == true;
-  }
-
-  Future<bool> _ensureReviewConsent(ConsentStore consentStore) async {
-    var hasConsent = false;
-    try {
-      hasConsent = await consentStore.hasAccepted();
-    } catch (e) {
-      debugPrint('Failed to check review consent: ${e.runtimeType}');
-      hasConsent = false;
-    }
-    if (!mounted) return false;
-    if (hasConsent) return true;
-    final agreed = await _showGoogleConsentDialog();
-    if (!agreed || !mounted) return false;
-    try {
-      await consentStore.markAccepted();
-    } catch (e) {
-      debugPrint('Failed to save review consent: ${e.runtimeType}');
-    }
-    return mounted;
-  }
-
   void _openReview(Review review) {
     context.push('/ai-reviews/review', extra: review);
   }
@@ -163,7 +103,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
     });
     var allowed = false;
     try {
-      allowed = await _ensureReviewConsent(consentStore);
+      allowed = await ensureReviewGoogleConsent(context, consentStore);
     } finally {
       if (mounted) {
         setState(() {
@@ -261,7 +201,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                 ),
                 if (state.actionFailure != null) ...[
                   const SizedBox(height: 12),
-                  _ActionFailureBox(
+                  ReviewActionFailureBox(
                     failure: state.actionFailure!,
                     onRetry:
                         state.actionFailure!.canRetry &&
@@ -337,7 +277,10 @@ class _ActionRowCard extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: !isBusy,
+      liveRegion: isGeneratingThis,
       label: '$title. $subtitle',
+      onTap: isBusy ? null : onTap,
+      excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: KineticCard(
@@ -395,49 +338,6 @@ class _ActionRowCard extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-class _ActionFailureBox extends StatelessWidget {
-  final ReviewActionFailure failure;
-  final VoidCallback? onRetry;
-
-  const _ActionFailureBox({required this.failure, this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    if (failure.isNotice) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.outline),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const ExcludeSemantics(
-              child: Icon(Icons.info_outline, color: AppColors.primary),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  failure.message,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurface,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ErrorBanner(failure.message, onRetry: onRetry);
   }
 }
 
@@ -558,6 +458,8 @@ class _ReviewListRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: '$title, $dayLabel. $preview',
+      onTap: onTap,
+      excludeSemantics: true,
       child: KineticCard(
         padding: const EdgeInsets.all(16),
         isInteractive: true,
