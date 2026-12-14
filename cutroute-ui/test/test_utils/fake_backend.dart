@@ -79,6 +79,16 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> mealCreateBodies = [];
   final List<Map<String, dynamic>> mealUpdateBodies = [];
   final List<String> mealsGetDates = [];
+
+  /// Meal estimate test hooks.
+  int mealEstimateStatus = 200;
+  String? mealEstimateErrorDetail;
+  Map<String, dynamic>? mealEstimateResponse;
+  Completer<void>? holdMealEstimate;
+  bool failMealEstimateOffline = false;
+  bool failMealEstimateTimeout = false;
+  bool failMealEstimate401Once = false;
+  final List<Map<String, dynamic>> mealEstimateBodies = [];
   int _nextMeal = 1;
   int _mealClockTick = 0;
 
@@ -121,6 +131,19 @@ class FakeBackend implements HttpClientAdapter {
         'refresh_token': 'refresh-${user.accessToken}',
       });
     }
+    if (path == '/api/auth/refresh') {
+      final data = options.data as Map;
+      final refresh = data['refresh_token']?.toString() ?? '';
+      for (final u in usersByEmail.values) {
+        if (refresh == 'refresh-${u.accessToken}') {
+          return _json({
+            'access_token': u.accessToken,
+            'refresh_token': refresh,
+          });
+        }
+      }
+      return _json({'detail': 'Invalid refresh token'}, 401);
+    }
     if (path == '/api/auth/signout') {
       signOutAuthHeaders.add(options.headers['Authorization']?.toString());
       if (hangSignOut) {
@@ -162,6 +185,8 @@ class FakeBackend implements HttpClientAdapter {
         return _getRecentMeals(user, options);
       case '/api/meals/summary':
         return _getMealSummary(user, options);
+      case '/api/meals/estimate':
+        return _estimateMeal(options);
     }
     if (path.startsWith('/api/meals/')) {
       final id = path.substring('/api/meals/'.length);
@@ -438,6 +463,66 @@ class FakeBackend implements HttpClientAdapter {
     if (idx < 0) return _json({'detail': 'Meal not found'}, 404);
     user.meals.removeAt(idx);
     return _json({'message': 'Meal successfully deleted'});
+  }
+
+  Future<ResponseBody> _estimateMeal(RequestOptions options) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    mealEstimateBodies.add(body);
+    if (failMealEstimate401Once) {
+      failMealEstimate401Once = false;
+      return _json({'detail': 'Expired token'}, 401);
+    }
+    final hold = holdMealEstimate;
+    if (hold != null) await hold.future;
+    if (failMealEstimateOffline) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Simulated offline',
+      );
+    }
+    if (failMealEstimateTimeout) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated timeout',
+      );
+    }
+    if (mealEstimateStatus != 200) {
+      return _json({
+        'detail': mealEstimateErrorDetail ?? 'Estimate error',
+      }, mealEstimateStatus);
+    }
+    final hasImage = body['image_base64'] != null;
+    return _json(
+      mealEstimateResponse ??
+          {
+            'dishes': [
+              {
+                'name': 'Grilled chicken',
+                'calories': 320,
+                'protein_g': 45.0,
+                'carbs_g': 0.0,
+                'fat_g': 14.0,
+              },
+              {
+                'name': 'Brown rice',
+                'calories': 215,
+                'protein_g': 5.0,
+                'carbs_g': 45.0,
+                'fat_g': 2.0,
+              },
+            ],
+            'total': {
+              'calories': 535,
+              'protein_g': 50.0,
+              'carbs_g': 45.0,
+              'fat_g': 16.0,
+            },
+            'confidence': 'medium',
+            'source': hasImage ? 'photo' : 'text',
+          },
+    );
   }
 
   @override

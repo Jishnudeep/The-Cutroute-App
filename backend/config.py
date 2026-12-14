@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger("cutroute.config")
@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     SUPABASE_JWT_SECRET: str | None = None
     SUPABASE_JWKS_URL: str | None = None
     GEMINI_API_KEY: str | None = None
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    ESTIMATE_DAILY_CAP: int = Field(default=30, ge=1)
+    ESTIMATE_PER_MINUTE: int = Field(default=6, ge=1)
     CORS_ALLOW_ORIGINS: str | None = None
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
@@ -78,6 +81,26 @@ class Settings(BaseSettings):
         if parsed.scheme != "https" or not parsed.netloc:
             raise ValueError("SUPABASE_JWKS_URL must be a valid https URL")
         return stripped
+
+    @field_validator("GEMINI_API_KEY", mode="before")
+    @classmethod
+    def _normalize_gemini_api_key(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("GEMINI_API_KEY must be a string")
+        stripped = value.strip()
+        return stripped or None
+
+    @field_validator("GEMINI_MODEL", mode="before")
+    @classmethod
+    def _normalize_gemini_model(cls, value: str | None) -> str:
+        if value is None:
+            return "gemini-3.5-flash-lite"
+        if not isinstance(value, str):
+            raise ValueError("GEMINI_MODEL must be a string")
+        stripped = value.strip()
+        return stripped or "gemini-3.5-flash-lite"
 
     @model_validator(mode="after")
     def _require_token_verifier(self) -> "Settings":

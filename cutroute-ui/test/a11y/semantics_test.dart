@@ -659,6 +659,13 @@ void main() {
             .getSemanticsData();
         expect(dinner.flagsCollection.isSelected, isNot(Tristate.isTrue));
 
+        expect(find.bySemanticsLabel('Take a photo'), findsOneWidget);
+        expect(find.bySemanticsLabel('Choose a photo'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Estimate from this description'),
+          findsOneWidget,
+        );
+
         handle.dispose();
       },
     );

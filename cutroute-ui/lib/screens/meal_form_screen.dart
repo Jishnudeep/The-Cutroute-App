@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,11 +15,13 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
+import '../features/nutrition/meal_image_picker.dart';
 import '../features/nutrition/meal_repository.dart';
 import '../features/nutrition/nutrition_logic.dart';
 import '../features/nutrition/nutrition_models.dart';
 import '../features/nutrition/nutrition_providers.dart';
 import '../features/nutrition/nutrition_validation.dart';
+import '../features/nutrition/photo_consent_store.dart';
 
 class MealFormScreen extends ConsumerStatefulWidget {
   final MealFormArgs args;
@@ -77,7 +81,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   String? _saveError;
   List<Meal> _recents = const [];
 
+  bool _isEstimating = false;
+  int _estimateSeq = 0;
+  CancelToken? _estimateCancelToken;
+  String? _estimateError;
+  MealEstimate? _appliedEstimate;
+
   bool get _isEdit => widget.args.mode == MealFormMode.edit;
+  bool get _canEstimate => widget.args.mode == MealFormMode.add;
 
   @override
   void initState() {
@@ -142,6 +153,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
   @override
   void dispose() {
+    _estimateSeq++;
+    _estimateCancelToken?.cancel();
+    _estimateCancelToken = null;
     _hintTimer?.cancel();
     _hintTimer = null;
     _nameController.dispose();
@@ -190,6 +204,228 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       }
       _source = MealSource.repeat;
       _saveError = null;
+      _commitHintImmediately();
+    });
+  }
+
+  bool get _hasAnyNumericValue =>
+      _caloriesController.text.trim().isNotEmpty ||
+      _proteinController.text.trim().isNotEmpty ||
+      _carbsController.text.trim().isNotEmpty ||
+      _fatController.text.trim().isNotEmpty;
+
+  void _cancelEstimate() {
+    _estimateSeq++;
+    _estimateCancelToken?.cancel();
+    _estimateCancelToken = null;
+    setState(() {
+      _isEstimating = false;
+    });
+  }
+
+  Future<bool> _showPhotoConsentDialog() async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        scrollable: true,
+        title: const Text('Photos are sent to Google'),
+        content: Text(
+          "To estimate calories, CutRoute sends your photo to Google's Gemini service. "
+          'Google may keep it, use it to improve its products, and have people review it. '
+          'Leave out faces and anything private. CutRoute does not keep the photo.',
+          style: AppTypography.bodyMedium,
+        ),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Not now'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: AppColors.secondary,
+              foregroundColor: AppColors.onSecondary,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    return accepted == true;
+  }
+
+  Future<bool> _showReplaceNumbersDialog() async {
+    final replace = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        scrollable: true,
+        title: const Text('Replace your numbers with the estimate?'),
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep mine'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: AppColors.secondary,
+              foregroundColor: AppColors.onSecondary,
+            ),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Replace'),
+          ),
+        ],
+      ),
+    );
+    return replace == true;
+  }
+
+  Future<void> _estimateFromPhoto(MealImageSource source) async {
+    if (_isEstimating) return;
+
+    final consentStore = ref.read(photoConsentStoreProvider);
+    final picker = ref.read(mealImagePickerProvider);
+
+    var hasConsent = false;
+    try {
+      hasConsent = await consentStore.hasAccepted();
+    } catch (e) {
+      debugPrint('Failed to check photo consent: ${e.runtimeType}');
+      hasConsent = false;
+    }
+    if (!mounted) return;
+    if (!hasConsent) {
+      final agreed = await _showPhotoConsentDialog();
+      if (!agreed || !mounted) return;
+      try {
+        await consentStore.markAccepted();
+      } catch (e) {
+        debugPrint('Failed to save photo consent: ${e.runtimeType}');
+      }
+      if (!mounted) return;
+    }
+
+    final PickedMealImage? picked;
+    try {
+      picked = await picker.pick(source);
+    } on CameraPermissionDeniedException {
+      if (mounted) {
+        setState(() {
+          _estimateError =
+              "CutRoute can't use the camera. Allow it in your phone's settings, or choose a photo.";
+        });
+      }
+      return;
+    } catch (e) {
+      debugPrint('Image picker failed: ${e.runtimeType}');
+      if (mounted) {
+        setState(() {
+          _estimateError = "Couldn't open that photo. Try another one.";
+        });
+      }
+      return;
+    }
+    if (picked == null || !mounted) return;
+
+    final bytes = picked.bytes;
+    if (bytes.length > maxUploadImageBytes) {
+      setState(() {
+        _estimateError = 'That photo is too large. Try another one.';
+      });
+      return;
+    }
+    final mimeType = detectImageMimeType(bytes);
+    if (mimeType == null) {
+      setState(() {
+        _estimateError =
+            "That kind of picture isn't supported. Try another one.";
+      });
+      return;
+    }
+
+    final trimmedText = _nameController.text.trim();
+    await _runEstimate(
+      text: trimmedText.isEmpty ? null : trimmedText,
+      imageBytes: bytes,
+      mimeType: mimeType,
+    );
+  }
+
+  Future<void> _estimateFromDescription() async {
+    if (_isEstimating) return;
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) return;
+    await _runEstimate(text: trimmed);
+  }
+
+  Future<void> _runEstimate({
+    String? text,
+    Uint8List? imageBytes,
+    String? mimeType,
+  }) async {
+    final seq = ++_estimateSeq;
+    final cancelToken = CancelToken();
+    _estimateCancelToken = cancelToken;
+    final repo = ref.read(mealRepositoryProvider);
+
+    setState(() {
+      _isEstimating = true;
+      _estimateError = null;
+    });
+
+    final MealEstimate estimate;
+    try {
+      estimate = await repo.estimate(
+        text: text,
+        imageBytes: imageBytes,
+        mimeType: mimeType,
+        cancelToken: cancelToken,
+      );
+    } catch (e) {
+      if (!mounted || seq != _estimateSeq || cancelToken.isCancelled) {
+        return;
+      }
+      debugPrint('Meal estimate failed: ${e.runtimeType}');
+      setState(() {
+        _isEstimating = false;
+        _estimateCancelToken = null;
+        _estimateError = estimateErrorMessage(e);
+      });
+      return;
+    }
+
+    if (!mounted || seq != _estimateSeq) return;
+    setState(() {
+      _isEstimating = false;
+      _estimateCancelToken = null;
+    });
+
+    if (_hasAnyNumericValue) {
+      final replace = await _showReplaceNumbersDialog();
+      if (!mounted || seq != _estimateSeq || !replace) return;
+    }
+
+    setState(() {
+      if (_nameController.text.trim().isEmpty) {
+        final suggested = formatEstimatedMealName(
+          estimate.dishes.map((d) => d.name).toList(),
+        );
+        if (suggested.isNotEmpty) {
+          _nameController.text = suggested;
+        }
+      }
+      _caloriesController.text = estimate.total.calories.toString();
+      _proteinController.text = formatMacroGrams(estimate.total.proteinG);
+      _carbsController.text = formatMacroGrams(estimate.total.carbsG);
+      _fatController.text = formatMacroGrams(estimate.total.fatG);
+      _source = estimate.source;
+      _appliedEstimate = estimate;
+      _estimateError = null;
       _commitHintImmediately();
     });
   }
@@ -476,6 +712,99 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             ),
                           ),
                           const SizedBox(height: 16),
+                          if (_canEstimate) ...[
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    foregroundColor: AppColors.secondary,
+                                    side: const BorderSide(
+                                      color: AppColors.outline,
+                                    ),
+                                  ),
+                                  onPressed: _isEstimating
+                                      ? null
+                                      : () => _estimateFromPhoto(
+                                          MealImageSource.camera,
+                                        ),
+                                  icon: const Icon(Icons.photo_camera_outlined),
+                                  label: const Text('Take a photo'),
+                                ),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    foregroundColor: AppColors.secondary,
+                                    side: const BorderSide(
+                                      color: AppColors.outline,
+                                    ),
+                                  ),
+                                  onPressed: _isEstimating
+                                      ? null
+                                      : () => _estimateFromPhoto(
+                                          MealImageSource.gallery,
+                                        ),
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                  ),
+                                  label: const Text('Choose a photo'),
+                                ),
+                              ],
+                            ),
+                            if (_isEstimating) ...[
+                              const SizedBox(height: 12),
+                              KineticCard(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                child: Wrap(
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 12,
+                                  runSpacing: 4,
+                                  children: [
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.secondary,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          'Estimating...',
+                                          style: AppTypography.bodyMedium,
+                                        ),
+                                      ],
+                                    ),
+                                    TextButton(
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(48, 48),
+                                      ),
+                                      onPressed: _cancelEstimate,
+                                      child: const Text('Cancel'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            if (_estimateError != null) ...[
+                              const SizedBox(height: 12),
+                              ErrorBanner(_estimateError!),
+                            ],
+                            if (_appliedEstimate != null) ...[
+                              const SizedBox(height: 12),
+                              _EstimateSummaryCard(estimate: _appliedEstimate!),
+                            ],
+                            const SizedBox(height: 16),
+                          ],
                           if (showRecents) ...[
                             Text(
                               'Recent meals',
@@ -559,6 +888,35 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             onChanged: (_) => setState(() {}),
                             onSubmitted: (_) => _caloriesFocus.requestFocus(),
                           ),
+                          if (_canEstimate) ...[
+                            const SizedBox(height: 10),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  foregroundColor: AppColors.secondary,
+                                  side: const BorderSide(
+                                    color: AppColors.outline,
+                                  ),
+                                ),
+                                onPressed:
+                                    (!_isEstimating &&
+                                        _nameController.text.trim().isNotEmpty)
+                                    ? _estimateFromDescription
+                                    : null,
+                                icon: const Icon(Icons.auto_awesome_outlined),
+                                label: const Text(
+                                  'Estimate from this description',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Your description is sent to Google for the estimate.',
+                              style: AppTypography.bodySmall,
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           KineticInput(
                             label: 'Calories',
@@ -804,6 +1162,106 @@ class _MealTypeChip extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _EstimateSummaryCard extends StatelessWidget {
+  final MealEstimate estimate;
+
+  const _EstimateSummaryCard({required this.estimate});
+
+  @override
+  Widget build(BuildContext context) {
+    final IconData confidenceIcon = switch (estimate.confidence) {
+      EstimateConfidence.high => Icons.check_circle_outline,
+      EstimateConfidence.medium => Icons.help_outline,
+      EstimateConfidence.low => Icons.info_outline,
+    };
+
+    return KineticCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              Text(
+                'Estimate',
+                style: AppTypography.titleMedium.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(confidenceIcon, size: 16, color: AppColors.secondary),
+                  const SizedBox(width: 4),
+                  Text(
+                    estimate.confidence.label,
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.secondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          for (final dish in estimate.dishes) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(dish.name, style: AppTypography.bodyMedium),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${formatCommaInt(dish.calories)} kcal',
+                    style: AppTypography.bodyMedium.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const Divider(height: 16, color: AppColors.outlineVariant),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total',
+                  style: AppTypography.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${formatCommaInt(estimate.total.calories)} kcal',
+                style: AppTypography.bodyMedium.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.secondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Check the numbers and change anything that looks wrong.',
+            style: AppTypography.bodySmall,
+          ),
+        ],
       ),
     );
   }

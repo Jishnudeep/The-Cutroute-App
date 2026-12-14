@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
@@ -156,6 +159,54 @@ void main() {
           isA<ApiException>().having((e) => e.statusCode, 'statusCode', 404),
         ),
       );
+    },
+  );
+
+  test(
+    'estimate sends photo body, parses dishes/total/confidence/source, and survives 401 refresh retry',
+    () async {
+      final refreshDio = Dio(BaseOptions(baseUrl: 'http://test'))
+        ..httpClientAdapter = backend;
+      final dio = Dio(BaseOptions(baseUrl: 'http://test'))
+        ..httpClientAdapter = backend;
+      final store = InMemoryTokenStore(
+        const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+      );
+      final client = ApiClient(
+        dio: dio,
+        store: store,
+        refresh: (refresh) async {
+          final res = await refreshDio.post<Map<String, dynamic>>(
+            '/api/auth/refresh',
+            data: {'refresh_token': refresh},
+          );
+          return Tokens(
+            access: res.data!['access_token'] as String,
+            refresh: res.data!['refresh_token'] as String,
+          );
+        },
+        onSignedOut: () {},
+        timezone: 'UTC',
+      );
+      final retryRepo = DefaultMealRepository(client: client);
+      final photoBytes = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x01]);
+      backend.failMealEstimate401Once = true;
+
+      final estimate = await retryRepo.estimate(
+        imageBytes: photoBytes,
+        mimeType: 'image/jpeg',
+      );
+
+      expect(estimate.source, MealSource.photo);
+      expect(estimate.confidence, EstimateConfidence.medium);
+      expect(estimate.dishes, hasLength(2));
+      expect(estimate.total.calories, 535);
+      expect(backend.mealEstimateBodies, hasLength(2));
+      expect(
+        backend.mealEstimateBodies[1]['image_base64'],
+        base64Encode(photoBytes),
+      );
+      expect(backend.mealEstimateBodies[1]['mime_type'], 'image/jpeg');
     },
   );
 }

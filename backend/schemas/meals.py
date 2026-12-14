@@ -1,4 +1,5 @@
 from datetime import date as date_type, datetime
+from typing import Literal
 from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, field_validator, model_validator
 from backend.schemas.common import MacroGrams, MealCalories, MealSource, MealType, Name
@@ -78,3 +79,25 @@ class MealSummaryResponse(BaseModel):
     date: date_type
     targets: MealTargets | None = None
     consumed: MealConsumed
+
+
+class EstimatedDish(BaseModel):
+    name: Name
+    calories: MealCalories
+    protein_g: MacroGrams
+    carbs_g: MacroGrams
+    fat_g: MacroGrams
+
+
+class EstimatedTotals(BaseModel):
+    calories: MealCalories
+    protein_g: MacroGrams
+    carbs_g: MacroGrams
+    fat_g: MacroGrams
+
+
+class MealEstimateResponse(BaseModel):
+    dishes: list[EstimatedDish]
+    total: EstimatedTotals
+    confidence: Literal["low", "medium", "high"]
+    source: Literal[MealSource.PHOTO, MealSource.TEXT]

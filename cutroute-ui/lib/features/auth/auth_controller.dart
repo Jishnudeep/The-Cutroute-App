@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../nutrition/photo_consent_store.dart';
 import 'auth_repository.dart';
 import 'user_state_reset.dart';
 
@@ -65,12 +68,18 @@ class AuthController extends Notifier<AuthState> {
   Future<void> signOut() async {
     clearSessionExpiredMessage();
     final repo = ref.read(authRepositoryProvider);
+    final photoConsent = ref.read(photoConsentStoreProvider);
     try {
       // Clears the tokens on this device; the server is told in the background.
       await repo.signOut();
     } catch (error) {
       debugPrint('Sign-out cleanup failed: $error');
     }
+    unawaited(
+      photoConsent.clear().catchError((Object error) {
+        debugPrint('Photo consent cleanup failed: ${error.runtimeType}');
+      }),
+    );
     resetUserScopedProviders(ref);
     state = AuthState.signedOut;
   }
@@ -81,6 +90,7 @@ class AuthController extends Notifier<AuthState> {
           .read(sessionExpiredMessageProvider.notifier)
           .setMessage('Your session ended. Please sign in again.');
     }
+    unawaited(ref.read(photoConsentStoreProvider).clear());
     resetUserScopedProviders(ref);
     state = AuthState.signedOut;
   }

@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import 'nutrition_models.dart';
@@ -9,6 +13,12 @@ abstract class MealRepository {
   Future<Meal> create(MealDraft draft);
   Future<Meal> update(String id, Map<String, dynamic> fields);
   Future<void> delete(String id);
+  Future<MealEstimate> estimate({
+    String? text,
+    Uint8List? imageBytes,
+    String? mimeType,
+    CancelToken? cancelToken,
+  });
 }
 
 class DefaultMealRepository implements MealRepository {
@@ -71,6 +81,28 @@ class DefaultMealRepository implements MealRepository {
 
   @override
   Future<void> delete(String id) => _client.delete('/api/meals/$id');
+
+  @override
+  Future<MealEstimate> estimate({
+    String? text,
+    Uint8List? imageBytes,
+    String? mimeType,
+    CancelToken? cancelToken,
+  }) async {
+    final trimmed = text?.trim();
+    final body = <String, dynamic>{
+      'text': (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+      'image_base64': imageBytes == null ? null : base64Encode(imageBytes),
+      'mime_type': mimeType,
+    };
+    final res = await _client.postJson(
+      '/api/meals/estimate',
+      body,
+      cancelToken: cancelToken,
+      timeout: const Duration(seconds: 20),
+    );
+    return MealEstimate.fromJson(res);
+  }
 }
 
 final mealRepositoryProvider = Provider<MealRepository>((ref) {

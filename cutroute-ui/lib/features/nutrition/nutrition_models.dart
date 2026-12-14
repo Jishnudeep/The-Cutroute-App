@@ -322,3 +322,104 @@ class MealFormArgs {
 
   const MealFormArgs({required this.mode, required this.date, this.meal});
 }
+
+enum EstimateConfidence {
+  low('low', 'Rough guess'),
+  medium('medium', 'Fairly sure'),
+  high('high', 'Quite sure');
+
+  const EstimateConfidence(this.wire, this.label);
+
+  final String wire;
+  final String label;
+
+  static EstimateConfidence fromWire(Object? value) {
+    for (final c in values) {
+      if (c.wire == value) return c;
+    }
+    return EstimateConfidence.low;
+  }
+}
+
+class EstimatedDish {
+  final String name;
+  final int calories;
+  final double proteinG;
+  final double carbsG;
+  final double fatG;
+
+  const EstimatedDish({
+    required this.name,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+  });
+
+  factory EstimatedDish.fromJson(Map<String, dynamic> json) {
+    return EstimatedDish(
+      name: json['name'] as String? ?? '',
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      proteinG: (json['protein_g'] as num?)?.toDouble() ?? 0.0,
+      carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0.0,
+      fatG: (json['fat_g'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class EstimatedTotals {
+  final int calories;
+  final double proteinG;
+  final double carbsG;
+  final double fatG;
+
+  const EstimatedTotals({
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+  });
+
+  factory EstimatedTotals.fromJson(Map<String, dynamic> json) {
+    return EstimatedTotals(
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      proteinG: (json['protein_g'] as num?)?.toDouble() ?? 0.0,
+      carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0.0,
+      fatG: (json['fat_g'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class MealEstimate {
+  final List<EstimatedDish> dishes;
+  final EstimatedTotals total;
+  final EstimateConfidence confidence;
+  final MealSource source;
+
+  const MealEstimate({
+    required this.dishes,
+    required this.total,
+    required this.confidence,
+    required this.source,
+  });
+
+  factory MealEstimate.fromJson(Map<String, dynamic> json) {
+    final rawDishes = json['dishes'] as List? ?? const [];
+    final dishes = rawDishes
+        .map(
+          (item) =>
+              EstimatedDish.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
+    final total = EstimatedTotals.fromJson(
+      Map<String, dynamic>.from(json['total'] as Map? ?? const {}),
+    );
+    final source = MealSource.fromWire(json['source']) ?? MealSource.text;
+    return MealEstimate(
+      dishes: dishes,
+      total: total,
+      confidence: EstimateConfidence.fromWire(json['confidence']),
+      source: source,
+    );
+  }
+}

@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import '../../core/api/api_exception.dart';
 import 'nutrition_models.dart';
 
 const _weekdayNames = [
@@ -150,4 +153,66 @@ List<MealGroup> groupMealsForDisplay(List<Meal> meals) {
     groups.add(MealGroup(heading: 'Other', meals: other));
   }
   return groups;
+}
+
+const int maxUploadImageBytes = 1000000;
+
+/// Joins dish names by `", "` and cuts to [MealLimits.nameMaxLength] characters
+/// on a whole-word boundary when possible.
+String formatEstimatedMealName(List<String> dishNames) {
+  final cleaned = dishNames
+      .map((n) => n.trim())
+      .where((n) => n.isNotEmpty)
+      .toList();
+  if (cleaned.isEmpty) return '';
+  final joined = cleaned.join(', ');
+  if (joined.length <= MealLimits.nameMaxLength) {
+    return joined;
+  }
+  final prefix = joined.substring(0, MealLimits.nameMaxLength);
+  if (joined[MealLimits.nameMaxLength] == ' ' ||
+      joined[MealLimits.nameMaxLength] == ',') {
+    return prefix.replaceFirst(RegExp(r'[, ]+$'), '');
+  }
+  final lastSpace = prefix.lastIndexOf(' ');
+  if (lastSpace > 0) {
+    return prefix.substring(0, lastSpace).replaceFirst(RegExp(r'[, ]+$'), '');
+  }
+  return prefix.trimRight();
+}
+
+/// Detects JPEG or PNG strictly from magic bytes (never from file names).
+String? detectImageMimeType(Uint8List bytes) {
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xFF &&
+      bytes[1] == 0xD8 &&
+      bytes[2] == 0xFF) {
+    return 'image/jpeg';
+  }
+  if (bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4E &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0D &&
+      bytes[5] == 0x0A &&
+      bytes[6] == 0x1A &&
+      bytes[7] == 0x0A) {
+    return 'image/png';
+  }
+  return null;
+}
+
+String estimateErrorMessage(Object error) {
+  if (error is ApiException) {
+    if (error.statusCode == 503) {
+      return "Estimates aren't available right now. You can still type the numbers in.";
+    }
+    if (error.kind == ApiErrorKind.offline ||
+        error.kind == ApiErrorKind.timeout) {
+      return '${error.userMessage} You can still type the numbers in.';
+    }
+    return error.userMessage;
+  }
+  return 'Something went wrong. Please try again.';
 }

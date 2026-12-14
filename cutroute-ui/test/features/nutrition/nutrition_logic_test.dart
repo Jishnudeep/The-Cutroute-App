@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/features/nutrition/nutrition_logic.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_validation.dart';
@@ -376,6 +379,100 @@ void main() {
           _meal(proteinG: null, carbsG: null, fatG: null),
         ),
         '',
+      );
+    });
+
+    test(
+      'formatEstimatedMealName joins dishes and cuts at whole word within 100 chars',
+      () {
+        expect(
+          formatEstimatedMealName(['Grilled chicken', 'Brown rice']),
+          'Grilled chicken, Brown rice',
+        );
+        final longList = [
+          'Grilled chicken breast with herbs',
+          'Steamed jasmine rice',
+          'Roasted garlic broccoli',
+          'Avocado slices',
+          'Sesame dressing',
+        ];
+        final formatted = formatEstimatedMealName(longList);
+        expect(formatted.length, lessThanOrEqualTo(100));
+        expect(
+          formatted,
+          'Grilled chicken breast with herbs, Steamed jasmine rice, Roasted garlic broccoli, Avocado slices',
+        );
+        final midWordCut = formatEstimatedMealName([
+          'Grilled chicken breast with herbs',
+          'Steamed jasmine rice',
+          'Roasted garlic broccoli',
+          'Avocado slices with lime',
+        ]);
+        expect(midWordCut.length, lessThanOrEqualTo(100));
+        expect(
+          midWordCut,
+          'Grilled chicken breast with herbs, Steamed jasmine rice, Roasted garlic broccoli, Avocado slices',
+        );
+      },
+    );
+
+    test('detectImageMimeType reads magic bytes only', () {
+      expect(
+        detectImageMimeType(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0])),
+        'image/jpeg',
+      );
+      expect(
+        detectImageMimeType(
+          Uint8List.fromList([
+            0x89,
+            0x50,
+            0x4E,
+            0x47,
+            0x0D,
+            0x0A,
+            0x1A,
+            0x0A,
+            0x00,
+          ]),
+        ),
+        'image/png',
+      );
+      expect(
+        detectImageMimeType(
+          Uint8List.fromList([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]),
+        ),
+        isNull,
+      );
+      expect(detectImageMimeType(Uint8List.fromList([0xFF, 0xD8])), isNull);
+    });
+
+    test('estimateErrorMessage handles 503, offline, timeout, 422 and 429', () {
+      expect(
+        estimateErrorMessage(const ApiException.server('Unavailable', 503)),
+        "Estimates aren't available right now. You can still type the numbers in.",
+      );
+      expect(
+        estimateErrorMessage(const ApiException.offline()),
+        'No connection. Check your internet and try again. You can still type the numbers in.',
+      );
+      expect(
+        estimateErrorMessage(const ApiException.timeout()),
+        'That took too long. Check your connection and try again. You can still type the numbers in.',
+      );
+      expect(
+        estimateErrorMessage(
+          const ApiException.validation("We couldn't find any food in that."),
+        ),
+        "We couldn't find any food in that.",
+      );
+      expect(
+        estimateErrorMessage(
+          const ApiException(
+            429,
+            'That\'s a lot of estimates at once. Wait a minute and try again.',
+          ),
+        ),
+        'That\'s a lot of estimates at once. Wait a minute and try again.',
       );
     });
   });

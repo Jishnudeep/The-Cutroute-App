@@ -208,3 +208,41 @@ def test_missing_url_key_and_verifier_reports_combined_message(tmp_path, monkeyp
         "Missing token verifier setting: set SUPABASE_JWT_SECRET or SUPABASE_JWKS_URL "
         "in backend/.env or the environment."
     )
+
+
+def test_ai_estimate_settings_defaults_and_blank_key(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    monkeypatch.setenv("GEMINI_API_KEY", "   ")
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("ESTIMATE_DAILY_CAP", raising=False)
+    monkeypatch.delenv("ESTIMATE_PER_MINUTE", raising=False)
+
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert loaded.GEMINI_API_KEY is None
+    assert loaded.GEMINI_MODEL == "gemini-3.5-flash-lite"
+    assert loaded.ESTIMATE_DAILY_CAP == 30
+    assert loaded.ESTIMATE_PER_MINUTE == 6
+
+
+@pytest.mark.parametrize(
+    "field,val",
+    [
+        ("ESTIMATE_DAILY_CAP", "0"),
+        ("ESTIMATE_DAILY_CAP", "-5"),
+        ("ESTIMATE_PER_MINUTE", "0"),
+        ("ESTIMATE_PER_MINUTE", "-1"),
+    ],
+)
+def test_estimate_caps_require_at_least_one(tmp_path, monkeypatch, field, val):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    monkeypatch.setenv(field, val)
+
+    with pytest.raises(config.ConfigurationError) as exc_info:
+        config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert field in str(exc_info.value)

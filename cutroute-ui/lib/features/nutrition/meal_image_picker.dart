@@ -1,0 +1,73 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+
+enum MealImageSource { camera, gallery }
+
+class CameraPermissionDeniedException implements Exception {
+  const CameraPermissionDeniedException();
+}
+
+/// Image bytes read from the picker. Never retains file paths in state.
+class PickedMealImage {
+  final Uint8List bytes;
+
+  const PickedMealImage(this.bytes);
+}
+
+abstract class MealImagePicker {
+  Future<PickedMealImage?> pick(MealImageSource source);
+}
+
+class DeviceMealImagePicker implements MealImagePicker {
+  final ImagePicker _picker;
+
+  DeviceMealImagePicker({ImagePicker? picker})
+    : _picker = picker ?? ImagePicker();
+
+  @override
+  Future<PickedMealImage?> pick(MealImageSource source) async {
+    final XFile? file;
+    try {
+      file = await _picker.pickImage(
+        source: source == MealImageSource.camera
+            ? ImageSource.camera
+            : ImageSource.gallery,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+    } on PlatformException catch (e) {
+      final code = e.code.toLowerCase();
+      if (source == MealImageSource.camera &&
+          (code == 'camera_access_denied' ||
+              code.contains('camera') && code.contains('denied') ||
+              code.contains('permission'))) {
+        throw const CameraPermissionDeniedException();
+      }
+      rethrow;
+    }
+
+    if (file == null) return null;
+    try {
+      final bytes = await file.readAsBytes();
+      return PickedMealImage(bytes);
+    } finally {
+      if (!kIsWeb && file.path.isNotEmpty) {
+        try {
+          await File(file.path).delete();
+        } catch (e) {
+          debugPrint('Best-effort temp photo delete skipped: ${e.runtimeType}');
+        }
+      }
+    }
+  }
+}
+
+final mealImagePickerProvider = Provider<MealImagePicker>((ref) {
+  return DeviceMealImagePicker();
+});

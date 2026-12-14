@@ -1,14 +1,26 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/features/nutrition/meal_image_picker.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import '../test_utils/layout_harness.dart';
 
 class _MockMealRepository extends Mock implements MealRepository {}
+
+class _FixedPicker implements MealImagePicker {
+  final PickedMealImage image;
+  _FixedPicker(this.image);
+
+  @override
+  Future<PickedMealImage?> pick(MealImageSource source) async => image;
+}
 
 Meal _sampleMeal(String name) => Meal(
   id: 'm1',
@@ -269,5 +281,120 @@ void main() {
       final saveRect = tester.getRect(find.text('Save meal'));
       expect(saveRect.bottom, lessThanOrEqualTo(640 - 260));
     });
+
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('with Estimate block at 360x640 and ${scale}x', (
+        tester,
+      ) async {
+        final picker = _FixedPicker(
+          PickedMealImage(
+            Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02]),
+          ),
+        );
+        when(
+          () => repo.estimate(
+            text: any(named: 'text'),
+            imageBytes: any(named: 'imageBytes'),
+            mimeType: any(named: 'mimeType'),
+            cancelToken: any(named: 'cancelToken'),
+          ),
+        ).thenAnswer(
+          (_) async => const MealEstimate(
+            dishes: [
+              EstimatedDish(
+                name: 'Grilled chicken breast',
+                calories: 320,
+                proteinG: 45,
+                carbsG: 0,
+                fatG: 14,
+              ),
+              EstimatedDish(
+                name: 'Steamed rice',
+                calories: 215,
+                proteinG: 5,
+                carbsG: 45,
+                fatG: 2,
+              ),
+            ],
+            total: EstimatedTotals(
+              calories: 535,
+              proteinG: 50,
+              carbsG: 45,
+              fatG: 16,
+            ),
+            confidence: EstimateConfidence.medium,
+            source: MealSource.photo,
+          ),
+        );
+
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+            mealImagePickerProvider.overrideWithValue(picker),
+            photoConsentStoreProvider.overrideWithValue(
+              InMemoryPhotoConsentStore(accepted: true),
+            ),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectMinTapTarget(
+          tester,
+          find.widgetWithText(OutlinedButton, 'Take a photo'),
+        );
+        expectMinTapTarget(
+          tester,
+          find.widgetWithText(OutlinedButton, 'Choose a photo'),
+        );
+        expectMinTapTarget(
+          tester,
+          find.widgetWithText(OutlinedButton, 'Estimate from this description'),
+        );
+
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Estimate'), findsOneWidget);
+        expect(find.text('Fairly sure'), findsOneWidget);
+        expectNoOverflow(tester);
+      });
+
+      testWidgets('photo notice dialog at 360x640 and ${scale}x', (
+        tester,
+      ) async {
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+            photoConsentStoreProvider.overrideWithValue(
+              InMemoryPhotoConsentStore(accepted: false),
+            ),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Photos are sent to Google'), findsOneWidget);
+        expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Not now'));
+        expectMinTapTarget(
+          tester,
+          find.widgetWithText(ElevatedButton, 'Continue'),
+        );
+        expectNoOverflow(tester);
+      });
+    }
   });
 }

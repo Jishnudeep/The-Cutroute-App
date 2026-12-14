@@ -187,22 +187,40 @@ class ApiClient {
   static Future<Response<T>> _runWithDeadline<T>(
     BaseOptions options, {
     required bool hasBody,
+    CancelToken? cancelToken,
+    Duration? timeout,
     required Future<Response<T>> Function(CancelToken? cancelToken) call,
   }) async {
-    final deadline = _deadlineFor(options, hasBody: hasBody);
-    if (deadline == null) {
+    final deadline = timeout ?? _deadlineFor(options, hasBody: hasBody);
+    if (deadline == null && cancelToken == null) {
       return call(null);
     }
-    final cancelToken = CancelToken();
-    final timer = Timer(deadline, () {
-      if (!cancelToken.isCancelled) {
-        cancelToken.cancel(_timeoutSentinel);
+    final effectiveToken = CancelToken();
+    void forwardCancel() {
+      if (!effectiveToken.isCancelled) {
+        effectiveToken.cancel(cancelToken?.cancelError);
       }
-    });
+    }
+
+    if (cancelToken != null) {
+      if (cancelToken.isCancelled) {
+        forwardCancel();
+      } else {
+        unawaited(cancelToken.whenCancel.then((_) => forwardCancel()));
+      }
+    }
+    Timer? timer;
+    if (deadline != null) {
+      timer = Timer(deadline, () {
+        if (!effectiveToken.isCancelled) {
+          effectiveToken.cancel(_timeoutSentinel);
+        }
+      });
+    }
     try {
-      return await call(cancelToken);
+      return await call(effectiveToken);
     } finally {
-      timer.cancel();
+      timer?.cancel();
     }
   }
 
@@ -380,13 +398,20 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, dynamic>> postJson(String path, Object? body) async {
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Object? body, {
+    CancelToken? cancelToken,
+    Duration? timeout,
+  }) async {
     try {
       final res = await _runWithDeadline<dynamic>(
         dio.options,
         hasBody: body != null,
-        call: (cancelToken) =>
-            dio.post<dynamic>(path, data: body, cancelToken: cancelToken),
+        cancelToken: cancelToken,
+        timeout: timeout,
+        call: (effectiveToken) =>
+            dio.post<dynamic>(path, data: body, cancelToken: effectiveToken),
       );
       if (res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
