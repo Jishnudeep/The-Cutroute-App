@@ -175,6 +175,9 @@ CUTROUTE_TABLE_COLUMNS: dict[str, frozenset[str]] = {
 }
 
 
+MAX_FAKE_SELECT_ROWS = 1000
+
+
 class FakeUniqueViolation(APIError):
     """Raised when an insert or upsert violates a unique constraint."""
 
@@ -350,8 +353,12 @@ class FakeQuery:
                 key=lambda r, c=col: (r.get(c) is None, r.get(c)),
                 reverse=desc,
             )
-        if self._limit_n is not None:
-            res = res[: self._limit_n]
+        effective_limit = (
+            min(self._limit_n, MAX_FAKE_SELECT_ROWS)
+            if self._limit_n is not None
+            else MAX_FAKE_SELECT_ROWS
+        )
+        res = res[:effective_limit]
 
         if self._select_cols != "*":
             cols = [c.strip() for c in self._select_cols.split(",")]

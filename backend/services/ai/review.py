@@ -70,6 +70,7 @@ _WORD_NUMBERS: dict[str, Decimal] = {
 }
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
 _TOKEN_RE = re.compile(
     r"(?P<sign>(?:^|(?<=[\s(\[:]))-)?"
     r"(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)"
@@ -145,6 +146,7 @@ def find_unknown_numbers(text: str, snapshot: dict[str, Any]) -> list[str]:
 
     Note: This checks numeric presence only; it does not catch a valid number
     from the snapshot being attributed to the wrong exercise, meal, or day.
+    Number words above twelve and the word "one" are not checked either.
     """
     allowed: set[Decimal] = set()
     _collect_allowed_numbers(snapshot, allowed)
@@ -199,10 +201,21 @@ async def generate_review(
     went_well = _validate_string_list(raw["went_well"], max_items=MAX_LIST_ITEMS, max_length=MAX_ITEM_LENGTH)
     try_next = _validate_string_list(raw["try_next"], max_items=MAX_LIST_ITEMS, max_length=MAX_ITEM_LENGTH)
 
-    if find_unknown_numbers(summary, snapshot):
-        raise AIUnavailable("Summary contained an unknown number.")
-
     dropped_count = 0
+    kept_summary_sentences: list[str] = []
+    for sentence in _SENTENCE_SPLIT_RE.split(summary):
+        part = sentence.strip()
+        if not part:
+            continue
+        if find_unknown_numbers(part, snapshot):
+            dropped_count += 1
+        else:
+            kept_summary_sentences.append(part)
+
+    if not kept_summary_sentences:
+        raise AIUnavailable("Summary contained an unknown number.")
+    clean_summary = " ".join(kept_summary_sentences)
+
     kept_went_well: list[str] = []
     for item in went_well:
         if find_unknown_numbers(item, snapshot):
@@ -217,7 +230,7 @@ async def generate_review(
         else:
             kept_try_next.append(item)
 
-    blocks = [summary]
+    blocks = [clean_summary]
     if kept_went_well:
         blocks.append("What went well\n" + "\n".join(f"• {item}" for item in kept_went_well))
     if kept_try_next:

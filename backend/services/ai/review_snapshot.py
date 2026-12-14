@@ -3,6 +3,10 @@ from typing import Any
 from supabase import AsyncClient
 
 from backend.schemas.common import Goal, ReviewType
+from backend.services.dates import local_day_end_utc
+
+# PostgREST caps responses at 1,000 rows per request, so history queries order newest-first within this limit.
+MAX_HISTORY_ROWS = 1000
 
 _GOAL_LABELS: dict[str, str] = {
     Goal.LOSE_FAT.value: "Lose fat",
@@ -72,24 +76,23 @@ async def _build_daily_workout_snapshot(
     user_id: str,
     target_date: date_type,
     day_word: str,
+    tz_name: str = "UTC",
 ) -> dict[str, Any]:
     target_str = target_date.isoformat()
 
-    sess_res = await (
+    today_sess_res = await (
         supabase_client.table("workout_sessions")
         .select("id, routine_id, start_time, end_time, status, local_date")
         .eq("user_id", user_id)
-        .lte("local_date", target_str)
+        .eq("local_date", target_str)
+        .order("start_time")
         .execute()
     )
-    all_sessions = sess_res.data or []
-    today_sessions = [s for s in all_sessions if str(s.get("local_date")) == target_str]
+    today_sessions = today_sess_res.data or []
     has_in_progress = any(s.get("status") == "in_progress" for s in today_sessions)
 
-    completed_sessions = [s for s in all_sessions if s.get("status") == "completed"]
-    completed_by_id = {str(s["id"]): s for s in completed_sessions}
     today_completed = sorted(
-        [s for s in completed_sessions if str(s.get("local_date")) == target_str],
+        [s for s in today_sessions if s.get("status") == "completed"],
         key=lambda s: (_parse_dt(s.get("start_time")) or datetime.min.replace(tzinfo=timezone.utc), str(s["id"])),
     )
 
@@ -146,14 +149,41 @@ async def _build_daily_workout_snapshot(
     )
     feedback_by_session = {str(fb["session_id"]): fb for fb in (fb_res.data or [])}
 
-    # Fetch historical completed sets for exercises done today in a single query.
+    # Read history newest first within PostgREST's 1,000-row cap for "last time" lookups.
+    completed_by_id: dict[str, dict[str, Any]] = {str(s["id"]): s for s in active_sessions}
+    hist_sess_res = await (
+        supabase_client.table("workout_sessions")
+        .select("id, routine_id, start_time, end_time, status, local_date")
+        .eq("user_id", user_id)
+        .eq("status", "completed")
+        .lte("local_date", target_str)
+        .order("local_date", desc=True)
+        .order("start_time", desc=True)
+        .limit(MAX_HISTORY_ROWS)
+        .execute()
+    )
+    for s in hist_sess_res.data or []:
+        completed_by_id.setdefault(str(s["id"]), s)
+
     history_sets_by_ex_session: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    if today_exercise_ids and len(completed_sessions) > 1:
+    today_id_set = set(active_ids)
+    for sid in active_ids:
+        for s in today_sets_by_session.get(sid, []):
+            ex_id = s.get("exercise_id")
+            if ex_id:
+                history_sets_by_ex_session.setdefault((str(ex_id), sid), []).append(s)
+
+    if today_exercise_ids and len(completed_by_id) > 1:
+        day_end_utc = local_day_end_utc(target_date, tz_name)
         hist_res = await (
             supabase_client.table("workout_sets_logged")
             .select("session_id, exercise_id, set_number, reps, weight_kg, completed, logged_at, created_at")
             .eq("user_id", user_id)
             .in_("exercise_id", list(today_exercise_ids))
+            .eq("completed", True)
+            .lte("logged_at", day_end_utc.isoformat())
+            .order("logged_at", desc=True)
+            .limit(MAX_HISTORY_ROWS)
             .execute()
         )
         for s in hist_res.data or []:
@@ -161,7 +191,7 @@ async def _build_daily_workout_snapshot(
                 continue
             sid = str(s.get("session_id") or "")
             ex_id = s.get("exercise_id")
-            if sid in completed_by_id and ex_id:
+            if sid and sid not in today_id_set and sid in completed_by_id and ex_id:
                 history_sets_by_ex_session.setdefault((str(ex_id), sid), []).append(s)
 
     cardio_res = await (
@@ -175,6 +205,7 @@ async def _build_daily_workout_snapshot(
 
     sessions_out: list[dict[str, Any]] = []
     day_minutes_values: list[int] = []
+    day_exercise_keys: set[tuple[str, str]] = set()
     day_total_sets = 0
     day_total_lifted = 0.0
 
@@ -272,6 +303,7 @@ async def _build_daily_workout_snapshot(
                 }
             )
 
+        day_exercise_keys.update(exercise_order)
         day_total_sets += sess_total_sets
         day_total_lifted += sess_total_lifted
         routine_id = sess.get("routine_id")
@@ -283,6 +315,7 @@ async def _build_daily_workout_snapshot(
                 "effort_words": fb.get("rpe_descriptor") if fb else None,
                 "exercises": exercises_out,
                 "totals": {
+                    "exercises": len(exercises_out),
                     "sets": sess_total_sets,
                     "total_lifted_kg": _clean_num(sess_total_lifted),
                 },
@@ -300,18 +333,27 @@ async def _build_daily_workout_snapshot(
         for c in (cardio_res.data or [])
     ]
 
-    return {
+    day_totals: dict[str, Any] = {
+        "sessions": len(sessions_out),
+        "minutes": sum(day_minutes_values) if day_minutes_values else None,
+        "exercises": len(day_exercise_keys),
+        "sets": day_total_sets,
+        "total_lifted_kg": _clean_num(day_total_lifted),
+    }
+    if cardio_out:
+        day_totals["cardio_sessions"] = len(cardio_out)
+        day_totals["cardio_minutes"] = sum(c["duration_minutes"] for c in cardio_out)
+
+    snapshot: dict[str, Any] = {
         "date": target_str,
         "weekday": target_date.strftime("%A"),
         "sessions": sessions_out,
-        "totals": {
-            "sessions": len(sessions_out),
-            "minutes": sum(day_minutes_values) if day_minutes_values else None,
-            "sets": day_total_sets,
-            "total_lifted_kg": _clean_num(day_total_lifted),
-        },
+        "totals": day_totals,
         "cardio": cardio_out,
     }
+    if any(s["effort_rating"] is not None for s in sessions_out):
+        snapshot["effort_scale_max"] = 10
+    return snapshot
 
 
 def _target_diff(target: int | float | None, consumed: float | int) -> dict[str, Any] | None:
@@ -407,6 +449,7 @@ async def _build_daily_meal_snapshot(
         "weekday": target_date.strftime("%A"),
         "meals": meals_out,
         "totals": {
+            "meals": len(meals),
             "calories": total_cal,
             "protein_g": _clean_num(total_pro),
             "carbs_g": _clean_num(total_carbs),
@@ -634,8 +677,22 @@ async def _build_weekly_snapshot(
             "change_kg": _clean_num(float(last_w) - float(first_w)),
         }
 
-    return {
+    cal_target = profile.get("daily_calorie_target")
+    pro_target = profile.get("daily_protein_target_g")
+    avg_calories = _clean_num(total_calories / meal_days) if meal_days > 0 else None
+    avg_protein = _clean_num(total_protein / meal_days) if meal_days > 0 else None
+    avg_steps = _clean_num(total_steps / step_days) if step_days > 0 else None
+
+    averages_vs_targets: dict[str, Any] | None = None
+    if meal_days > 0 and (cal_target is not None or pro_target is not None):
+        averages_vs_targets = {
+            "calories": _target_diff(cal_target, avg_calories) if avg_calories is not None else None,
+            "protein_g": _target_diff(pro_target, avg_protein) if avg_protein is not None else None,
+        }
+
+    weekly_snapshot: dict[str, Any] = {
         "date": end_str,
+        "window_days": len(window_days),
         "days": days_out,
         "totals": {
             "workouts": total_workouts,
@@ -655,16 +712,27 @@ async def _build_weekly_snapshot(
             "weight": weight_days,
             "any": active_day_count,
         },
-        "averages": {
-            "calories": _clean_num(total_calories / meal_days) if meal_days > 0 else None,
-            "protein_g": _clean_num(total_protein / meal_days) if meal_days > 0 else None,
-            "steps": _clean_num(total_steps / step_days) if step_days > 0 else None,
+        "days_without_entries": {
+            "workouts": len(window_days) - workout_days,
+            "meals": len(window_days) - meal_days,
+            "cardio": len(window_days) - cardio_days,
+            "steps": len(window_days) - step_days,
+            "weight": len(window_days) - weight_days,
         },
+        "averages": {
+            "calories": avg_calories,
+            "protein_g": avg_protein,
+            "steps": avg_steps,
+        },
+        "averages_vs_targets": averages_vs_targets,
         "weight": weight_summary,
         "goal": _goal_label(profile.get("goal")),
-        "daily_calorie_target": profile.get("daily_calorie_target"),
-        "daily_protein_target_g": profile.get("daily_protein_target_g"),
+        "daily_calorie_target": cal_target,
+        "daily_protein_target_g": pro_target,
     }
+    if any(d["effort_ratings"] for d in days_out):
+        weekly_snapshot["effort_scale_max"] = 10
+    return weekly_snapshot
 
 
 async def build_review_snapshot(
@@ -674,10 +742,11 @@ async def build_review_snapshot(
     review_type: ReviewType,
     target_date: date_type,
     local_today: date_type,
+    tz_name: str = "UTC",
 ) -> dict[str, Any]:
     day_word = "today" if target_date >= local_today else "that day"
     if review_type == ReviewType.DAILY_WORKOUT:
-        return await _build_daily_workout_snapshot(supabase_client, user_id, target_date, day_word)
+        return await _build_daily_workout_snapshot(supabase_client, user_id, target_date, day_word, tz_name=tz_name)
     if review_type == ReviewType.DAILY_MEAL:
         return await _build_daily_meal_snapshot(supabase_client, user_id, target_date, day_word)
     return await _build_weekly_snapshot(supabase_client, user_id, target_date)

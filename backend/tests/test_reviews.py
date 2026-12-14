@@ -369,6 +369,7 @@ async def test_daily_workout_snapshot_whole_object_and_private_note_isolation(
                     },
                 ],
                 "totals": {
+                    "exercises": 2,
                     "sets": 3,
                     "total_lifted_kg": 1600,
                 },
@@ -399,16 +400,21 @@ async def test_daily_workout_snapshot_whole_object_and_private_note_isolation(
                     }
                 ],
                 "totals": {
+                    "exercises": 1,
                     "sets": 1,
                     "total_lifted_kg": 600,
                 },
             },
         ],
+        "effort_scale_max": 10,
         "totals": {
             "sessions": 2,
             "minutes": 65,
+            "exercises": 2,
             "sets": 4,
             "total_lifted_kg": 2200,
+            "cardio_sessions": 1,
+            "cardio_minutes": 20,
         },
         "cardio": [
             {
@@ -569,6 +575,7 @@ async def test_daily_meal_snapshot_whole_object(client, fake_db, review_override
             },
         ],
         "totals": {
+            "meals": 2,
             "calories": 1050,
             "protein_g": 72,
             "carbs_g": 110,
@@ -661,6 +668,8 @@ async def test_weekly_snapshot_whole_object_and_weight_only_from_log(
     sent = json.loads(ai_stub.calls[0]["text"])
     assert sent == {
         "date": "2026-12-14",
+        "window_days": 7,
+        "effort_scale_max": 10,
         "days": [
             {
                 "date": "2026-12-08",
@@ -779,10 +788,21 @@ async def test_weekly_snapshot_whole_object_and_weight_only_from_log(
             "weight": 2,
             "any": 5,
         },
+        "days_without_entries": {
+            "workouts": 5,
+            "meals": 5,
+            "cardio": 6,
+            "steps": 5,
+            "weight": 5,
+        },
         "averages": {
             "calories": 1000,
             "protein_g": 72.5,
             "steps": 9000,
+        },
+        "averages_vs_targets": {
+            "calories": {"target": 2600, "left": 1600, "over": None},
+            "protein_g": {"target": 160, "left": 87.5, "over": None},
         },
         "weight": {
             "first_kg": 80.2,
@@ -1284,3 +1304,405 @@ def test_fake_ai_reviews_rejects_unknown_column(fake_db):
             "content": "legacy column name",
         })
     assert exc.value.code == "PGRST204"
+
+
+# --- Batch 4 review: friendly ordinary sentences, sentence dropping, >1000 history ---
+
+
+@pytest.mark.asyncio
+async def test_daily_workout_friendly_ordinary_sentences_pass_untouched(
+    client, fake_db, review_overrides, ai_stub, caplog
+):
+    fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+    fake_db.tables["workout_sessions"] = [
+        {
+            "id": "sess-1",
+            "user_id": "user-a",
+            "routine_id": None,
+            "start_time": "2026-12-14T08:00:00+00:00",
+            "end_time": "2026-12-14T08:42:00+00:00",
+            "status": "completed",
+            "local_date": "2026-12-14",
+        }
+    ]
+    fake_db.tables["workout_sets_logged"] = [
+        {"id": "s1", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex1", "exercise_name": "Squat", "set_number": 1, "reps": 5, "weight_kg": 80.0, "completed": True, "logged_at": "2026-12-14T08:05:00+00:00"},
+        {"id": "s2", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex2", "exercise_name": "Bench", "set_number": 1, "reps": 5, "weight_kg": 60.0, "completed": True, "logged_at": "2026-12-14T08:15:00+00:00"},
+        {"id": "s3", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex3", "exercise_name": "Row", "set_number": 1, "reps": 5, "weight_kg": 55.0, "completed": True, "logged_at": "2026-12-14T08:25:00+00:00"},
+        {"id": "s4", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex4", "exercise_name": "Curl", "set_number": 1, "reps": 5, "weight_kg": 25.0, "completed": True, "logged_at": "2026-12-14T08:35:00+00:00"},
+    ]
+    fake_db.tables["workout_feedback"] = [
+        {"id": "fb1", "user_id": "user-a", "session_id": "sess-1", "rpe": 7, "rpe_descriptor": "Hard"},
+    ]
+    fake_db.tables["cardio_sessions"] = [
+        {"id": "c1", "user_id": "user-a", "activity_type": "walking", "intensity": "low", "duration_minutes": 15, "date": "2026-12-14", "created_at": "2026-12-14T12:00:00+00:00"},
+        {"id": "c2", "user_id": "user-a", "activity_type": "cycling", "intensity": "moderate", "duration_minutes": 20, "date": "2026-12-14", "created_at": "2026-12-14T18:00:00+00:00"},
+    ]
+    ai_stub.response = {
+        "summary": (
+            "You did 4 exercises for 42 min with an effort of 7 out of 10, "
+            "plus 2 cardio sessions totaling 35 min."
+        ),
+        "went_well": ["All 4 exercises were logged cleanly."],
+        "try_next": ["Keep logging your effort rating out of 10."],
+    }
+
+    with caplog.at_level(logging.INFO):
+        res = await client.post("/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"})
+
+    assert res.status_code == 201
+    assert "dropped=0" in caplog.text
+    assert res.json()["review_text"] == (
+        "You did 4 exercises for 42 min with an effort of 7 out of 10, "
+        "plus 2 cardio sessions totaling 35 min.\n\n"
+        "What went well\n"
+        "• All 4 exercises were logged cleanly.\n\n"
+        "Try next\n"
+        "• Keep logging your effort rating out of 10."
+    )
+
+
+@pytest.mark.asyncio
+async def test_daily_meal_friendly_ordinary_sentences_pass_untouched(
+    client, fake_db, review_overrides, ai_stub, caplog
+):
+    fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC", "daily_calorie_target": 1800}]
+    fake_db.tables["meals"] = [
+        {"id": "m1", "user_id": "user-a", "name": "Oats", "calories": 400, "protein_g": 20, "carbs_g": 60, "fat_g": 8, "meal_type": "breakfast", "date": "2026-12-14", "source": "manual"},
+        {"id": "m2", "user_id": "user-a", "name": "Chicken", "calories": 600, "protein_g": 50, "carbs_g": 50, "fat_g": 15, "meal_type": "lunch", "date": "2026-12-14", "source": "manual"},
+        {"id": "m3", "user_id": "user-a", "name": "Yogurt", "calories": 200, "protein_g": 18, "carbs_g": 20, "fat_g": 4, "meal_type": "snack", "date": "2026-12-14", "source": "manual"},
+    ]
+    ai_stub.response = {
+        "summary": "You logged 3 meals totaling 1200 kcal, leaving 600 kcal under your 1800 kcal target.",
+        "went_well": ["3 meals gave you 88 g protein."],
+        "try_next": ["Keep logging every meal."],
+    }
+
+    with caplog.at_level(logging.INFO):
+        res = await client.post("/api/reviews", json={"review_type": "daily_meal", "date": "2026-12-14"})
+
+    assert res.status_code == 201
+    assert "dropped=0" in caplog.text
+    assert res.json()["review_text"] == (
+        "You logged 3 meals totaling 1200 kcal, leaving 600 kcal under your 1800 kcal target.\n\n"
+        "What went well\n"
+        "• 3 meals gave you 88 g protein.\n\n"
+        "Try next\n"
+        "• Keep logging every meal."
+    )
+
+
+@pytest.mark.asyncio
+async def test_weekly_friendly_ordinary_sentences_pass_untouched(
+    client, fake_db, review_overrides, ai_stub, caplog
+):
+    fake_db.tables["profiles"] = [
+        {
+            "id": "user-a",
+            "timezone": "UTC",
+            "daily_calorie_target": 2600,
+            "daily_protein_target_g": 160,
+        }
+    ]
+    fake_db.tables["workout_sessions"] = [
+        {"id": "w1", "user_id": "user-a", "start_time": "2026-12-09T10:00:00+00:00", "end_time": "2026-12-09T10:45:00+00:00", "status": "completed", "local_date": "2026-12-09"},
+    ]
+    fake_db.tables["workout_sets_logged"] = [
+        {"id": "ws1", "user_id": "user-a", "session_id": "w1", "exercise_id": "e1", "exercise_name": "Squat", "set_number": 1, "reps": 4, "weight_kg": 100.0, "completed": True},
+    ]
+    fake_db.tables["workout_feedback"] = [
+        {"id": "wf1", "user_id": "user-a", "session_id": "w1", "rpe": 8, "rpe_descriptor": "Hard"},
+    ]
+    fake_db.tables["meals"] = [
+        {"id": "wm1", "user_id": "user-a", "name": "Meal 1", "calories": 2000, "protein_g": 130.0, "date": "2026-12-09"},
+        {"id": "wm2", "user_id": "user-a", "name": "Meal 2", "calories": 2200, "protein_g": 150.0, "date": "2026-12-14"},
+    ]
+    ai_stub.response = {
+        "summary": (
+            "In the last 7 days you trained 1 day with effort 8 out of 10, "
+            "and averaged 2100 kcal (500 kcal under your 2600 kcal target)."
+        ),
+        "went_well": ["Your average protein was 140 g, just 20 g under your 160 g target."],
+        "try_next": ["Log meals on the 5 days without meal entries."],
+    }
+
+    with caplog.at_level(logging.INFO):
+        res = await client.post("/api/reviews", json={"review_type": "weekly", "date": "2026-12-14"})
+
+    assert res.status_code == 201
+    assert "dropped=0" in caplog.text
+    assert res.json()["review_text"] == (
+        "In the last 7 days you trained 1 day with effort 8 out of 10, "
+        "and averaged 2100 kcal (500 kcal under your 2600 kcal target).\n\n"
+        "What went well\n"
+        "• Your average protein was 140 g, just 20 g under your 160 g target.\n\n"
+        "Try next\n"
+        "• Log meals on the 5 days without meal entries."
+    )
+
+
+@pytest.mark.asyncio
+async def test_summary_drops_only_bad_sentence_and_keeps_decimal_sentence(
+    client, fake_db, review_overrides, ai_stub, caplog
+):
+    _seed_workout_day(fake_db, "user-a")
+    ai_stub.response = {
+        "summary": "Bench Press hit 82.5 kg across 2 sets. You slept 9 hours! Great work on 5x5 Row.",
+        "went_well": ["Steady 82.5 kg top weight."],
+        "try_next": [],
+    }
+
+    with caplog.at_level(logging.INFO):
+        res = await client.post("/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"})
+
+    assert res.status_code == 201
+    assert "dropped=1" in caplog.text
+    assert res.json()["review_text"] == (
+        "Bench Press hit 82.5 kg across 2 sets. Great work on 5x5 Row.\n\n"
+        "What went well\n"
+        "• Steady 82.5 kg top weight."
+    )
+    assert "9 hours" not in fake_db.tables["ai_reviews"][0]["review_text"]
+
+
+@pytest.mark.asyncio
+async def test_summary_all_sentences_bad_returns_503_and_keeps_old_review(
+    client, fake_db, review_overrides, ai_stub
+):
+    fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+    fake_db.tables["meals"] = [
+        {"id": "m1", "user_id": "user-a", "name": "Oats", "calories": 300, "protein_g": 10, "carbs_g": 50, "fat_g": 5, "meal_type": "breakfast", "date": "2026-12-14", "source": "manual"}
+    ]
+    ai_stub.response = {"summary": "First good review at 300 kcal.", "went_well": [], "try_next": []}
+    first = await client.post("/api/reviews", json={"review_type": "daily_meal", "date": "2026-12-14"})
+    assert first.status_code == 201
+
+    ai_stub.response = {
+        "summary": "You slept 9 hours. You drank 400 ml of water! Heart rate was 65 bpm?",
+        "went_well": ["Good 10 g protein."],
+        "try_next": [],
+    }
+    redo = await client.post("/api/reviews", json={"review_type": "daily_meal", "date": "2026-12-14", "redo": True})
+    assert redo.status_code == 503
+    assert redo.json()["detail"] == "Reviews aren't available right now. Please try again later."
+    assert len(fake_db.tables["ai_reviews"]) == 1
+    assert fake_db.tables["ai_reviews"][0]["review_text"] == "First good review at 300 kcal."
+
+
+@pytest.mark.asyncio
+async def test_daily_workout_last_time_with_over_1000_older_sets(
+    client, fake_db, review_overrides, ai_stub
+):
+    fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+    fake_db.tables["exercises"] = [
+        {"id": "ex-bench", "user_id": "user-a", "name": "Bench Press", "name_key": "bench press", "muscle_group": "chest"},
+    ]
+
+    base_day = datetime(2023, 1, 1, 9, 0, tzinfo=timezone.utc)
+    sessions: list[dict] = []
+    sets: list[dict] = []
+    # Insert 1,050 older completed sessions/sets BEFORE the newest previous session and today.
+    for i in range(1050):
+        dt = base_day + timedelta(days=i)
+        sid = f"old-sess-{i:04d}"
+        sessions.append(
+            {
+                "id": sid,
+                "user_id": "user-a",
+                "routine_id": None,
+                "start_time": dt.isoformat(),
+                "end_time": (dt + timedelta(minutes=30)).isoformat(),
+                "status": "completed",
+                "local_date": dt.date().isoformat(),
+            }
+        )
+        sets.append(
+            {
+                "id": f"old-set-{i:04d}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": "ex-bench",
+                "exercise_name": "Bench Press",
+                "set_number": 1,
+                "reps": 5,
+                "weight_kg": 50.0,
+                "completed": True,
+                "logged_at": (dt + timedelta(minutes=5)).isoformat(),
+            }
+        )
+
+    # Newest previous session (2026-12-10, 4 days before 2026-12-14)
+    sessions.append(
+        {
+            "id": "recent-prev",
+            "user_id": "user-a",
+            "routine_id": None,
+            "start_time": "2026-12-10T10:00:00+00:00",
+            "end_time": "2026-12-10T10:40:00+00:00",
+            "status": "completed",
+            "local_date": "2026-12-10",
+        }
+    )
+    sets.append(
+        {
+            "id": "recent-prev-set",
+            "user_id": "user-a",
+            "session_id": "recent-prev",
+            "exercise_id": "ex-bench",
+            "exercise_name": "Bench Press",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 92.5,
+            "completed": True,
+            "logged_at": "2026-12-10T10:10:00+00:00",
+        }
+    )
+
+    # Today's session (2026-12-14)
+    sessions.append(
+        {
+            "id": "today-sess",
+            "user_id": "user-a",
+            "routine_id": None,
+            "start_time": "2026-12-14T10:00:00+00:00",
+            "end_time": "2026-12-14T10:35:00+00:00",
+            "status": "completed",
+            "local_date": "2026-12-14",
+        }
+    )
+    sets.append(
+        {
+            "id": "today-set",
+            "user_id": "user-a",
+            "session_id": "today-sess",
+            "exercise_id": "ex-bench",
+            "exercise_name": "Bench Press",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 95.0,
+            "completed": True,
+            "logged_at": "2026-12-14T10:10:00+00:00",
+        }
+    )
+
+    fake_db.tables["workout_sessions"] = sessions
+    fake_db.tables["workout_sets_logged"] = sets
+    ai_stub.response = {"summary": "Bench Press hit 95 kg.", "went_well": [], "try_next": []}
+
+    res = await client.post("/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"})
+    assert res.status_code == 201
+    sent = json.loads(ai_stub.calls[0]["text"])
+    last_time = sent["sessions"][0]["exercises"][0]["last_time"]
+    assert last_time == {
+        "days_before": 4,
+        "sets": [{"reps": 8, "weight_kg": 92.5}],
+        "heaviest_weight_kg": 92.5,
+        "total_lifted_kg": 740,
+        "heaviest_weight_diff_kg": 2.5,
+        "total_lifted_diff_kg": 20,
+    }
+
+
+@pytest.mark.asyncio
+async def test_daily_workout_last_time_with_over_1000_older_sets_in_fewer_sessions(
+    client, fake_db, review_overrides, ai_stub
+):
+    fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+    fake_db.tables["exercises"] = [
+        {"id": "ex-bench", "user_id": "user-a", "name": "Bench Press", "name_key": "bench press", "muscle_group": "chest"},
+    ]
+
+    base_day = datetime(2024, 1, 1, 9, 0, tzinfo=timezone.utc)
+    sessions: list[dict] = []
+    sets: list[dict] = []
+    # 200 older sessions x 6 sets = 1,200 older sets inserted before the newest previous session.
+    for i in range(200):
+        dt = base_day + timedelta(days=i)
+        sid = f"old-s-{i:03d}"
+        sessions.append(
+            {
+                "id": sid,
+                "user_id": "user-a",
+                "routine_id": None,
+                "start_time": dt.isoformat(),
+                "end_time": (dt + timedelta(minutes=30)).isoformat(),
+                "status": "completed",
+                "local_date": dt.date().isoformat(),
+            }
+        )
+        for set_num in range(1, 7):
+            sets.append(
+                {
+                    "id": f"old-st-{i:03d}-{set_num}",
+                    "user_id": "user-a",
+                    "session_id": sid,
+                    "exercise_id": "ex-bench",
+                    "exercise_name": "Bench Press",
+                    "set_number": set_num,
+                    "reps": 5,
+                    "weight_kg": 50.0,
+                    "completed": True,
+                    "logged_at": (dt + timedelta(minutes=set_num)).isoformat(),
+                }
+            )
+
+    sessions.extend(
+        [
+            {
+                "id": "recent-prev",
+                "user_id": "user-a",
+                "routine_id": None,
+                "start_time": "2026-12-10T10:00:00+00:00",
+                "end_time": "2026-12-10T10:40:00+00:00",
+                "status": "completed",
+                "local_date": "2026-12-10",
+            },
+            {
+                "id": "today-sess",
+                "user_id": "user-a",
+                "routine_id": None,
+                "start_time": "2026-12-14T10:00:00+00:00",
+                "end_time": "2026-12-14T10:35:00+00:00",
+                "status": "completed",
+                "local_date": "2026-12-14",
+            },
+        ]
+    )
+    sets.extend(
+        [
+            {
+                "id": "recent-prev-set",
+                "user_id": "user-a",
+                "session_id": "recent-prev",
+                "exercise_id": "ex-bench",
+                "exercise_name": "Bench Press",
+                "set_number": 1,
+                "reps": 8,
+                "weight_kg": 92.5,
+                "completed": True,
+                "logged_at": "2026-12-10T10:10:00+00:00",
+            },
+            {
+                "id": "today-set",
+                "user_id": "user-a",
+                "session_id": "today-sess",
+                "exercise_id": "ex-bench",
+                "exercise_name": "Bench Press",
+                "set_number": 1,
+                "reps": 8,
+                "weight_kg": 95.0,
+                "completed": True,
+                "logged_at": "2026-12-14T10:10:00+00:00",
+            },
+        ]
+    )
+
+    fake_db.tables["workout_sessions"] = sessions
+    fake_db.tables["workout_sets_logged"] = sets
+    ai_stub.response = {"summary": "Bench Press hit 95 kg.", "went_well": [], "try_next": []}
+
+    res = await client.post("/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"})
+    assert res.status_code == 201
+    sent = json.loads(ai_stub.calls[0]["text"])
+    assert sent["sessions"][0]["exercises"][0]["last_time"]["days_before"] == 4
+    assert sent["sessions"][0]["exercises"][0]["last_time"]["heaviest_weight_kg"] == 92.5

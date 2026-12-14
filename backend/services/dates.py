@@ -47,6 +47,12 @@ def today_in(tz_name: str, now: datetime | None = None) -> date:
     return local_date(now, tz_name)
 
 
+def local_day_end_utc(day: date, tz_name: str) -> datetime:
+    """Returns the UTC timestamp for the end (23:59:59.999999) of `day` in `tz_name`."""
+    zone = _get_tz(tz_name)
+    return datetime(day.year, day.month, day.day, 23, 59, 59, 999999, tzinfo=zone).astimezone(timezone.utc)
+
+
 async def get_user_timezone(supabase_client: AsyncClient, user_id: str) -> str:
     """Fetches the user's profile timezone, defaulting to 'UTC' when missing or invalid."""
     res = await supabase_client.table("profiles").select("timezone").eq("id", user_id).execute()

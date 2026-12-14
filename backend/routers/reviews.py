@@ -110,6 +110,7 @@ async def create_review(
             review_type=payload.review_type,
             target_date=payload.date,
             local_today=local_today,
+            tz_name=tz,
         )
     except InsufficientDataError as exc:
         logger.info(
