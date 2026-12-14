@@ -1,0 +1,7 @@
+# Batch 1 review: fix these before batch 2
+
+Read `HANDOFF-agy-fixes-and-reviews.md` first. The director read the whole batch 1 diff, ran all tests, put the old code back (70 tests went red) and broke four rules by hand (all caught). Two points, each with a test that fails before the fix. Commit message: `fix: batch 1 review fixes`
+
+1. **An identical set is seen as changed.** The database keeps one decimal (`numeric(5,1)`), so 62.25 kg is stored as 62.3 or 62.2 and `_sets_match` then says "different": the retry after the workout was finished gets a 409 although nothing changed. Compare weights within 0.06 kg (a named constant with a comment). Test with a stored row of 62.3 and a payload of 62.25, and that 62.5 against 62.0 is still different.
+
+2. **A "lose" goal for someone who is already at the bottom of the healthy range.** The plan only checks the target weight, so a person without a target weight, or who is already underweight, gets a calorie deficit. The app will show these numbers from batch 2 on. With a "lose" goal and a current weight that is below the smallest healthy whole kilogram for the height (share the calculation that exists for the target weight), refuse with 422: "Your weight is already below the healthy range for your height, so we can't work out a plan to lose more. Choose another goal." This check comes before the target weight checks. Other goals are not affected. Tests: just below refused, exactly at the limit accepted when no target is set, maintenance and build muscle unaffected, old targets unchanged on refusal.
