@@ -12,6 +12,7 @@ Future<void> pumpAtScale(
   double width = 360,
   double height = 640,
   double textScale = 1.0,
+  bool boldText = false,
   List<Override> overrides = const [],
   ProviderContainer? container,
 }) async {
@@ -26,9 +27,10 @@ Future<void> pumpAtScale(
     theme: AppTheme.darkTheme,
     builder: (context, child) {
       return MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(textScale)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale),
+          boldText: boldText,
+        ),
         child: child ?? const SizedBox.shrink(),
       );
     },

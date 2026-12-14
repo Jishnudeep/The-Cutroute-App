@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
@@ -265,7 +266,7 @@ class _StepsTodaySection extends StatelessWidget {
   }
 }
 
-class _LastSevenDaysSection extends StatelessWidget {
+class _LastSevenDaysSection extends StatefulWidget {
   final CardioState state;
   final void Function(CardioDaySummary day) onTapDaySteps;
 
@@ -275,7 +276,37 @@ class _LastSevenDaysSection extends StatelessWidget {
   });
 
   @override
+  State<_LastSevenDaysSection> createState() => _LastSevenDaysSectionState();
+}
+
+class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
+  @override
+  void initState() {
+    super.initState();
+    PaintingBinding.instance.systemFonts.addListener(_onSystemFontsChanged);
+  }
+
+  @override
+  void dispose() {
+    PaintingBinding.instance.systemFonts.removeListener(_onSystemFontsChanged);
+    super.dispose();
+  }
+
+  void _onSystemFontsChanged() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
     final hasSessions = state.sessions != null;
     final hasSteps = state.steps != null;
     if (!hasSessions && !hasSteps) {
@@ -310,7 +341,7 @@ class _LastSevenDaysSection extends StatelessWidget {
             builder: (context, constraints) {
               final displays = [
                 for (final day in summary.days)
-                  _WeekDayDisplay.fromSummary(day, state.today),
+                  _WeekDayDisplay.fromSummary(context, day, state.today),
               ];
               final metrics = _measureWeekMetrics(
                 context,
@@ -333,7 +364,7 @@ class _LastSevenDaysSection extends StatelessWidget {
                       hasSessions: hasSessions,
                       hasSteps: hasSteps,
                       onTap: hasSteps
-                          ? () => onTapDaySteps(summary.days[i])
+                          ? () => widget.onTapDaySteps(summary.days[i])
                           : null,
                     ),
                   ],
@@ -402,7 +433,11 @@ class _WeekDayDisplay {
     required this.stepsStyle,
   });
 
-  factory _WeekDayDisplay.fromSummary(CardioDaySummary day, DateTime today) {
+  factory _WeekDayDisplay.fromSummary(
+    BuildContext context,
+    CardioDaySummary day,
+    DateTime today,
+  ) {
     final isToday = day.date == today;
     return _WeekDayDisplay(
       isToday: isToday,
@@ -413,24 +448,41 @@ class _WeekDayDisplay {
       stepsText: day.steps != null
           ? '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}'
           : 'Not typed in',
-      dayStyle: AppTypography.bodyMedium.copyWith(
-        color: isToday ? AppColors.tertiary : AppColors.onSurface,
-        fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
+      dayStyle: _resolveWeekTextStyle(
+        context,
+        AppTypography.bodyMedium.copyWith(
+          color: isToday ? AppColors.tertiary : AppColors.onSurface,
+          fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
+        ),
       ),
-      minutesStyle: AppTypography.bodySmall.copyWith(
-        color: day.cardioMinutes > 0
-            ? AppColors.onSurface
-            : AppColors.onSurfaceVariant,
-        fontFeatures: const [FontFeature.tabularFigures()],
+      minutesStyle: _resolveWeekTextStyle(
+        context,
+        AppTypography.bodySmall.copyWith(
+          color: day.cardioMinutes > 0
+              ? AppColors.onSurface
+              : AppColors.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
-      stepsStyle: AppTypography.bodySmall.copyWith(
-        color: day.steps != null
-            ? AppColors.tertiary
-            : AppColors.onSurfaceVariant,
-        fontFeatures: const [FontFeature.tabularFigures()],
+      stepsStyle: _resolveWeekTextStyle(
+        context,
+        AppTypography.bodySmall.copyWith(
+          color: day.steps != null
+              ? AppColors.tertiary
+              : AppColors.onSurfaceVariant,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }
+}
+
+TextStyle _resolveWeekTextStyle(BuildContext context, TextStyle style) {
+  var resolved = DefaultTextStyle.of(context).style.merge(style);
+  if (MediaQuery.boldTextOf(context)) {
+    resolved = resolved.merge(const TextStyle(fontWeight: FontWeight.bold));
+  }
+  return resolved.copyWith(inherit: false);
 }
 
 class _WeekColumnMetrics {
@@ -461,6 +513,7 @@ double _measureWeekTextWidth(
     maxLines: 1,
     textDirection: Directionality.of(context),
     textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
   )..layout();
   return painter.width.ceilToDouble();
 }
@@ -583,12 +636,21 @@ class _WeekDayRow extends StatelessWidget {
         ? (day.cardioMinutes / maxDayMinutes).clamp(0.06, 1.0)
         : 0.0;
 
+    final isCompactLines = metrics.mode != _WeekLayoutMode.threeLines;
     final dayWidget = Text(display.dayTitle, style: display.dayStyle);
     final minutesWidget = Text(
       display.minutesText,
       style: display.minutesStyle,
+      maxLines: isCompactLines ? 1 : null,
+      softWrap: isCompactLines ? false : null,
     );
-    final stepsWidget = Text(display.stepsText, style: display.stepsStyle);
+    final stepsWidget = Text(
+      display.stepsText,
+      style: display.stepsStyle,
+      maxLines: isCompactLines ? 1 : null,
+      softWrap: isCompactLines ? false : null,
+      textAlign: TextAlign.end,
+    );
     final barWidget = ClipRRect(
       borderRadius: BorderRadius.circular(4),
       child: LinearProgressIndicator(
@@ -685,14 +747,7 @@ class _WeekDayRow extends StatelessWidget {
                 ),
               ),
             ],
-            if (hasSteps) ...[
-              const SizedBox(height: 6),
-              Text(
-                display.stepsText,
-                style: display.stepsStyle,
-                textAlign: TextAlign.end,
-              ),
-            ],
+            if (hasSteps) ...[const SizedBox(height: 6), stepsWidget],
           ],
         );
     }

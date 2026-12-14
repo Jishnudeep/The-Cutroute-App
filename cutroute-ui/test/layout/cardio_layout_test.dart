@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
@@ -494,5 +495,280 @@ void main() {
         },
       );
     }
+  });
+
+  group('Last 7 days numbers stay on one line', () {
+    final cases = <(double width, double scale, bool boldText)>[
+      for (final width in [390.0, 360.0])
+        for (final scale in [1.0, 1.3, 2.0]) (width, scale, false),
+      (390.0, 1.0, true),
+      (
+        480.0,
+        1.0,
+        false,
+      ), // Exercises single-line mode even with Ahem test font.
+    ];
+
+    for (final (width, scale, boldText) in cases) {
+      testWidgets(
+        'every number in the week card fits on one line at ${width.toInt()} wide ${scale}x${boldText ? ' bold' : ''}',
+        (tester) async {
+          when(() => repo.listSteps(days: any(named: 'days'))).thenAnswer(
+            (_) async => [
+              StepDay(
+                id: 'st-10',
+                userId: 'u1',
+                stepCount: 12040,
+                date: '2026-12-10',
+                createdAt: DateTime.utc(2026, 12, 10),
+                updatedAt: DateTime.utc(2026, 12, 10),
+              ),
+              StepDay(
+                id: 'st-14',
+                userId: 'u1',
+                stepCount: 5000,
+                date: '2026-12-14',
+                createdAt: DateTime.utc(2026, 12, 14),
+                updatedAt: DateTime.utc(2026, 12, 14),
+              ),
+            ],
+          );
+          when(() => repo.listSessions(days: any(named: 'days'))).thenAnswer(
+            (_) async => [
+              CardioSession(
+                id: 's-10',
+                userId: 'u1',
+                activityType: CardioType.cycling,
+                intensity: CardioIntensity.high,
+                durationMinutes: 120,
+                date: '2026-12-10',
+                createdAt: DateTime.utc(2026, 12, 10, 9),
+                updatedAt: DateTime.utc(2026, 12, 10, 9),
+              ),
+              CardioSession(
+                id: 's-14',
+                userId: 'u1',
+                activityType: CardioType.walking,
+                intensity: CardioIntensity.low,
+                durationMinutes: 45,
+                date: '2026-12-14',
+                createdAt: DateTime.utc(2026, 12, 14, 9),
+                updatedAt: DateTime.utc(2026, 12, 14, 9),
+              ),
+            ],
+          );
+
+          await pumpAtScale(
+            tester,
+            const CardioTrackingScreen(),
+            width: width,
+            height: width == 360.0 ? 640.0 : 844.0,
+            textScale: scale,
+            boldText: boldText,
+            overrides: [
+              cardioRepositoryProvider.overrideWithValue(repo),
+              cardioClockProvider.overrideWithValue(() => fixedNow),
+            ],
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+
+          // Card inner width minus _weekRowHorizontalPadding (20*2 + 18*2 + 12*2 = 100).
+          final cardRowMaxWidth = width - 100.0;
+
+          final expectedMinutesByDate = <String, String>{
+            '2026-12-08': 'None',
+            '2026-12-09': 'None',
+            '2026-12-10': '120 min',
+            '2026-12-11': 'None',
+            '2026-12-12': 'None',
+            '2026-12-13': 'None',
+            '2026-12-14': '45 min',
+          };
+          final expectedStepsByDate = <String, String>{
+            '2026-12-08': 'Not typed in',
+            '2026-12-09': 'Not typed in',
+            '2026-12-10': '12,040 steps',
+            '2026-12-11': 'Not typed in',
+            '2026-12-12': 'Not typed in',
+            '2026-12-13': 'Not typed in',
+            '2026-12-14': '5,000 steps',
+          };
+
+          void expectSingleLine(
+            String date,
+            String label, {
+            required bool allowWrapIfWiderThanCard,
+          }) {
+            final rowFinder = find.byKey(Key('week-day-$date'));
+            expect(rowFinder, findsOneWidget);
+            final textFinder = find.descendant(
+              of: rowFinder,
+              matching: find.text(label),
+            );
+            expect(textFinder, findsOneWidget);
+
+            if (boldText) {
+              final textWidget = tester.widget<Text>(textFinder);
+              expect(textWidget.style?.fontWeight, FontWeight.bold);
+            }
+            if (width >= 390.0 && scale == 1.0) {
+              // Single-line (480) and two-line (390) modes force single-line numbers.
+              final textWidget = tester.widget<Text>(textFinder);
+              expect(textWidget.maxLines, 1);
+              expect(textWidget.softWrap, isFalse);
+            }
+
+            final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+            final intrinsic = paragraph.getMaxIntrinsicWidth(double.infinity);
+            if (allowWrapIfWiderThanCard && intrinsic > cardRowMaxWidth) {
+              // Under Ahem (24 px square glyphs at 2.0x), 12-char step labels
+              // are 291 px wide and physically exceed the 260/290 px card row,
+              // so three-line mode lets them wrap without overflowing.
+              expect(
+                paragraph.size.width,
+                lessThanOrEqualTo(cardRowMaxWidth + 0.01),
+              );
+              return;
+            }
+
+            expect(
+              intrinsic,
+              lessThanOrEqualTo(paragraph.size.width + 0.01),
+              reason:
+                  '$date "$label" at ${width.toInt()} ${scale}x${boldText ? ' bold' : ''}: '
+                  'intrinsic=$intrinsic > width=${paragraph.size.width}',
+            );
+            final boxes = paragraph.getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: label.length),
+            );
+            expect(boxes, isNotEmpty);
+            final firstTop = boxes.first.top;
+            final distinctLines = boxes
+                .map((b) => (b.top - firstTop).abs() > 1.0)
+                .where((diff) => diff)
+                .length;
+            expect(
+              distinctLines,
+              0,
+              reason:
+                  '$date "$label" wrapped onto multiple lines at ${width.toInt()} ${scale}x${boldText ? ' bold' : ''}: $boxes',
+            );
+          }
+
+          for (final entry in expectedMinutesByDate.entries) {
+            expectSingleLine(
+              entry.key,
+              entry.value,
+              allowWrapIfWiderThanCard: false,
+            );
+          }
+          for (final entry in expectedStepsByDate.entries) {
+            expectSingleLine(
+              entry.key,
+              entry.value,
+              allowWrapIfWiderThanCard: scale >= 2.0,
+            );
+          }
+        },
+      );
+    }
+
+    testWidgets(
+      're-measures when systemFonts notifies and removes listener on dispose',
+      (tester) async {
+        when(() => repo.listSteps(days: any(named: 'days'))).thenAnswer(
+          (_) async => [
+            StepDay(
+              id: 'st-10',
+              userId: 'u1',
+              stepCount: 12040,
+              date: '2026-12-10',
+              createdAt: DateTime.utc(2026, 12, 10),
+              updatedAt: DateTime.utc(2026, 12, 10),
+            ),
+          ],
+        );
+        when(() => repo.listSessions(days: any(named: 'days'))).thenAnswer(
+          (_) async => [
+            CardioSession(
+              id: 's-10',
+              userId: 'u1',
+              activityType: CardioType.cycling,
+              intensity: CardioIntensity.high,
+              durationMinutes: 120,
+              date: '2026-12-10',
+              createdAt: DateTime.utc(2026, 12, 10, 9),
+              updatedAt: DateTime.utc(2026, 12, 10, 9),
+            ),
+          ],
+        );
+
+        await pumpAtScale(
+          tester,
+          const CardioTrackingScreen(),
+          width: 390,
+          height: 844,
+          textScale: 1.0,
+          overrides: [
+            cardioRepositoryProvider.overrideWithValue(repo),
+            cardioClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        final rebuiltTypes = <String>[];
+        final previousOnRebuild = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (Element element, bool builtOnce) {
+          rebuiltTypes.add(element.widget.runtimeType.toString());
+          previousOnRebuild?.call(element, builtOnce);
+        };
+        try {
+          await PaintingBinding.instance.handleSystemMessage({
+            'type': 'fontsChange',
+          });
+          await tester.pumpAndSettle();
+        } finally {
+          debugOnRebuildDirtyWidget = previousOnRebuild;
+        }
+        expectNoOverflow(tester);
+        expect(
+          rebuiltTypes.any((t) => t.contains('LastSevenDaysSection')),
+          isTrue,
+        );
+
+        final textFinder = find.descendant(
+          of: find.byKey(const Key('week-day-2026-12-10')),
+          matching: find.text('120 min'),
+        );
+        final paragraph = tester.renderObject<RenderParagraph>(textFinder);
+        expect(
+          paragraph.getMaxIntrinsicWidth(double.infinity),
+          lessThanOrEqualTo(paragraph.size.width + 0.01),
+        );
+
+        // Dispose the screen and verify another font notification does not throw
+        // or attempt to rebuild the disposed section.
+        rebuiltTypes.clear();
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        debugOnRebuildDirtyWidget = (Element element, bool builtOnce) {
+          rebuiltTypes.add(element.widget.runtimeType.toString());
+          previousOnRebuild?.call(element, builtOnce);
+        };
+        try {
+          await PaintingBinding.instance.handleSystemMessage({
+            'type': 'fontsChange',
+          });
+          await tester.pump();
+        } finally {
+          debugOnRebuildDirtyWidget = previousOnRebuild;
+        }
+        expect(
+          rebuiltTypes.any((t) => t.contains('LastSevenDaysSection')),
+          isFalse,
+        );
+      },
+    );
   });
 }
