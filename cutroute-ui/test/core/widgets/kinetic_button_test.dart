@@ -109,7 +109,7 @@ void main() {
     });
 
     testWidgets(
-      'nutrition variant label meets 4.5:1 across all gradient stops',
+      'nutrition variant uses AppColors.secondaryGradientEnd and meets 4.5:1 across all gradient stops',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -127,6 +127,27 @@ void main() {
         );
 
         expectGradientButtonContrast(tester, KineticButtonVariant.nutrition);
+        BoxDecoration? gradientDecoration;
+        for (final element
+            in find
+                .descendant(
+                  of: find.byType(KineticButton),
+                  matching: find.byType(Container),
+                )
+                .evaluate()) {
+          final container = element.widget as Container;
+          final decoration = container.decoration;
+          if (decoration is BoxDecoration &&
+              decoration.gradient is LinearGradient) {
+            gradientDecoration = decoration;
+            break;
+          }
+        }
+        final gradient = gradientDecoration!.gradient! as LinearGradient;
+        expect(gradient.colors, [
+          AppColors.secondary,
+          AppColors.secondaryGradientEnd,
+        ]);
       },
     );
 

@@ -19,6 +19,7 @@ class AppColors {
 
   // Secondary (Nutrition)
   static const Color secondary = Color(0xFFADD19A);
+  static const Color secondaryGradientEnd = Color(0xFF7FAA69);
   static const Color secondaryContainer = Color(0xFF304E24);
 
   // Tertiary (Cardio)

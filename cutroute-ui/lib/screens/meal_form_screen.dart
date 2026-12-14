@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -43,6 +45,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   final _carbsFocus = FocusNode();
   final _fatFocus = FocusNode();
   final _fiberFocus = FocusNode();
+  final _mealTypeKey = GlobalKey();
+
+  late final NutritionDayController _dayController = ref.read(
+    nutritionDayControllerProvider.notifier,
+  );
+  Timer? _hintTimer;
+  String? _displayedHint;
+  bool _failedCreateNeedsRefresh = false;
 
   MealType? _mealType;
   late MealSource _source;
@@ -112,6 +122,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     _initialFat = _fatController.text;
     _initialFiber = _fiberController.text;
     _initialMealType = _mealType;
+    _displayedHint = _computeHint();
+    // Eagerly capture the day controller while mounted so pop-time refresh
+    // works even if the form closes before an in-flight save finishes.
+    _dayController;
   }
 
   Future<void> _loadRecents() async {
@@ -128,6 +142,8 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
+    _hintTimer = null;
     _nameController.dispose();
     _caloriesController.dispose();
     _proteinController.dispose();
@@ -174,6 +190,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       }
       _source = MealSource.repeat;
       _saveError = null;
+      _commitHintImmediately();
     });
   }
 
@@ -195,11 +212,88 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     );
   }
 
+  void _commitHintImmediately() {
+    _hintTimer?.cancel();
+    _hintTimer = null;
+    _displayedHint = _computeHint();
+  }
+
+  void _onEnergyOrMacroChanged() {
+    final nextHint = _computeHint();
+    if (nextHint == null) {
+      _hintTimer?.cancel();
+      _hintTimer = null;
+      setState(() {
+        _displayedHint = null;
+      });
+      return;
+    }
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      setState(() {
+        _displayedHint = _computeHint();
+      });
+    });
+    setState(() {});
+  }
+
+  void _focusFirstInvalidField() {
+    if (_mealType == null) {
+      final ctx = _mealTypeKey.currentContext;
+      if (ctx != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (ctx.mounted) {
+            Scrollable.ensureVisible(
+              ctx,
+              duration: const Duration(milliseconds: 200),
+              alignment: 0.1,
+            );
+          }
+        });
+      }
+      return;
+    }
+
+    final FocusNode? targetFocus;
+    if (validateMealName(_nameController.text) != null) {
+      targetFocus = _nameFocus;
+    } else if (validateMealCalories(_caloriesController.text) != null) {
+      targetFocus = _caloriesFocus;
+    } else if (validateMealMacro(_proteinController.text, 'protein') != null) {
+      targetFocus = _proteinFocus;
+    } else if (validateMealMacro(_carbsController.text, 'carbs') != null) {
+      targetFocus = _carbsFocus;
+    } else if (validateMealMacro(_fatController.text, 'fat') != null) {
+      targetFocus = _fatFocus;
+    } else if (validateMealFiber(_fiberController.text) != null) {
+      targetFocus = _fiberFocus;
+    } else {
+      targetFocus = null;
+    }
+    if (targetFocus == null) return;
+
+    targetFocus.requestFocus();
+    final ctx = targetFocus.context;
+    if (ctx != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (ctx.mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 200),
+            alignment: 0.15,
+          );
+        }
+      });
+    }
+  }
+
   Future<void> _handleSave() async {
     if (_isSaving) return;
     setState(() {
       _submitted = true;
       _saveError = null;
+      _commitHintImmediately();
     });
 
     final hasErrors =
@@ -210,7 +304,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         validateMealMacro(_carbsController.text, 'carbs') != null ||
         validateMealMacro(_fatController.text, 'fat') != null ||
         validateMealFiber(_fiberController.text) != null;
-    if (hasErrors) return;
+    if (hasErrors) {
+      _focusFirstInvalidField();
+      return;
+    }
 
     final fiberText = _fiberController.text.trim();
     final draft = MealDraft(
@@ -226,6 +323,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       source: _source,
     );
 
+    final repo = ref.read(mealRepositoryProvider);
+    final dayController = _dayController;
+
     if (_isEdit) {
       final original = widget.args.meal!;
       final patch = draft.toUpdateJson(original);
@@ -237,20 +337,16 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
       setState(() => _isSaving = true);
       try {
-        await ref.read(mealRepositoryProvider).update(original.id, patch);
-        await ref
-            .read(nutritionDayControllerProvider.notifier)
-            .refreshForDate(_targetDate);
+        await repo.update(original.id, patch);
+        unawaited(dayController.refreshForDate(_targetDate));
         if (!mounted) return;
         setState(() => _closing = true);
         context.pop();
       } on ApiException catch (e) {
         if (e.statusCode == 404) {
-          final messenger = ScaffoldMessenger.maybeOf(context);
-          await ref
-              .read(nutritionDayControllerProvider.notifier)
-              .refreshForDate(_targetDate);
+          unawaited(dayController.refreshForDate(_targetDate));
           if (!mounted) return;
+          final messenger = ScaffoldMessenger.maybeOf(context);
           setState(() => _closing = true);
           context.pop();
           messenger?.hideCurrentSnackBar();
@@ -276,17 +372,19 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await ref.read(mealRepositoryProvider).create(draft);
-      await ref
-          .read(nutritionDayControllerProvider.notifier)
-          .refreshForDate(_targetDate);
+      await repo.create(draft);
+      _failedCreateNeedsRefresh = false;
+      unawaited(dayController.refreshForDate(_targetDate));
       if (!mounted) return;
       setState(() => _closing = true);
       context.pop();
     } catch (e) {
       debugPrint('Save meal failed: $e');
       if (mounted) {
+        _failedCreateNeedsRefresh = true;
         setState(() => _saveError = userMessageFor(e));
+      } else {
+        unawaited(dayController.refreshForDate(_targetDate));
       }
     } finally {
       if (mounted) {
@@ -296,7 +394,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   Future<void> _onPopInvoked(bool didPop) async {
-    if (didPop || _isSaving) return;
+    if (didPop) {
+      if (_failedCreateNeedsRefresh) {
+        _failedCreateNeedsRefresh = false;
+        unawaited(_dayController.refreshForDate(_targetDate));
+      }
+      return;
+    }
+    if (_isSaving) return;
     final discard = await confirmDestructive(
       context,
       title: 'Discard changes?',
@@ -315,7 +420,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     final dayLabel = formatDayLabel(_targetDate, today);
     final showRecents =
         !_isEdit && _nameController.text.trim().isEmpty && _recents.isNotEmpty;
-    final hint = _computeHint();
+    final hint = _displayedHint;
 
     final nameError = (_nameTouched || _submitted)
         ? validateMealName(_nameController.text)
@@ -400,37 +505,44 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             ),
                             const SizedBox(height: 20),
                           ],
-                          Text(
-                            'Meal type',
-                            style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
+                          Column(
+                            key: _mealTypeKey,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              for (final type in MealType.values)
-                                _MealTypeChip(
-                                  type: type,
-                                  selected: _mealType == type,
-                                  onTap: () => setState(() => _mealType = type),
+                              Text(
+                                'Meal type',
+                                style: AppTypography.labelSmall.copyWith(
+                                  color: AppColors.onSurfaceVariant,
                                 ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final type in MealType.values)
+                                    _MealTypeChip(
+                                      type: type,
+                                      selected: _mealType == type,
+                                      onTap: () =>
+                                          setState(() => _mealType = type),
+                                    ),
+                                ],
+                              ),
+                              if (_mealTypeError != null) ...[
+                                const SizedBox(height: 6),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    _mealTypeError!,
+                                    style: Theme.of(
+                                      context,
+                                    ).inputDecorationTheme.errorStyle,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
-                          if (_mealTypeError != null) ...[
-                            const SizedBox(height: 6),
-                            Semantics(
-                              liveRegion: true,
-                              child: Text(
-                                _mealTypeError!,
-                                style: Theme.of(
-                                  context,
-                                ).inputDecorationTheme.errorStyle,
-                              ),
-                            ),
-                          ],
                           const SizedBox(height: 16),
                           KineticInput(
                             label: 'What did you eat?',
@@ -458,10 +570,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             errorText: caloriesError,
                             onFocusChange: (focused) {
                               if (!focused) {
-                                setState(() => _caloriesTouched = true);
+                                setState(() {
+                                  _caloriesTouched = true;
+                                  _commitHintImmediately();
+                                });
                               }
                             },
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => _onEnergyOrMacroChanged(),
                             onSubmitted: (_) => _proteinFocus.requestFocus(),
                           ),
                           const SizedBox(height: 14),
@@ -477,10 +592,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             errorText: proteinError,
                             onFocusChange: (focused) {
                               if (!focused) {
-                                setState(() => _proteinTouched = true);
+                                setState(() {
+                                  _proteinTouched = true;
+                                  _commitHintImmediately();
+                                });
                               }
                             },
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => _onEnergyOrMacroChanged(),
                             onSubmitted: (_) => _carbsFocus.requestFocus(),
                           ),
                           const SizedBox(height: 14),
@@ -496,10 +614,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             errorText: carbsError,
                             onFocusChange: (focused) {
                               if (!focused) {
-                                setState(() => _carbsTouched = true);
+                                setState(() {
+                                  _carbsTouched = true;
+                                  _commitHintImmediately();
+                                });
                               }
                             },
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => _onEnergyOrMacroChanged(),
                             onSubmitted: (_) => _fatFocus.requestFocus(),
                           ),
                           const SizedBox(height: 14),
@@ -515,10 +636,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             errorText: fatError,
                             onFocusChange: (focused) {
                               if (!focused) {
-                                setState(() => _fatTouched = true);
+                                setState(() {
+                                  _fatTouched = true;
+                                  _commitHintImmediately();
+                                });
                               }
                             },
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => _onEnergyOrMacroChanged(),
                             onSubmitted: (_) => _fiberFocus.requestFocus(),
                           ),
                           const SizedBox(height: 14),

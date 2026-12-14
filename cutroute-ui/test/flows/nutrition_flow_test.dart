@@ -333,32 +333,197 @@ void main() {
       expect(find.text('Today Omelette'), findsNothing);
     });
 
-    testWidgets('past midnight re-evaluates today from injected clock', (
-      tester,
-    ) async {
-      await pumpNutritionApp(tester, now: DateTime(2026, 12, 14, 23, 59));
+    testWidgets(
+      'past midnight follows today automatically when following today, keeps picked day, and follows again after returning to today',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          now: DateTime(2026, 12, 14, 23, 59),
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm13',
+                  name: 'Dec 13 Meal',
+                  calories: 300,
+                  date: '2026-12-13',
+                ),
+                _mealJson(
+                  id: 'm14',
+                  name: 'Dec 14 Meal',
+                  calories: 400,
+                  date: '2026-12-14',
+                ),
+                _mealJson(
+                  id: 'm15',
+                  name: 'Dec 15 Meal',
+                  calories: 500,
+                  date: '2026-12-15',
+                ),
+                _mealJson(
+                  id: 'm16',
+                  name: 'Dec 16 Meal',
+                  calories: 600,
+                  date: '2026-12-16',
+                ),
+              ],
+            ),
+          ],
+        );
 
-      expect(find.text('Today'), findsOneWidget);
-      final nextBtn = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.chevron_right),
-      );
-      expect(nextBtn.onPressed, isNull);
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Dec 14 Meal'), findsOneWidget);
+        final nextBtn = tester.widget<IconButton>(
+          find.widgetWithIcon(IconButton, Icons.chevron_right),
+        );
+        expect(nextBtn.onPressed, isNull);
 
-      // Clock crosses midnight to 2026-12-15
-      fakeNow = DateTime(2026, 12, 15, 0, 5);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
+        // Clock crosses midnight to 2026-12-15 while following Today -> auto-moves to new Today and loads it
+        fakeNow = DateTime(2026, 12, 15, 0, 5);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Yesterday'), findsOneWidget);
-      final nextBtnAfter = tester.widget<IconButton>(
-        find.widgetWithIcon(IconButton, Icons.chevron_right),
-      );
-      expect(nextBtnAfter.onPressed, isNotNull);
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Dec 15 Meal'), findsOneWidget);
+        expect(find.text('Dec 14 Meal'), findsNothing);
 
-      await tester.tap(find.byTooltip('Next day'));
-      await tester.pumpAndSettle();
-      expect(find.text('Today'), findsOneWidget);
-    });
+        // User picks a past day on purpose (Dec 13)
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        expect(find.text('Dec 13 Meal'), findsOneWidget);
+
+        // Crossing midnight to 2026-12-16 keeps the picked day (Dec 13)
+        fakeNow = DateTime(2026, 12, 16, 0, 5);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Dec 13 Meal'), findsOneWidget);
+        expect(find.text('Today'), findsNothing);
+
+        // Picking Today again via date picker (or stepping to Today) re-enables following Today
+        await tester.tap(find.byTooltip('Next day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Next day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Next day'));
+        await tester.pumpAndSettle();
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Dec 16 Meal'), findsOneWidget);
+
+        // Switch to Workouts tab, cross midnight to 2026-12-17, return to Nutrition -> shows new Today
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
+        fakeNow = DateTime(2026, 12, 17, 8, 0);
+        await tester.tap(find.text('Nutrition'));
+        await tester.pumpAndSettle();
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Dec 16 Meal'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'first entry loads once, returning to tab refreshes while keeping existing content on screen',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm1',
+                  name: 'Morning Eggs',
+                  calories: 320,
+                  date: '2026-12-14',
+                ),
+              ],
+            ),
+          ],
+        );
+
+        // First entry must load the day exactly once, not twice
+        expect(backend.mealsGetDates, ['2026-12-14']);
+        expect(find.text('Morning Eggs'), findsOneWidget);
+
+        // Leave to Workouts tab; server gains a new meal
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
+        backend.usersByEmail['a@example.com']!.meals.add(
+          _mealJson(
+            id: 'm2',
+            name: 'Afternoon Yogurt',
+            calories: 180,
+            mealType: 'snack',
+            date: '2026-12-14',
+          ),
+        );
+
+        // Hold the refresh when coming back to Nutrition tab
+        final refreshHold = Completer<void>();
+        backend.holdMealsByDate['2026-12-14'] = refreshHold;
+
+        await tester.tap(find.text('Nutrition'));
+        await tester.pump();
+        await tester.pump();
+
+        // Old content remains on screen while refresh is in flight
+        expect(find.text('Morning Eggs'), findsOneWidget);
+
+        refreshHold.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Morning Eggs'), findsOneWidget);
+        expect(find.text('Afternoon Yogurt'), findsOneWidget);
+        expect(backend.mealsGetDates, ['2026-12-14', '2026-12-14']);
+      },
+    );
+
+    testWidgets(
+      'failed refresh shows Try again banner that retries successfully',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm1',
+                  name: 'Existing Meal',
+                  calories: 400,
+                  date: '2026-12-14',
+                ),
+              ],
+            ),
+          ],
+        );
+        expect(find.text('Existing Meal'), findsOneWidget);
+
+        backend.failMealsGet = true;
+        await tester.fling(
+          find.byType(SingleChildScrollView),
+          const Offset(0, 400),
+          1000,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Existing Meal'), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+
+        backend.failMealsGet = false;
+        await tester.tap(find.text('Try again'));
+        await tester.pumpAndSettle();
+        expect(find.text('Try again'), findsNothing);
+      },
+    );
   });
 
   group('Add, lost-answer, validation, hint, edit, delete, add again & recents', () {
@@ -430,8 +595,11 @@ void main() {
         await tester.tap(find.text('Save meal'));
         await tester.pump();
         expect(find.text('Enter fiber from 0 to 1,000 g.'), findsOneWidget);
+        await tester.enterText(fields.at(5), '');
+        await tester.pump();
 
         // Valid values that trigger advisory hint (400 kcal, 40P/60C/26.7F = ~640 kcal)
+        // Leave fiber untouched after clearing so Fat keeps focus and we observe the 700ms debounce
         await fillMealForm(
           tester,
           name: 'Power Bowl',
@@ -439,8 +607,15 @@ void main() {
           protein: '40',
           carbs: '60',
           fat: '26,67',
-          fiber: '',
         );
+        // Hint must not flash immediately while still typing
+        expect(
+          find.text(
+            'These amounts add up to about 640 kcal. You entered 400. Worth a quick check.',
+          ),
+          findsNothing,
+        );
+        await tester.pump(const Duration(milliseconds: 700));
         expect(
           find.text(
             'These amounts add up to about 640 kcal. You entered 400. Worth a quick check.',
@@ -617,6 +792,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Protein Shake'), findsOneWidget);
         expect(find.textContaining('Something went wrong'), findsOneWidget);
+        expect(find.text('Try again'), findsNothing);
 
         // 404 delete refreshes and shows no error
         backend.failMealDelete = false;
@@ -723,6 +899,246 @@ void main() {
     );
 
     testWidgets(
+      'leaving unchanged Add again form during save still refreshes day view, and save closes before reload finishes',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm1',
+                  name: 'Repeated Oats',
+                  calories: 350,
+                  date: '2026-12-13',
+                ),
+              ],
+            ),
+          ],
+        );
+
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Meal actions for Repeated Oats'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add again'));
+        await tester.pumpAndSettle();
+
+        final saveHold = Completer<void>();
+        backend.holdMealCreate = saveHold;
+
+        await tester.tap(find.text('Save meal'));
+        await tester.pump();
+
+        // Leave unchanged Add again form while save is still in flight
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+
+        saveHold.complete();
+        await tester.pumpAndSettle();
+
+        // Day view must show Today with the saved meal (no disposed-ref crash)
+        expect(find.text('Today'), findsOneWidget);
+        expect(find.text('Repeated Oats'), findsOneWidget);
+
+        // Save again and verify form pops as soon as save succeeds, before day reload finishes
+        backend.holdMealCreate = null;
+        await tester.tap(find.byTooltip('Meal actions for Repeated Oats'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add again'));
+        await tester.pumpAndSettle();
+
+        final reloadHold = Completer<void>();
+        backend.holdMealsByDate['2026-12-14'] = reloadHold;
+        await tester.enterText(find.byType(TextField).at(0), 'Fast Close Oats');
+        await tester.tap(find.text('Save meal'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(MealFormScreen), findsNothing);
+        expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+
+        reloadHold.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Fast Close Oats'), findsOneWidget);
+      },
+    );
+
+    testWidgets('leaving the form after a failed create refreshes that day', (
+      tester,
+    ) async {
+      await pumpNutritionApp(tester);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      await fillMealForm(
+        tester,
+        name: 'Ghost Server Meal',
+        calories: '480',
+        protein: '30',
+        carbs: '50',
+        fat: '16',
+      );
+      backend.dropNextMealCreateResponse = true;
+
+      await tester.tap(find.text('Save meal'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MealFormScreen), findsOneWidget);
+      expect(find.textContaining('Try again'), findsOneWidget);
+
+      // Leave the form via Back -> Discard
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+      expect(find.text('Ghost Server Meal'), findsOneWidget);
+    });
+
+    testWidgets(
+      'Save with off-screen invalid field focuses it and scrolls it into view at 360x640; missing meal type scrolls to meal type',
+      (tester) async {
+        await pumpNutritionApp(tester);
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+        addTearDown(() {
+          tester.view.resetViewInsets();
+        });
+
+        await tester.tap(find.text('Add meal'));
+        await tester.pumpAndSettle();
+
+        // Scroll down to Fiber (bottom field) so Name (top field) is off-screen
+        final fiberField = find.byType(TextField).at(5);
+        await tester.ensureVisible(fiberField);
+        await tester.tap(fiberField);
+        await tester.pumpAndSettle();
+
+        expect(tester.getTopLeft(find.byType(TextField).at(0)).dy, lessThan(0));
+
+        await tester.tap(find.text('Save meal'));
+        await tester.pumpAndSettle();
+
+        // Focus moved to Name field and Name field + error is now visible in viewport
+        final nameEditable = tester.widget<EditableText>(
+          find.descendant(
+            of: find.byType(TextField).at(0),
+            matching: find.byType(EditableText),
+          ),
+        );
+        expect(nameEditable.focusNode.hasFocus, isTrue);
+        expect(
+          tester.getTopLeft(find.text('Enter what you ate.')).dy,
+          greaterThanOrEqualTo(0),
+        );
+        expect(
+          tester.getBottomLeft(find.text('Enter what you ate.')).dy,
+          lessThanOrEqualTo(640),
+        );
+
+        // Return and open Edit on a legacy meal with null mealType
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        backend.usersByEmail['a@example.com']!.meals.add(
+          _mealJson(
+            id: 'm-legacy',
+            name: 'Legacy Bowl',
+            calories: 400,
+            mealType: null,
+            date: '2026-12-14',
+          ),
+        );
+        await tester.fling(
+          find.byType(SingleChildScrollView),
+          const Offset(0, 400),
+          1000,
+        );
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.text('Legacy Bowl'));
+        await tester.tap(find.text('Legacy Bowl'));
+        await tester.pumpAndSettle();
+
+        await tester.ensureVisible(find.byType(TextField).at(5));
+        await tester.tap(find.byType(TextField).at(5));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(find.text('Meal type')).dy, lessThan(0));
+
+        await tester.tap(find.text('Save meal'));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getTopLeft(find.text('Choose a meal type.')).dy,
+          greaterThanOrEqualTo(0),
+        );
+      },
+    );
+
+    testWidgets(
+      'advisory hint waits 700ms while typing, shows immediately on blur, hides immediately when numbers agree, and leaves no pending timer on close',
+      (tester) async {
+        await pumpNutritionApp(tester);
+        await tester.tap(find.text('Add meal'));
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        await tester.enterText(fields.at(0), 'Chicken');
+        await tester.enterText(fields.at(2), '40');
+        await tester.enterText(fields.at(3), '60');
+        await tester.enterText(fields.at(4), '26.67');
+        await tester.pump();
+
+        // Typing '4', '40', '400' in calories must not flash the hint immediately
+        for (final partial in ['4', '40', '400']) {
+          await tester.enterText(fields.at(1), partial);
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(find.textContaining('Worth a quick check.'), findsNothing);
+        }
+
+        // After 700ms pause from last keystroke ('400'), hint appears
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(
+          find.text(
+            'These amounts add up to about 640 kcal. You entered 400. Worth a quick check.',
+          ),
+          findsOneWidget,
+        );
+
+        // Changing calories so numbers agree hides the hint immediately (0ms)
+        await tester.enterText(fields.at(1), '640');
+        await tester.pump();
+        expect(find.textContaining('Worth a quick check.'), findsNothing);
+
+        // Typing mismatched value again waits, then leaving field shows immediately
+        await tester.enterText(fields.at(1), '400');
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.textContaining('Worth a quick check.'), findsNothing);
+
+        await tester.tap(fields.at(0));
+        await tester.pump();
+        expect(
+          find.text(
+            'These amounts add up to about 640 kcal. You entered 400. Worth a quick check.',
+          ),
+          findsOneWidget,
+        );
+
+        // Typing starts a timer, then closing immediately leaves no pending timer
+        await tester.enterText(fields.at(1), '450');
+        await tester.pump(const Duration(milliseconds: 100));
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'opening /nutrition/meal without arguments redirects to /nutrition',
       (tester) async {
         await pumpNutritionApp(tester, initialRoute: '/nutrition/meal');
@@ -786,6 +1202,84 @@ void main() {
           find.text('Nothing logged yet today. Add your first meal.'),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'user A slow day answer arriving after A signed out and B signed in is never shown to B',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm-a',
+                  name: 'User A Steak',
+                  calories: 700,
+                  date: '2026-12-14',
+                ),
+              ],
+            ),
+            FakeUser(
+              email: 'b@example.com',
+              accessToken: 'tok-b',
+              meals: [
+                _mealJson(
+                  id: 'm-b',
+                  name: 'User B Salad',
+                  calories: 320,
+                  date: '2026-12-14',
+                ),
+              ],
+            ),
+          ],
+        );
+        expect(find.text('User A Steak'), findsOneWidget);
+
+        // Start a slow refresh for user A on 2026-12-14
+        final slowA = Completer<void>();
+        backend.holdMealsByDate['2026-12-14'] = slowA;
+        await tester.fling(
+          find.byType(SingleChildScrollView),
+          const Offset(0, 400),
+          1000,
+        );
+        await tester.pump();
+
+        // While A's request is in flight, A signs out
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Profile and settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+
+        // Release hold for new requests so B can load cleanly, while keeping slowA?
+        // Actually hold only applies when fetched, so remove from map BEFORE B loads,
+        // and complete slowA AFTER B has loaded!
+        backend.holdMealsByDate.remove('2026-12-14');
+
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Nutrition'));
+        await tester.pumpAndSettle();
+        expect(find.text('User B Salad'), findsOneWidget);
+
+        // Now A's slow response resolves
+        slowA.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('User B Salad'), findsOneWidget);
+        expect(find.text('User A Steak'), findsNothing);
       },
     );
   });

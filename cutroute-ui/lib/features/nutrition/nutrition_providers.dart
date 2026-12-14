@@ -14,13 +14,20 @@ typedef Clock = DateTime Function();
 final nutritionClockProvider = Provider<Clock>((ref) => DateTime.now);
 
 class SelectedNutritionDateNotifier extends Notifier<DateTime> {
+  bool _followingToday = true;
+
   @override
-  DateTime build() => stripTime(ref.read(nutritionClockProvider)());
+  DateTime build() {
+    _followingToday = true;
+    return stripTime(ref.read(nutritionClockProvider)());
+  }
 
   void select(DateTime day) {
     final normalized = stripTime(day);
     final today = stripTime(ref.read(nutritionClockProvider)());
-    state = normalized.isAfter(today) ? today : normalized;
+    final effective = normalized.isAfter(today) ? today : normalized;
+    _followingToday = !effective.isBefore(today);
+    state = effective;
   }
 
   void step(int delta) {
@@ -28,7 +35,17 @@ class SelectedNutritionDateNotifier extends Notifier<DateTime> {
   }
 
   void selectToday() {
+    _followingToday = true;
     state = stripTime(ref.read(nutritionClockProvider)());
+  }
+
+  bool syncWithClock() {
+    final today = stripTime(ref.read(nutritionClockProvider)());
+    if (_followingToday && state != today) {
+      state = today;
+      return true;
+    }
+    return false;
   }
 }
 
@@ -45,6 +62,7 @@ class NutritionDayState {
   final bool isRefreshing;
   final Object? loadError;
   final Object? actionError;
+  final bool canRetryActionError;
 
   const NutritionDayState({
     required this.date,
@@ -54,6 +72,7 @@ class NutritionDayState {
     this.isRefreshing = false,
     this.loadError,
     this.actionError,
+    this.canRetryActionError = false,
   });
 
   bool get hasData => meals != null && summary != null;
@@ -66,6 +85,7 @@ class NutritionDayState {
     bool? isRefreshing,
     Object? loadError = _sentinel,
     Object? actionError = _sentinel,
+    bool? canRetryActionError,
   }) {
     return NutritionDayState(
       date: date ?? this.date,
@@ -77,6 +97,7 @@ class NutritionDayState {
       actionError: identical(actionError, _sentinel)
           ? this.actionError
           : actionError,
+      canRetryActionError: canRetryActionError ?? this.canRetryActionError,
     );
   }
 }
@@ -85,15 +106,54 @@ const Object _sentinel = Object();
 
 class NutritionDayController extends Notifier<NutritionDayState> {
   int _requestSeq = 0;
+  String? _pendingInitialWireDate;
 
   @override
   NutritionDayState build() {
+    _requestSeq = 0;
+    final dateNotifier = ref.read(selectedNutritionDateProvider.notifier);
+    dateNotifier.syncWithClock();
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
-    Future.microtask(() => loadDay(wireDate));
+    _pendingInitialWireDate = wireDate;
+    Future.microtask(() {
+      if (!ref.mounted) return;
+      if (_pendingInitialWireDate == wireDate) {
+        _pendingInitialWireDate = null;
+        loadDay(wireDate);
+      }
+    });
     return NutritionDayState(date: wireDate, isLoading: true);
   }
 
+  Future<void> onTabEntered() async {
+    final dateNotifier = ref.read(selectedNutritionDateProvider.notifier);
+    final movedToNewToday = dateNotifier.syncWithClock();
+    final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
+    if (_pendingInitialWireDate != null) {
+      if (!movedToNewToday && _pendingInitialWireDate == wireDate) {
+        return;
+      }
+      _pendingInitialWireDate = null;
+      return loadDay(wireDate);
+    }
+    if (movedToNewToday) {
+      return loadDay(wireDate);
+    }
+    return loadDay(wireDate, keepExisting: true);
+  }
+
+  Future<void> syncClockIfNeeded() async {
+    final movedToNewToday = ref
+        .read(selectedNutritionDateProvider.notifier)
+        .syncWithClock();
+    if (!movedToNewToday) return;
+    final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
+    _pendingInitialWireDate = null;
+    await loadDay(wireDate);
+  }
+
   Future<void> loadDay(String wireDate, {bool keepExisting = false}) async {
+    _pendingInitialWireDate = null;
     final seq = ++_requestSeq;
     final repo = ref.read(mealRepositoryProvider);
     final canKeep = keepExisting && state.date == wireDate && state.hasData;
@@ -104,6 +164,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
             isRefreshing: true,
             loadError: null,
             actionError: null,
+            canRetryActionError: false,
           )
         : NutritionDayState(date: wireDate, isLoading: true);
 
@@ -126,6 +187,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
           isLoading: false,
           isRefreshing: false,
           actionError: e,
+          canRetryActionError: true,
         );
       } else {
         state = NutritionDayState(
@@ -166,20 +228,20 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> deleteMeal(Meal meal) async {
-    state = state.copyWith(actionError: null);
+    state = state.copyWith(actionError: null, canRetryActionError: false);
     final repo = ref.read(mealRepositoryProvider);
     try {
       await repo.delete(meal.id);
     } on ApiException catch (e) {
       if (e.statusCode != 404) {
         if (ref.mounted) {
-          state = state.copyWith(actionError: e);
+          state = state.copyWith(actionError: e, canRetryActionError: false);
         }
         return;
       }
     } catch (e) {
       if (ref.mounted) {
-        state = state.copyWith(actionError: e);
+        state = state.copyWith(actionError: e, canRetryActionError: false);
       }
       return;
     }

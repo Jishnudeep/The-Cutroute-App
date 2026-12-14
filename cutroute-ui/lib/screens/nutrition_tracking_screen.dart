@@ -33,6 +33,10 @@ class _NutritionTrackingScreenState
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scheduleMidnightTick();
+    Future.microtask(() {
+      if (!mounted) return;
+      ref.read(nutritionDayControllerProvider.notifier).onTabEntered();
+    });
   }
 
   @override
@@ -46,6 +50,9 @@ class _NutritionTrackingScreenState
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       _scheduleMidnightTick();
+      unawaited(
+        ref.read(nutritionDayControllerProvider.notifier).syncClockIfNeeded(),
+      );
       setState(() {});
     }
   }
@@ -60,6 +67,9 @@ class _NutritionTrackingScreenState
     _midnightTimer = Timer(delay, () {
       if (!mounted) return;
       _scheduleMidnightTick();
+      unawaited(
+        ref.read(nutritionDayControllerProvider.notifier).syncClockIfNeeded(),
+      );
       setState(() {});
     });
   }
@@ -259,7 +269,14 @@ class _NutritionTrackingScreenState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (dayState.actionError != null) ...[
-            ErrorBanner(userMessageFor(dayState.actionError!)),
+            ErrorBanner(
+              userMessageFor(dayState.actionError!),
+              onRetry: dayState.canRetryActionError
+                  ? () => ref
+                        .read(nutritionDayControllerProvider.notifier)
+                        .refresh()
+                  : null,
+            ),
             const SizedBox(height: 12),
           ],
           _TotalsSection(summary: summary),

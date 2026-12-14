@@ -107,7 +107,7 @@ class KineticButton extends StatelessWidget {
         return BoxDecoration(
           borderRadius: BorderRadius.circular(24),
           gradient: const LinearGradient(
-            colors: [AppColors.secondary, Color(0xFF7FAA69)],
+            colors: [AppColors.secondary, AppColors.secondaryGradientEnd],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
