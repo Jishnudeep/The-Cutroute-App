@@ -7,7 +7,7 @@ from backend.services.dates import local_date, utc_now
 
 
 class RateLimitExceeded(Exception):
-    """Raised when a user exceeds the per-minute or daily estimate cap."""
+    """Raised when a user exceeds the per-minute or daily cap."""
 
     def __init__(self, detail: str) -> None:
         super().__init__(detail)
@@ -22,7 +22,7 @@ class _UserUsage:
 
 
 class EstimateRateLimiter:
-    """In-memory per-user rate limiter for meal estimates.
+    """In-memory per-user rate limiter with daily cap and optional per-minute cap.
 
     Counts are kept in process memory (no database table exists for them), so
     counts restart with the server and apply per worker process.
@@ -31,12 +31,16 @@ class EstimateRateLimiter:
     def __init__(
         self,
         *,
-        per_minute: int,
         daily_cap: int,
+        per_minute: int | None = None,
+        daily_message: str = "You've used today's {daily_cap} estimates. You can still type the numbers in.",
+        minute_message: str = "That's a lot of estimates at once. Wait a minute and try again.",
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self.per_minute = per_minute
         self.daily_cap = daily_cap
+        self._daily_message = daily_message
+        self._minute_message = minute_message
         self._clock = clock
         self._users: dict[str, _UserUsage] = {}
 
@@ -68,20 +72,18 @@ class EstimateRateLimiter:
             usage = _UserUsage()
             self._users[user_id] = usage
 
-        self._prune_minute_window(usage, now)
+        if self.per_minute is not None:
+            self._prune_minute_window(usage, now)
         today = local_date(now, tz_name)
         if usage.day != today:
             usage.day = today
             usage.day_count = 0
 
         if usage.day_count >= self.daily_cap:
-            raise RateLimitExceeded(
-                f"You've used today's {self.daily_cap} estimates. You can still type the numbers in."
-            )
-        if len(usage.minute_hits) >= self.per_minute:
-            raise RateLimitExceeded(
-                "That's a lot of estimates at once. Wait a minute and try again."
-            )
+            raise RateLimitExceeded(self._daily_message.format(daily_cap=self.daily_cap))
+        if self.per_minute is not None and len(usage.minute_hits) >= self.per_minute:
+            raise RateLimitExceeded(self._minute_message)
 
-        usage.minute_hits.append(now)
+        if self.per_minute is not None:
+            usage.minute_hits.append(now)
         usage.day_count += 1

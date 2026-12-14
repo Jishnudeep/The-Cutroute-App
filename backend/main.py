@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
 from backend.config import settings
-from backend.routers import auth, cardio, exercises, meals, profiles, routines, weight, workouts
+from backend.routers import auth, cardio, exercises, meals, profiles, reviews, routines, weight, workouts
 
 # Configure standard logging
 logging.basicConfig(
@@ -92,6 +92,7 @@ app.include_router(routines.router)
 app.include_router(workouts.router)
 app.include_router(meals.router)
 app.include_router(cardio.router)
+app.include_router(reviews.router)
 
 
 @app.get("/")

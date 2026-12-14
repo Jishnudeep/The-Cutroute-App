@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     ESTIMATE_DAILY_CAP: int = Field(default=30, ge=1)
     ESTIMATE_PER_MINUTE: int = Field(default=6, ge=1)
+    REVIEW_DAILY_CAP: int = Field(default=10, ge=1)
     CORS_ALLOW_ORIGINS: str | None = None
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")

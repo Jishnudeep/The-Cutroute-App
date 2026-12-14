@@ -17,7 +17,7 @@ from backend.schemas.meals import (
     MealTargets,
     MealUpdate,
 )
-from backend.services.ai.gemini import GeminiProvider
+from backend.services.ai import AIProvider, AIUnavailable, get_ai_provider
 from backend.services.ai.meal_estimate import (
     MAX_ESTIMATE_REQUEST_BYTES,
     InvalidEstimateInput,
@@ -25,7 +25,6 @@ from backend.services.ai.meal_estimate import (
     estimate_meal,
     validate_estimate_request,
 )
-from backend.services.ai.provider import AIProvider, AIUnavailable
 from backend.services.ai.rate_limit import EstimateRateLimiter, RateLimitExceeded
 from backend.services.dates import get_user_timezone, today_in, utc_now
 from backend.services.exercise_names import name_key
@@ -39,13 +38,6 @@ _rate_limiter = EstimateRateLimiter(
     per_minute=settings.ESTIMATE_PER_MINUTE,
     daily_cap=settings.ESTIMATE_DAILY_CAP,
 )
-
-
-def get_ai_provider() -> AIProvider:
-    return GeminiProvider(
-        api_key=settings.GEMINI_API_KEY,
-        model=settings.GEMINI_MODEL,
-    )
 
 
 def get_estimate_rate_limiter() -> EstimateRateLimiter:

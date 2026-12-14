@@ -343,6 +343,7 @@ class FakeQuery:
             return FakeResponse(data=updated)
 
         # Select operation
+        self.fake_db.select_history.append((self.table_name, self._select_cols))
         res = list(matching_rows)
         for col, desc in reversed(self._orders):
             res.sort(
@@ -371,6 +372,7 @@ class FakeSupabase:
             else {}
         )
         self.unique_constraints: dict[str, list[tuple[str, ...]]] = unique_constraints or {}
+        self.select_history: list[tuple[str, str]] = []
 
     def table(self, name: str) -> FakeQuery:
         return FakeQuery(self, name)

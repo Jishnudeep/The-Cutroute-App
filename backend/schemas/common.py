@@ -97,6 +97,12 @@ class ActivityLevel(StrEnum):
     ATHLETE = "athlete"
 
 
+class ReviewType(StrEnum):
+    DAILY_WORKOUT = "daily_workout"
+    DAILY_MEAL = "daily_meal"
+    WEEKLY = "weekly"
+
+
 # Annotated Pydantic types with strict bounds
 Age = Annotated[int, Field(ge=AGE_MIN, le=AGE_MAX)]
 HeightCm = Annotated[float, Field(ge=HEIGHT_CM_MIN, le=HEIGHT_CM_MAX, allow_inf_nan=False)]

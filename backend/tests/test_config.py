@@ -225,6 +225,7 @@ def test_ai_estimate_settings_defaults_and_blank_key(tmp_path, monkeypatch):
     assert loaded.GEMINI_MODEL == "gemini-3.5-flash-lite"
     assert loaded.ESTIMATE_DAILY_CAP == 30
     assert loaded.ESTIMATE_PER_MINUTE == 6
+    assert loaded.REVIEW_DAILY_CAP == 10
 
 
 @pytest.mark.parametrize(
@@ -234,6 +235,8 @@ def test_ai_estimate_settings_defaults_and_blank_key(tmp_path, monkeypatch):
         ("ESTIMATE_DAILY_CAP", "-5"),
         ("ESTIMATE_PER_MINUTE", "0"),
         ("ESTIMATE_PER_MINUTE", "-1"),
+        ("REVIEW_DAILY_CAP", "0"),
+        ("REVIEW_DAILY_CAP", "-3"),
     ],
 )
 def test_estimate_caps_require_at_least_one(tmp_path, monkeypatch, field, val):
