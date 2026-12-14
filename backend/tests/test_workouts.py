@@ -684,3 +684,82 @@ async def test_log_set_after_finish_identical_returns_200_and_changed_returns_40
     # Changed values with same client_id after finish -> 409
     res_changed = await client.post(f"/api/workouts/{s1}/sets", json={**payload, "reps": 6})
     assert res_changed.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_log_set_after_finish_rounded_weight_matches_and_different_weight_returns_409(client, fake_db):
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert({
+        "id": "ex-1", "user_id": "user-a", "name": "Bench Press", "name_key": "bench press", "muscle_group": "chest",
+    })
+    fake_db.table("workout_sessions").insert({
+        "id": "sess-rounded",
+        "user_id": "user-a",
+        "client_id": "cid-sess-rounded",
+        "start_time": "2026-03-01T10:00:00+00:00",
+        "end_time": "2026-03-01T11:00:00+00:00",
+        "status": "completed",
+        "local_date": "2026-03-01",
+    })
+    # Database numeric(5,1) stores 62.25 as 62.3
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": "set-rounded-1",
+            "user_id": "user-a",
+            "session_id": "sess-rounded",
+            "client_id": "cid-set-rounded-1",
+            "exercise_id": "ex-1",
+            "exercise_name": "Bench Press",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 62.3,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+        {
+            "id": "set-diff-1",
+            "user_id": "user-a",
+            "session_id": "sess-rounded",
+            "client_id": "cid-set-diff-1",
+            "exercise_id": "ex-1",
+            "exercise_name": "Bench Press",
+            "set_number": 2,
+            "reps": 8,
+            "weight_kg": 62.5,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+    ])
+
+    # Retrying with 62.25 when stored row is 62.3 -> treated as identical -> 200
+    res_rounded = await client.post(
+        "/api/workouts/sess-rounded/sets",
+        json={
+            "client_id": "cid-set-rounded-1",
+            "exercise_id": "ex-1",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 62.25,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+    )
+    assert res_rounded.status_code == 200
+    assert res_rounded.json()["id"] == "set-rounded-1"
+
+    # Retrying with 62.0 when stored row is 62.5 -> still different -> 409
+    res_diff = await client.post(
+        "/api/workouts/sess-rounded/sets",
+        json={
+            "client_id": "cid-set-diff-1",
+            "exercise_id": "ex-1",
+            "set_number": 2,
+            "reps": 8,
+            "weight_kg": 62.0,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+    )
+    assert res_diff.status_code == 409

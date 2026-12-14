@@ -18,6 +18,16 @@ class CalorieTargets(TypedDict):
     weekly_rate_kg: float
 
 
+def _min_healthy_weight_kg(height_cm: float) -> int:
+    height_m = height_cm / 100.0
+    min_kg = math.ceil(18.5 * height_m * height_m)
+    while (min_kg - 1) / (height_m * height_m) >= 18.5:
+        min_kg -= 1
+    while min_kg / (height_m * height_m) < 18.5:
+        min_kg += 1
+    return min_kg
+
+
 def calculate_targets(
     gender: Gender | str,
     age: int,
@@ -28,22 +38,25 @@ def calculate_targets(
     target_weight_kg: float | None = None,
     weekly_rate_kg: float | None = None,
 ) -> CalorieTargets:
-    # 1. Target BMI check
+    goal_str = str(goal).lower()
+
+    # 1. Current weight check for lose goals (before target weight checks)
+    if "lose" in goal_str and weight_kg < _min_healthy_weight_kg(height_cm):
+        raise PlanRefusedError(
+            "Your weight is already below the healthy range for your height, so we can't work out a plan to lose more. Choose another goal."
+        )
+
+    # 2. Target BMI check
     if target_weight_kg is not None:
         height_m = height_cm / 100.0
         bmi = target_weight_kg / (height_m * height_m)
         if bmi < 18.5:
-            min_kg = math.ceil(18.5 * height_m * height_m)
-            while (min_kg - 1) / (height_m * height_m) >= 18.5:
-                min_kg -= 1
-            while min_kg / (height_m * height_m) < 18.5:
-                min_kg += 1
+            min_kg = _min_healthy_weight_kg(height_cm)
             raise PlanRefusedError(
                 f"That target weight is below the healthy range for your height. Choose {min_kg} kg or more."
             )
 
-    # 2. Goal vs Target Weight check
-    goal_str = str(goal).lower()
+    # 3. Goal vs Target Weight check
     if "lose" in goal_str:
         if target_weight_kg is not None and target_weight_kg >= weight_kg:
             raise PlanRefusedError(

@@ -178,3 +178,50 @@ def test_lose_goal_with_target_above_current_uses_plain_message():
             target_weight_kg=80.0,
         )
     assert str(exc_info.value) == "Your target weight needs to be lower than your current weight to lose weight."
+
+
+@pytest.mark.parametrize("goal", [Goal.LOSE_FAT, Goal.LOSE_WEIGHT])
+@pytest.mark.parametrize("target_weight_kg", [None, 55.0, 65.0])
+def test_lose_goal_with_underweight_current_weight_refused_before_target_checks(goal, target_weight_kg):
+    # At 180 cm, smallest healthy whole kg is 60; 59.9 is just below.
+    with pytest.raises(PlanRefusedError) as exc_info:
+        calculate_targets(
+            gender=Gender.MALE,
+            age=25,
+            height_cm=180.0,
+            weight_kg=59.9,
+            activity_level=ActivityLevel.MODERATELY_ACTIVE,
+            goal=goal,
+            target_weight_kg=target_weight_kg,
+        )
+    assert (
+        str(exc_info.value)
+        == "Your weight is already below the healthy range for your height, so we can't work out a plan to lose more. Choose another goal."
+    )
+
+
+def test_lose_goal_at_exact_healthy_minimum_accepted_without_target():
+    # At 180 cm, smallest healthy whole kg is 60 -> accepted when no target is set.
+    targets = calculate_targets(
+        gender=Gender.MALE,
+        age=25,
+        height_cm=180.0,
+        weight_kg=60.0,
+        activity_level=ActivityLevel.MODERATELY_ACTIVE,
+        goal=Goal.LOSE_FAT,
+        target_weight_kg=None,
+    )
+    assert targets["daily_calorie_target"] < targets["maintenance_calories"]
+
+
+@pytest.mark.parametrize("goal", [Goal.MAINTENANCE, Goal.HYPERTROPHY])
+def test_non_lose_goals_unaffected_when_current_weight_below_healthy_range(goal):
+    targets = calculate_targets(
+        gender=Gender.MALE,
+        age=25,
+        height_cm=180.0,
+        weight_kg=59.0,
+        activity_level=ActivityLevel.MODERATELY_ACTIVE,
+        goal=goal,
+    )
+    assert targets["daily_calorie_target"] >= targets["maintenance_calories"]

@@ -128,9 +128,16 @@ async def get_active_workout(
     return session
 
 
+# Database stores weight_kg as numeric(5,1), so two-decimal inputs round by up to 0.05 kg.
+_WEIGHT_MATCH_TOLERANCE_KG = 0.06
+
+
 def _sets_match(stored: dict[str, Any], payload: SetIn) -> bool:
     stored_weight = stored.get("weight_kg")
-    weight_matches = stored_weight is not None and float(stored_weight) == float(payload.weight_kg)
+    weight_matches = (
+        stored_weight is not None
+        and abs(float(stored_weight) - float(payload.weight_kg)) <= _WEIGHT_MATCH_TOLERANCE_KG
+    )
     return (
         str(stored.get("exercise_id")) == str(payload.exercise_id)
         and stored.get("set_number") == payload.set_number

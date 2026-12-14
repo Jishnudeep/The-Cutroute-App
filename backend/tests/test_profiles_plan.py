@@ -150,7 +150,7 @@ async def test_calculate_plan_maintenance_then_lose_fat_preserves_weekly_rate_an
 @pytest.mark.parametrize(
     "gender, height_cm, weight_kg, expected_floor",
     [
-        ("male", 165.0, 50.0, 1500),
+        ("male", 165.0, 55.0, 1500),
         ("female", 150.0, 45.0, 1200),
     ],
 )
@@ -273,6 +273,53 @@ async def test_put_and_calculate_plan_missing_profile_return_404(client, fake_db
     res_plan = await client.post("/api/profiles/me/calculate-plan")
     assert res_plan.status_code == 404
     assert res_plan.json()["detail"] == "Profile not found"
+
+
+@pytest.mark.asyncio
+async def test_calculate_plan_lose_goal_underweight_current_weight_refused_and_keeps_old_targets(client, fake_db):
+    # At 180 cm, smallest healthy whole kg is 60; 59.9 is just below.
+    fake_db.table("profiles").insert({
+        "id": "user-a",
+        "email": "user-a@example.com",
+        "gender": "male",
+        "age": 25,
+        "height_cm": 180.0,
+        "weight_kg": 59.9,
+        "target_weight_kg": 55.0,  # also below healthy range; current weight check must come first
+        "activity_level": "moderately_active",
+        "goal": "lose_fat",
+        "maintenance_calories": 2400,
+        "daily_calorie_target": 2400,
+        "daily_protein_target_g": 120,
+        "daily_carbs_target_g": 300,
+        "daily_fat_target_g": 80,
+        "onboarding_completed": True,
+    })
+
+    res_refused = await client.post("/api/profiles/me/calculate-plan")
+    assert res_refused.status_code == 422
+    assert (
+        res_refused.json()["detail"]
+        == "Your weight is already below the healthy range for your height, so we can't work out a plan to lose more. Choose another goal."
+    )
+    stored = fake_db.tables["profiles"][0]
+    assert stored["maintenance_calories"] == 2400
+    assert stored["daily_calorie_target"] == 2400
+    assert stored["daily_protein_target_g"] == 120
+    assert stored["daily_carbs_target_g"] == 300
+    assert stored["daily_fat_target_g"] == 80
+
+    # Maintenance and build muscle (hypertrophy) are unaffected at the same underweight weight
+    for other_goal in ("maintenance", "hypertrophy"):
+        await client.put("/api/profiles/me", json={"goal": other_goal, "target_weight_kg": None})
+        res_other = await client.post("/api/profiles/me/calculate-plan")
+        assert res_other.status_code == 200
+
+    # Exactly at the limit (60.0 kg) with lose goal and no target is accepted
+    await client.put("/api/profiles/me", json={"weight_kg": 60.0, "goal": "lose_fat", "target_weight_kg": None})
+    res_limit = await client.post("/api/profiles/me/calculate-plan")
+    assert res_limit.status_code == 200
+    assert res_limit.json()["daily_calorie_target"] < res_limit.json()["maintenance_calories"]
 
 
 @pytest.mark.asyncio
