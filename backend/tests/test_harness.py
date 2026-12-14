@@ -1,5 +1,116 @@
+import re
+from pathlib import Path
 import pytest
+from postgrest.exceptions import APIError
 from backend.tests.fakes import FakeUniqueViolation
+
+
+def _parse_columns_from_migrations() -> dict[str, set[str]]:
+    migrations_dir = Path(__file__).resolve().parent.parent / "migrations"
+    tables: dict[str, set[str]] = {}
+
+    for sql_file in sorted(migrations_dir.glob("*.sql")):
+        sql = sql_file.read_text(encoding="utf-8")
+        # Strip -- line comments
+        sql = re.sub(r"--[^\n]*", "", sql)
+
+        # DROP TABLE [IF EXISTS] <name> [CASCADE];
+        for m in re.finditer(r"DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?(\w+)", sql, re.IGNORECASE):
+            tables.pop(m.group(1), None)
+
+        # CREATE TABLE [IF NOT EXISTS] <name> ( ... );
+        for m in re.finditer(
+            r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)\s*\(",
+            sql,
+            re.IGNORECASE,
+        ):
+            table_name = m.group(1)
+            start = m.end()
+            depth = 1
+            pos = start
+            while pos < len(sql) and depth > 0:
+                if sql[pos] == "(":
+                    depth += 1
+                elif sql[pos] == ")":
+                    depth -= 1
+                pos += 1
+            body = sql[start : pos - 1]
+
+            cols: set[str] = set()
+            # Split top-level comma-separated items inside CREATE TABLE (...)
+            items: list[str] = []
+            buf: list[str] = []
+            inner_depth = 0
+            for ch in body:
+                if ch == "(":
+                    inner_depth += 1
+                elif ch == ")":
+                    inner_depth -= 1
+                if ch == "," and inner_depth == 0:
+                    items.append("".join(buf))
+                    buf = []
+                else:
+                    buf.append(ch)
+            if buf:
+                items.append("".join(buf))
+
+            for item in items:
+                stripped = item.strip()
+                if not stripped:
+                    continue
+                first_word = re.split(r"[\s(]+", stripped)[0].upper()
+                if first_word in ("PRIMARY", "UNIQUE", "CHECK", "FOREIGN", "CONSTRAINT"):
+                    continue
+                cols.add(re.split(r"[\s(]+", stripped)[0])
+            tables[table_name] = cols
+
+        # ALTER TABLE <name> ... (ADD COLUMN ... | RENAME COLUMN ...)
+        for m in re.finditer(r"ALTER\s+TABLE\s+(\w+)\s+(.*?);", sql, re.IGNORECASE | re.DOTALL):
+            table_name = m.group(1)
+            stmt = m.group(2)
+            for add_m in re.finditer(
+                r"ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)",
+                stmt,
+                re.IGNORECASE,
+            ):
+                tables.setdefault(table_name, set()).add(add_m.group(1))
+            for ren_m in re.finditer(
+                r"RENAME\s+COLUMN\s+(\w+)\s+TO\s+(\w+)",
+                stmt,
+                re.IGNORECASE,
+            ):
+                col_set = tables.setdefault(table_name, set())
+                col_set.discard(ren_m.group(1))
+                col_set.add(ren_m.group(2))
+
+    return tables
+
+
+def test_fake_supabase_columns_match_migrations():
+    from backend.tests.fakes import CUTROUTE_TABLE_COLUMNS
+
+    migrated = _parse_columns_from_migrations()
+    assert set(CUTROUTE_TABLE_COLUMNS.keys()) == set(migrated.keys())
+    for table, cols in migrated.items():
+        assert set(CUTROUTE_TABLE_COLUMNS[table]) == cols, f"Column mismatch on {table}"
+
+
+@pytest.mark.asyncio
+async def test_fake_supabase_rejects_unknown_column_with_pgrst204(fake_db):
+    # insert
+    with pytest.raises(APIError) as ins_exc:
+        fake_db.table("profiles").insert({"id": "u1", "email": "u1@example.com", "floor_applied": False})
+    assert ins_exc.value.code == "PGRST204"
+
+    # upsert
+    with pytest.raises(APIError) as ups_exc:
+        fake_db.table("profiles").upsert({"id": "u1", "email": "u1@example.com", "bogus_col": 1}, on_conflict="id")
+    assert ups_exc.value.code == "PGRST204"
+
+    # update (even when no rows match)
+    with pytest.raises(APIError) as upd_exc:
+        await fake_db.table("profiles").update({"floor_applied": True}).eq("id", "u1").execute()
+    assert upd_exc.value.code == "PGRST204"
 
 
 @pytest.mark.asyncio

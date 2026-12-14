@@ -164,3 +164,41 @@ async def test_routine_two_entries_same_exercise_stores_one_catalog_row(client, 
     assert res.status_code == 201
     catalog_bench = [e for e in fake_db.tables.get("exercises", []) if e["id"] == "e1"]
     assert len(catalog_bench) == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_routine_missing_another_user_and_second_delete_return_404(client, as_user, fake_db):
+    fake_db.table("exercises").insert({
+        "id": "e1", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads", "is_archived": False,
+    })
+    as_user("user-a")
+    create_res = await client.post("/api/routines", json={
+        "name": "User A Routine",
+        "exercises": [{"exercise_id": "e1", "sort_order": 1, "target_sets": 3}],
+    })
+    assert create_res.status_code == 201
+    routine_id = create_res.json()["id"]
+
+    # Missing routine -> 404
+    r_missing = await client.delete("/api/routines/does-not-exist")
+    assert r_missing.status_code == 404
+    assert r_missing.json()["detail"] == "Routine not found"
+
+    # Another user's routine -> 404, routine and its routine_exercises untouched
+    as_user("user-b")
+    r_other = await client.delete(f"/api/routines/{routine_id}")
+    assert r_other.status_code == 404
+    assert r_other.json()["detail"] == "Routine not found"
+    assert len(fake_db.tables["routines"]) == 1
+    assert len(fake_db.tables["routine_exercises"]) == 1
+
+    # Owner deletes -> 204, second delete -> 404
+    as_user("user-a")
+    r_del = await client.delete(f"/api/routines/{routine_id}")
+    assert r_del.status_code == 204
+    assert fake_db.tables["routines"] == []
+    assert fake_db.tables["routine_exercises"] == []
+
+    r_second = await client.delete(f"/api/routines/{routine_id}")
+    assert r_second.status_code == 404
+    assert r_second.json()["detail"] == "Routine not found"

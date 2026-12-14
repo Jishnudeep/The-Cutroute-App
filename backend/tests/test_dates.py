@@ -67,3 +67,21 @@ def test_validate_timezone():
 
     with pytest.raises(ValueError):
         validate_timezone("Mars/Olympus")
+
+
+@pytest.mark.asyncio
+async def test_window_start_date_uses_user_timezone_and_days(monkeypatch):
+    from backend.services import dates as dates_service
+    from backend.services.dates import window_start_date
+    from backend.tests.fakes import FakeSupabase
+
+    fake_db = FakeSupabase()
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "Asia/Kolkata"})
+    monkeypatch.setattr(
+        dates_service,
+        "utc_now",
+        lambda: datetime(2026, 3, 1, 20, 0, 0, tzinfo=timezone.utc),  # 2026-03-02 in Kolkata
+    )
+
+    assert await window_start_date(fake_db, "user-a", 1) == "2026-03-02"
+    assert await window_start_date(fake_db, "user-a", 7) == "2026-02-24"

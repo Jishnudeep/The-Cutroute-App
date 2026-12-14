@@ -5,6 +5,176 @@ import uuid
 from postgrest.exceptions import APIError
 
 
+CUTROUTE_TABLE_COLUMNS: dict[str, frozenset[str]] = {
+    "profiles": frozenset({
+        "id",
+        "email",
+        "name",
+        "avatar_url",
+        "gender",
+        "age",
+        "height_cm",
+        "weight_kg",
+        "goal_type",
+        "target_weight_kg",
+        "goal",
+        "activity_level",
+        "maintenance_calories",
+        "daily_calorie_target",
+        "daily_protein_target_g",
+        "daily_carbs_target_g",
+        "daily_fat_target_g",
+        "step_goal",
+        "onboarding_completed",
+        "created_at",
+        "updated_at",
+        "timezone",
+        "weekly_rate_kg",
+    }),
+    "body_weight_log": frozenset({
+        "id",
+        "user_id",
+        "weight_kg",
+        "date",
+        "created_at",
+        "updated_at",
+    }),
+    "routines": frozenset({
+        "id",
+        "user_id",
+        "name",
+        "notes",
+        "is_archived",
+        "created_at",
+        "updated_at",
+    }),
+    "exercises": frozenset({
+        "id",
+        "user_id",
+        "name",
+        "name_key",
+        "muscle_group",
+        "equipment",
+        "is_archived",
+        "created_at",
+        "updated_at",
+    }),
+    "routine_exercises": frozenset({
+        "id",
+        "user_id",
+        "routine_id",
+        "exercise_id",
+        "sort_order",
+        "target_sets",
+        "target_reps_min",
+        "target_reps_max",
+        "start_weight_kg",
+        "created_at",
+        "updated_at",
+    }),
+    "workout_sessions": frozenset({
+        "id",
+        "user_id",
+        "routine_id",
+        "start_time",
+        "end_time",
+        "status",
+        "created_at",
+        "updated_at",
+        "local_date",
+        "client_id",
+    }),
+    "workout_sets_logged": frozenset({
+        "id",
+        "user_id",
+        "session_id",
+        "exercise_id",
+        "set_number",
+        "reps",
+        "weight_kg",
+        "completed",
+        "created_at",
+        "updated_at",
+        "exercise_name",
+        "rest_seconds",
+        "client_id",
+        "logged_at",
+    }),
+    "workout_feedback": frozenset({
+        "id",
+        "session_id",
+        "user_id",
+        "rpe",
+        "rpe_descriptor",
+        "private_note",
+        "affected_muscle_groups",
+        "created_at",
+        "updated_at",
+    }),
+    "muscle_recovery_state": frozenset({
+        "id",
+        "user_id",
+        "muscle_group",
+        "last_session_id",
+        "last_trained_at",
+        "last_rpe",
+        "full_recovery_at",
+        "base_recovery_hours",
+        "effective_recovery_hours",
+        "created_at",
+        "updated_at",
+    }),
+    "meals": frozenset({
+        "id",
+        "user_id",
+        "name",
+        "calories",
+        "protein_g",
+        "carbs_g",
+        "fat_g",
+        "fiber_g",
+        "meal_type",
+        "date",
+        "created_at",
+        "updated_at",
+        "source",
+        "logged_at",
+    }),
+    "cardio_sessions": frozenset({
+        "id",
+        "user_id",
+        "type",
+        "duration_minutes",
+        "calories_burned",
+        "distance_km",
+        "date",
+        "created_at",
+        "updated_at",
+        "activity_type",
+        "intensity",
+    }),
+    "steps": frozenset({
+        "id",
+        "user_id",
+        "step_count",
+        "date",
+        "created_at",
+        "updated_at",
+    }),
+    "ai_reviews": frozenset({
+        "id",
+        "user_id",
+        "review_type",
+        "date",
+        "review_text",
+        "scores",
+        "input_snapshot",
+        "created_at",
+        "updated_at",
+    }),
+}
+
+
 class FakeUniqueViolation(APIError):
     """Raised when an insert or upsert violates a unique constraint."""
 
@@ -42,8 +212,9 @@ class FakeQuery:
         inserted: list[dict] = []
         now_iso = datetime.now(timezone.utc).isoformat()
 
-        # Check unique constraints before mutating
+        # Validate columns and unique constraints before mutating
         for r in rows:
+            self.fake_db._validate_columns(self.table_name, r)
             new_row = copy.deepcopy(r)
             if "id" not in new_row or not new_row["id"]:
                 new_row["id"] = str(uuid.uuid4())
@@ -68,6 +239,7 @@ class FakeQuery:
         upserted: list[dict] = []
 
         for r in rows:
+            self.fake_db._validate_columns(self.table_name, r)
             new_row = copy.deepcopy(r)
             matching_idx = None
             for idx, existing in enumerate(self._table_data):
@@ -160,6 +332,8 @@ class FakeQuery:
             return FakeResponse(data=deleted)
 
         if self._operation == "update":
+            if self._update_values:
+                self.fake_db._validate_columns(self.table_name, self._update_values)
             updated = []
             for row in matching_rows:
                 if self._update_values:
@@ -204,6 +378,19 @@ class FakeSupabase:
     def add_unique_constraint(self, table_name: str, cols: tuple[str, ...]) -> None:
         self.unique_constraints.setdefault(table_name, []).append(cols)
 
+    def _validate_columns(self, table_name: str, row: dict[str, Any]) -> None:
+        allowed = CUTROUTE_TABLE_COLUMNS.get(table_name)
+        if allowed is None:
+            return
+        for col in row:
+            if col not in allowed:
+                raise APIError({
+                    "message": f"Could not find the '{col}' column of '{table_name}' in the schema cache",
+                    "code": "PGRST204",
+                    "hint": None,
+                    "details": None,
+                })
+
     def _check_unique_violation(self, table_name: str, new_row: dict) -> None:
         existing_rows = self.tables.get(table_name, [])
         # Check primary key id uniqueness if id is present
@@ -215,7 +402,7 @@ class FakeSupabase:
         # Check explicit unique constraints for this table
         constraints = self.unique_constraints.get(table_name, [])
         for cols in constraints:
-            if all(col in new_row for col in cols):
+            if all(new_row.get(col) is not None for col in cols):
                 for row in existing_rows:
                     if all(str(row.get(col)) == str(new_row.get(col)) for col in cols):
                         raise FakeUniqueViolation(

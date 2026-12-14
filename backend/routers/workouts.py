@@ -1,5 +1,6 @@
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from supabase import AsyncClient
 
@@ -15,7 +16,8 @@ from backend.schemas.workouts import (
     WorkoutSessionOut,
     WorkoutStart,
 )
-from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in
+from backend.services.dates import get_user_timezone, local_date, month_bounds, window_start_date
+from backend.services.idempotency import idempotent_insert
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
     calculate_recovery,
@@ -50,30 +52,6 @@ async def start_workout(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-
-    # Idempotent check on client_id
-    if payload.client_id:
-        existing = await (
-            supabase_client.table("workout_sessions")
-            .select("*")
-            .eq("user_id", user_id)
-            .eq("client_id", payload.client_id)
-            .execute()
-        )
-        if existing.data:
-            response.status_code = status.HTTP_200_OK
-            session = existing.data[0]
-            sets_res = await (
-                supabase_client.table("workout_sets_logged")
-                .select("*")
-                .eq("user_id", user_id)
-                .eq("session_id", session["id"])
-                .order("set_number")
-                .execute()
-            )
-            session["sets"] = sets_res.data or []
-            return session
-
     tz = await get_user_timezone(supabase_client, user_id)
     st = payload.start_time or datetime.now(timezone.utc)
     if st.tzinfo is None:
@@ -91,14 +69,32 @@ async def start_workout(
         "status": "in_progress",
         "local_date": ld,
     }
-    insert_res = await supabase_client.table("workout_sessions").insert(new_session).execute()
-    if not insert_res.data:
-        raise HTTPException(status_code=400, detail="Failed to start workout")
+    session, status_code = await idempotent_insert(
+        supabase_client,
+        "workout_sessions",
+        user_id,
+        "client_id",
+        payload.client_id or None,
+        new_session,
+        conflict_detail="A workout session with this client_id already exists.",
+        failure_detail="Failed to start workout",
+    )
 
-    response.status_code = status.HTTP_201_CREATED
-    created = insert_res.data[0]
-    created["sets"] = []
-    return created
+    if status_code == status.HTTP_200_OK:
+        sets_res = await (
+            supabase_client.table("workout_sets_logged")
+            .select("*")
+            .eq("user_id", user_id)
+            .eq("session_id", session["id"])
+            .order("set_number")
+            .execute()
+        )
+        session["sets"] = sets_res.data or []
+    else:
+        session["sets"] = []
+
+    response.status_code = status_code
+    return session
 
 
 @router.get("/active", response_model=WorkoutSessionOut | None)
@@ -132,6 +128,19 @@ async def get_active_workout(
     return session
 
 
+def _sets_match(stored: dict[str, Any], payload: SetIn) -> bool:
+    stored_weight = stored.get("weight_kg")
+    weight_matches = stored_weight is not None and float(stored_weight) == float(payload.weight_kg)
+    return (
+        str(stored.get("exercise_id")) == str(payload.exercise_id)
+        and stored.get("set_number") == payload.set_number
+        and stored.get("reps") == payload.reps
+        and weight_matches
+        and stored.get("rest_seconds") == payload.rest_seconds
+        and bool(stored.get("completed", True)) == bool(payload.completed)
+    )
+
+
 @router.post("/{id}/sets", response_model=SetOut)
 async def log_set(
     id: str,
@@ -147,22 +156,28 @@ async def log_set(
         raise HTTPException(status_code=404, detail="Workout session not found")
     session = sess_res.data[0]
     if session.get("status") != "in_progress":
+        if payload.client_id:
+            existing_set = await (
+                supabase_client.table("workout_sets_logged")
+                .select("*")
+                .eq("user_id", user_id)
+                .eq("client_id", payload.client_id)
+                .execute()
+            )
+            if existing_set.data:
+                stored = existing_set.data[0]
+                if str(stored.get("session_id")) != id:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="That set belongs to another workout.",
+                    )
+                if session.get("status") == "completed" and _sets_match(stored, payload):
+                    response.status_code = status.HTTP_200_OK
+                    return stored
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Cannot log set to session with status {session.get('status')}",
         )
-
-    if payload.client_id:
-        existing_set = await (
-            supabase_client.table("workout_sets_logged")
-            .select("*")
-            .eq("user_id", user_id)
-            .eq("client_id", payload.client_id)
-            .execute()
-        )
-        if existing_set.data:
-            response.status_code = status.HTTP_200_OK
-            return existing_set.data[0]
 
     ex_res = await (
         supabase_client.table("exercises")
@@ -188,12 +203,49 @@ async def log_set(
         "completed": payload.completed,
         "logged_at": datetime.now(timezone.utc).isoformat(),
     }
-    insert_res = await supabase_client.table("workout_sets_logged").insert(set_data).execute()
-    if not insert_res.data:
-        raise HTTPException(status_code=400, detail="Failed to log set")
+    row, status_code = await idempotent_insert(
+        supabase_client,
+        "workout_sets_logged",
+        user_id,
+        "client_id",
+        payload.client_id or None,
+        set_data,
+        conflict_detail="A set with this client_id already exists.",
+        failure_detail="Failed to log set",
+    )
 
-    response.status_code = status.HTTP_201_CREATED
-    return insert_res.data[0]
+    if status_code == status.HTTP_201_CREATED:
+        response.status_code = status.HTTP_201_CREATED
+        return row
+
+    if str(row.get("session_id")) != id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That set belongs to another workout.",
+        )
+
+    if not _sets_match(row, payload):
+        upd_res = await (
+            supabase_client.table("workout_sets_logged")
+            .update({
+                "exercise_id": payload.exercise_id,
+                "exercise_name": exercise["name"],
+                "set_number": payload.set_number,
+                "reps": payload.reps,
+                "weight_kg": payload.weight_kg,
+                "rest_seconds": payload.rest_seconds,
+                "completed": payload.completed,
+            })
+            .eq("id", row["id"])
+            .eq("user_id", user_id)
+            .execute()
+        )
+        if not upd_res.data:
+            raise HTTPException(status_code=404, detail="Set not found")
+        row = upd_res.data[0]
+
+    response.status_code = status.HTTP_200_OK
+    return row
 
 
 @router.put("/{id}/finish", response_model=FinishOut)
@@ -328,14 +380,12 @@ async def get_workout_calendar(
 
 @router.get("/history", response_model=list[WorkoutSessionOut])
 async def get_workout_history(
-    days: int = 30,
+    days: int = Query(default=30, ge=1, le=365),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    tz = await get_user_timezone(supabase_client, user_id)
-    local_today = today_in(tz)
-    start_date = (local_today - timedelta(days=days)).isoformat()
+    start_date = await window_start_date(supabase_client, user_id, days)
 
     res = await (
         supabase_client.table("workout_sessions")

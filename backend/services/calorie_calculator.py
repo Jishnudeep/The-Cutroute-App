@@ -1,3 +1,4 @@
+import math
 from typing import TypedDict
 from backend.schemas.common import ActivityLevel, Gender, Goal
 
@@ -32,8 +33,13 @@ def calculate_targets(
         height_m = height_cm / 100.0
         bmi = target_weight_kg / (height_m * height_m)
         if bmi < 18.5:
+            min_kg = math.ceil(18.5 * height_m * height_m)
+            while (min_kg - 1) / (height_m * height_m) >= 18.5:
+                min_kg -= 1
+            while min_kg / (height_m * height_m) < 18.5:
+                min_kg += 1
             raise PlanRefusedError(
-                f"Target weight results in BMI {bmi:.1f}, which is below the safe threshold of 18.5."
+                f"That target weight is below the healthy range for your height. Choose {min_kg} kg or more."
             )
 
     # 2. Goal vs Target Weight check
@@ -41,7 +47,7 @@ def calculate_targets(
     if "lose" in goal_str:
         if target_weight_kg is not None and target_weight_kg >= weight_kg:
             raise PlanRefusedError(
-                "Target weight must be less than current weight for weight loss goals."
+                "Your target weight needs to be lower than your current weight to lose weight."
             )
 
     # 3. Mifflin-St Jeor Equation
@@ -67,7 +73,7 @@ def calculate_targets(
     # 4. Deficit and Rate rules
     max_weekly_rate = min(1.0, 0.01 * weight_kg)
     if "lose" in goal_str:
-        if weekly_rate_kg is None:
+        if weekly_rate_kg is None or weekly_rate_kg <= 0:
             effective_rate = min(0.5, max_weekly_rate)
         else:
             effective_rate = min(weekly_rate_kg, max_weekly_rate)

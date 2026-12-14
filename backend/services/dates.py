@@ -1,5 +1,5 @@
 import calendar
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from supabase import AsyncClient
 
@@ -56,6 +56,12 @@ async def get_user_timezone(supabase_client: AsyncClient, user_id: str) -> str:
         except ValueError:
             return "UTC"
     return "UTC"
+
+
+async def window_start_date(supabase_client: AsyncClient, user_id: str, days: int) -> str:
+    """Returns the ISO date for the first day of an N-day window ending on user's local today."""
+    tz = await get_user_timezone(supabase_client, user_id)
+    return (today_in(tz) - timedelta(days=days - 1)).isoformat()
 
 
 def month_bounds(month: str) -> tuple[date, date]:

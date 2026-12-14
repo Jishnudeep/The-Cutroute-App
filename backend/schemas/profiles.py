@@ -1,5 +1,6 @@
 from datetime import datetime
-from pydantic import BaseModel, field_validator
+from typing import Annotated
+from pydantic import BaseModel, Field, field_validator
 from backend.schemas.common import (
     ActivityLevel,
     Age,
@@ -10,6 +11,9 @@ from backend.schemas.common import (
     WeightKg,
 )
 from backend.services.dates import validate_timezone
+
+
+WeeklyRateKg = Annotated[float, Field(gt=0.0, le=1.0, allow_inf_nan=False)]
 
 
 class ProfileBase(BaseModel):
@@ -36,6 +40,7 @@ class ProfileBase(BaseModel):
 
 
 class ProfileUpdate(ProfileBase):
+    weekly_rate_kg: WeeklyRateKg | None = None
     onboarding_completed: bool | None = None
 
 

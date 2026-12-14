@@ -1,8 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from supabase import AsyncClient
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.weight import WeightLogCreate, WeightLogResponse
-from datetime import datetime, timedelta, timezone
+from backend.services.dates import window_start_date
 
 router = APIRouter(prefix="/api/weight", tags=["weight"])
 
@@ -21,14 +21,20 @@ async def log_weight(
 
 @router.get("", response_model=list[WeightLogResponse])
 async def get_weight_history(
-    days: int = 30, 
+    days: int = Query(default=30, ge=1, le=365),
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    # H6: Naive datetime.now() to timezone-aware UTC
-    start_date = (datetime.now(tz=timezone.utc) - timedelta(days=days)).date()
-    res = await supabase_client.table("body_weight_log").select("*").eq("user_id", user_id).gte("date", str(start_date)).order("date", desc=True).execute()
+    start_date = await window_start_date(supabase_client, user_id, days)
+    res = await (
+        supabase_client.table("body_weight_log")
+        .select("*")
+        .eq("user_id", user_id)
+        .gte("date", start_date)
+        .order("date", desc=True)
+        .execute()
+    )
     return res.data
 
 @router.get("/latest", response_model=WeightLogResponse)

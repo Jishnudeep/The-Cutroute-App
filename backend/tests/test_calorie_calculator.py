@@ -109,3 +109,72 @@ def test_protein_is_two_grams_per_kg():
         goal=Goal.MAINTENANCE,
     )
     assert targets["daily_protein_target_g"] == int(75.5 * 2.0)
+
+
+@pytest.mark.parametrize("rate", [0.0, -0.5])
+def test_lose_goal_with_non_positive_weekly_rate_uses_default_rate(rate):
+    # male 30 y, 180 cm, 80 kg, moderately_active -> TDEE 2759.
+    # Default rate = min(0.5, 0.01*80) = 0.5 -> deficit 550 -> 2209.
+    targets = calculate_targets(
+        gender=Gender.MALE,
+        age=30,
+        height_cm=180.0,
+        weight_kg=80.0,
+        activity_level=ActivityLevel.MODERATELY_ACTIVE,
+        goal=Goal.LOSE_FAT,
+        weekly_rate_kg=rate,
+    )
+    assert targets["daily_calorie_target"] == 2209
+    assert targets["weekly_rate_kg"] == 0.5
+
+
+@pytest.mark.parametrize(
+    "height_cm, expected_min_kg",
+    [
+        (180.0, 60),
+        (165.0, 51),
+        (200.0, 74),
+    ],
+)
+def test_target_bmi_boundary_smallest_whole_kg_accepted_and_one_less_refused(height_cm, expected_min_kg):
+    # One less than smallest whole kg is refused with the rounded-up message
+    with pytest.raises(PlanRefusedError) as exc_info:
+        calculate_targets(
+            gender=Gender.MALE,
+            age=25,
+            height_cm=height_cm,
+            weight_kg=90.0,
+            activity_level=ActivityLevel.MODERATELY_ACTIVE,
+            goal=Goal.LOSE_FAT,
+            target_weight_kg=float(expected_min_kg - 1),
+        )
+    assert (
+        str(exc_info.value)
+        == f"That target weight is below the healthy range for your height. Choose {expected_min_kg} kg or more."
+    )
+
+    # Smallest whole kg is accepted
+    targets = calculate_targets(
+        gender=Gender.MALE,
+        age=25,
+        height_cm=height_cm,
+        weight_kg=90.0,
+        activity_level=ActivityLevel.MODERATELY_ACTIVE,
+        goal=Goal.LOSE_FAT,
+        target_weight_kg=float(expected_min_kg),
+    )
+    assert targets["daily_calorie_target"] > 0
+
+
+def test_lose_goal_with_target_above_current_uses_plain_message():
+    with pytest.raises(PlanRefusedError) as exc_info:
+        calculate_targets(
+            gender=Gender.MALE,
+            age=25,
+            height_cm=180.0,
+            weight_kg=80.0,
+            activity_level=ActivityLevel.MODERATELY_ACTIVE,
+            goal=Goal.LOSE_FAT,
+            target_weight_kg=80.0,
+        )
+    assert str(exc_info.value) == "Your target weight needs to be lower than your current weight to lose weight."

@@ -99,10 +99,10 @@ class ActivityLevel(StrEnum):
 
 # Annotated Pydantic types with strict bounds
 Age = Annotated[int, Field(ge=AGE_MIN, le=AGE_MAX)]
-HeightCm = Annotated[float, Field(ge=HEIGHT_CM_MIN, le=HEIGHT_CM_MAX)]
-WeightKg = Annotated[float, Field(ge=WEIGHT_KG_MIN, le=WEIGHT_KG_MAX)]
+HeightCm = Annotated[float, Field(ge=HEIGHT_CM_MIN, le=HEIGHT_CM_MAX, allow_inf_nan=False)]
+WeightKg = Annotated[float, Field(ge=WEIGHT_KG_MIN, le=WEIGHT_KG_MAX, allow_inf_nan=False)]
 Reps = Annotated[int, Field(ge=0, le=REPS_MAX)]
-SetWeightKg = Annotated[float, Field(ge=0.0, le=SET_WEIGHT_KG_MAX)]
+SetWeightKg = Annotated[float, Field(ge=0.0, le=SET_WEIGHT_KG_MAX, allow_inf_nan=False)]
 Rpe = Annotated[int, Field(ge=1, le=10)]
 Name = Annotated[str, StringConstraints(min_length=1, max_length=NAME_MAX, strip_whitespace=True)]
 Notes = Annotated[str, StringConstraints(max_length=NOTES_MAX)]

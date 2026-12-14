@@ -1,6 +1,7 @@
 import logging
 import os
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from postgrest.exceptions import APIError
@@ -53,6 +54,24 @@ _DB_CLIENT_ERRORS: dict[str, tuple[int, str]] = {
     "23514": (422, "A value is outside the allowed range or list."),
     "23502": (422, "A required value is missing."),
 }
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    errors = [
+        {
+            "type": err["type"],
+            "loc": list(err["loc"]),
+            "msg": err["msg"],
+        }
+        for err in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={"detail": errors},
+    )
 
 
 @app.exception_handler(APIError)

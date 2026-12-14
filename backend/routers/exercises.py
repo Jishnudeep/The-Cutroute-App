@@ -198,6 +198,16 @@ async def delete_exercise(
 ):
     user_id = current_user["user_id"]
 
+    ex_res = await (
+        supabase_client.table("exercises")
+        .select("id")
+        .eq("id", id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not ex_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exercise not found")
+
     # Check if exercise is used in any routines
     usage_res = await (
         supabase_client.table("routine_exercises")

@@ -8,6 +8,33 @@ from backend.services.exercise_names import seed_starter_exercises
 
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
 
+_TARGET_COLUMNS = (
+    "maintenance_calories",
+    "daily_calorie_target",
+    "daily_protein_target_g",
+    "daily_carbs_target_g",
+    "daily_fat_target_g",
+)
+
+_PLAN_REQUIRED_FIELDS: tuple[tuple[str, str], ...] = (
+    ("gender", "gender"),
+    ("age", "age"),
+    ("height_cm", "height"),
+    ("weight_kg", "weight"),
+    ("activity_level", "activity level"),
+    ("goal", "goal"),
+)
+
+
+def _format_missing_fields(missing_labels: list[str]) -> str:
+    if len(missing_labels) == 1:
+        joined = missing_labels[0]
+    elif len(missing_labels) == 2:
+        joined = f"{missing_labels[0]} and {missing_labels[1]}"
+    else:
+        joined = ", ".join(missing_labels[:-1]) + f" and {missing_labels[-1]}"
+    return f"Add your {joined} to work out your daily targets."
+
 
 @router.get("/me", response_model=ProfileResponse)
 async def get_profile(
@@ -46,11 +73,20 @@ async def update_profile(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    update_data = profile_update.model_dump(exclude_unset=True)
+    update_data = profile_update.model_dump(mode="json", exclude_unset=True)
+    if not update_data:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Send at least one profile field to update.",
+        )
+
+    if "goal" in update_data and update_data["goal"] is None:
+        for col in _TARGET_COLUMNS:
+            update_data[col] = None
 
     res = await supabase_client.table("profiles").update(update_data).eq("id", user_id).execute()
     if not res.data:
-        raise HTTPException(status_code=400, detail="Failed to update profile")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
     return res.data[0]
 
 
@@ -62,14 +98,15 @@ async def calculate_plan(
     user_id = current_user["user_id"]
     res = await supabase_client.table("profiles").select("*").eq("id", user_id).execute()
     if not res.data:
-        raise HTTPException(status_code=404, detail="Profile not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
 
     profile = res.data[0]
-    required_fields = ["gender", "age", "height_cm", "weight_kg", "activity_level", "goal"]
-
-    for field in required_fields:
-        if profile.get(field) is None:
-            raise HTTPException(status_code=400, detail=f"Missing required field: {field}")
+    missing = [label for field, label in _PLAN_REQUIRED_FIELDS if profile.get(field) is None]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=_format_missing_fields(missing),
+        )
 
     try:
         targets = calculate_targets(
@@ -83,7 +120,11 @@ async def calculate_plan(
             weekly_rate_kg=profile.get("weekly_rate_kg"),
         )
     except PlanRefusedError as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
 
-    res = await supabase_client.table("profiles").update(targets).eq("id", user_id).execute()
-    return res.data[0]
+    plan_update = {col: targets[col] for col in _TARGET_COLUMNS}
+    upd_res = await supabase_client.table("profiles").update(plan_update).eq("id", user_id).execute()
+    if not upd_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
+
+    return {**upd_res.data[0], "floor_applied": targets["floor_applied"]}

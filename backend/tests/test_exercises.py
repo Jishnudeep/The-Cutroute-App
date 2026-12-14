@@ -151,3 +151,33 @@ async def test_fresh_profile_seeds_starter_exercises(client, fake_db):
         e for e in fake_db.tables.get("exercises", []) if e.get("user_id") == "user-a"
     ]
     assert len(user_exercises_after) == len(user_exercises)
+
+
+@pytest.mark.asyncio
+async def test_delete_exercise_missing_another_user_and_second_delete_return_404(client, as_user, fake_db):
+    as_user("user-a")
+    ex_res = await client.post("/api/exercises", json={"name": "Custom Curl", "muscle_group": "biceps"})
+    assert ex_res.status_code == 201
+    ex_id = ex_res.json()["id"]
+
+    # Missing exercise -> 404
+    r_missing = await client.delete("/api/exercises/does-not-exist")
+    assert r_missing.status_code == 404
+    assert r_missing.json()["detail"] == "Exercise not found"
+
+    # Another user's exercise -> 404, untouched
+    as_user("user-b")
+    r_other = await client.delete(f"/api/exercises/{ex_id}")
+    assert r_other.status_code == 404
+    assert r_other.json()["detail"] == "Exercise not found"
+    assert len([e for e in fake_db.tables["exercises"] if e["id"] == ex_id]) == 1
+
+    # Owner deletes -> 204, second delete -> 404
+    as_user("user-a")
+    r_del = await client.delete(f"/api/exercises/{ex_id}")
+    assert r_del.status_code == 204
+    assert [e for e in fake_db.tables["exercises"] if e["id"] == ex_id] == []
+
+    r_second = await client.delete(f"/api/exercises/{ex_id}")
+    assert r_second.status_code == 404
+    assert r_second.json()["detail"] == "Exercise not found"

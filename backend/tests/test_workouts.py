@@ -343,3 +343,344 @@ async def test_exercise_history_with_prs_and_limits(client, fake_db):
     assert points[2]["local_date"] == "2026-01-10"
     assert points[2]["is_pr"] is True
     assert points[2]["est_1rm_kg"] == 116.67
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tz, fixed_utc, local_today_str, first_day_str, day_before_str, next_day_str",
+    [
+        (
+            "Asia/Kolkata",
+            datetime(2026, 3, 1, 20, 0, 0, tzinfo=timezone.utc),
+            "2026-03-02",
+            "2026-02-24",
+            "2026-02-23",
+            "2026-03-03",
+        ),
+        (
+            "America/Los_Angeles",
+            datetime(2026, 3, 2, 3, 0, 0, tzinfo=timezone.utc),
+            "2026-03-01",
+            "2026-02-23",
+            "2026-02-22",
+            "2026-03-02",
+        ),
+        (
+            "UTC",
+            datetime(2026, 3, 2, 3, 0, 0, tzinfo=timezone.utc),
+            "2026-03-02",
+            "2026-02-24",
+            "2026-02-23",
+            "2026-03-03",
+        ),
+    ],
+)
+async def test_workout_history_window_respects_timezone(
+    client, fake_db, monkeypatch, tz, fixed_utc, local_today_str, first_day_str, day_before_str, next_day_str
+):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": tz})
+    monkeypatch.setattr(dates_service, "utc_now", lambda: fixed_utc)
+
+    for idx, day in enumerate([day_before_str, first_day_str, local_today_str, next_day_str]):
+        fake_db.table("workout_sessions").insert({
+            "id": f"sess-hist-{idx}",
+            "user_id": "user-a",
+            "start_time": f"{day}T10:00:00Z",
+            "status": "completed",
+            "local_date": day,
+        })
+
+    res = await client.get("/api/workouts/history?days=7")
+    assert res.status_code == 200
+    assert [s["local_date"] for s in res.json()] == [next_day_str, local_today_str, first_day_str]
+
+
+@pytest.mark.asyncio
+async def test_workout_history_days_bounds_1_to_365(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 3, 2, 12, 0, 0, tzinfo=timezone.utc))
+
+    fake_db.table("workout_sessions").insert([
+        {"id": "s-yday", "user_id": "user-a", "start_time": "2026-03-01T10:00:00Z", "status": "completed", "local_date": "2026-03-01"},
+        {"id": "s-today", "user_id": "user-a", "start_time": "2026-03-02T10:00:00Z", "status": "completed", "local_date": "2026-03-02"},
+    ])
+
+    assert (await client.get("/api/workouts/history?days=0")).status_code == 422
+    assert (await client.get("/api/workouts/history?days=366")).status_code == 422
+
+    r1 = await client.get("/api/workouts/history?days=1")
+    assert r1.status_code == 200
+    assert [s["local_date"] for s in r1.json()] == ["2026-03-02"]
+
+    r365 = await client.get("/api/workouts/history?days=365")
+    assert r365.status_code == 200
+    assert len(r365.json()) == 2
+
+
+@pytest.mark.asyncio
+async def test_workout_calendar_uses_stored_local_dates_regardless_of_utc_clock(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "Asia/Kolkata"})
+    # Clock is 2026-03-31 20:00 UTC (2026-04-01 in Kolkata, still March in UTC)
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 3, 31, 20, 0, 0, tzinfo=timezone.utc))
+
+    # Session at 2026-02-28T20:00:00Z -> local_date 2026-03-01
+    await client.post("/api/workouts/start", json={"client_id": "cid-cal-mar", "start_time": "2026-02-28T20:00:00Z"})
+    # Session at 2026-03-31T20:00:00Z -> local_date 2026-04-01
+    await client.post("/api/workouts/start", json={"client_id": "cid-cal-apr", "start_time": "2026-03-31T20:00:00Z"})
+
+    cal_mar = await client.get("/api/workouts/calendar?month=2026-03")
+    assert cal_mar.status_code == 200
+    assert cal_mar.json()["dates"] == ["2026-03-01"]
+
+    cal_apr = await client.get("/api/workouts/calendar?month=2026-04")
+    assert cal_apr.status_code == 200
+    assert cal_apr.json()["dates"] == ["2026-04-01"]
+
+
+@pytest.mark.asyncio
+async def test_start_workout_concurrent_23505_race_returns_200_with_sets(client, fake_db, monkeypatch):
+    from backend.tests.fakes import FakeQuery, FakeUniqueViolation
+
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+
+    raced_session_id = "sess-raced-1"
+    concurrent_session = {
+        "id": raced_session_id,
+        "user_id": "user-a",
+        "routine_id": None,
+        "client_id": "cid-race-sess",
+        "start_time": "2026-03-01T10:00:00+00:00",
+        "status": "in_progress",
+        "local_date": "2026-03-01",
+    }
+    concurrent_set = {
+        "id": "set-raced-s1",
+        "user_id": "user-a",
+        "session_id": raced_session_id,
+        "client_id": "cid-existing-set",
+        "exercise_id": "ex-1",
+        "exercise_name": "Bench Press",
+        "set_number": 1,
+        "reps": 8,
+        "weight_kg": 80.0,
+        "completed": True,
+    }
+
+    orig_table = fake_db.table
+
+    class RaceTableProxy:
+        def __init__(self, inner: FakeQuery):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def insert(self, row_or_list):
+            fake_db.tables.setdefault("workout_sessions", []).append(dict(concurrent_session))
+            fake_db.tables.setdefault("workout_sets_logged", []).append(dict(concurrent_set))
+            raise FakeUniqueViolation("duplicate key value violates unique constraint")
+
+    def racing_table(name: str):
+        q = orig_table(name)
+        if name == "workout_sessions":
+            return RaceTableProxy(q)
+        return q
+
+    monkeypatch.setattr(fake_db, "table", racing_table)
+
+    res = await client.post("/api/workouts/start", json={"client_id": "cid-race-sess"})
+    assert res.status_code == 200
+    data = res.json()
+    assert data["id"] == raced_session_id
+    assert len(data["sets"]) == 1
+    assert data["sets"][0]["id"] == "set-raced-s1"
+    assert len(fake_db.tables["workout_sessions"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_log_set_concurrent_23505_race_returns_200_same_id(client, fake_db, monkeypatch):
+    from backend.tests.fakes import FakeQuery, FakeUniqueViolation
+
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert({
+        "id": "ex-squat", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads",
+    })
+
+    sess_id = (await client.post("/api/workouts/start", json={"client_id": "sess-set-race"})).json()["id"]
+
+    concurrent_set = {
+        "id": "set-winner-id",
+        "user_id": "user-a",
+        "session_id": sess_id,
+        "client_id": "set-race-cid",
+        "exercise_id": "ex-squat",
+        "exercise_name": "Squat",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 100.0,
+        "rest_seconds": 90,
+        "completed": True,
+        "logged_at": "2026-03-01T10:05:00+00:00",
+    }
+
+    orig_table = fake_db.table
+
+    class RaceTableProxy:
+        def __init__(self, inner: FakeQuery):
+            self._inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def insert(self, row_or_list):
+            fake_db.tables.setdefault("workout_sets_logged", []).append(dict(concurrent_set))
+            raise FakeUniqueViolation("duplicate key value violates unique constraint")
+
+    def racing_table(name: str):
+        q = orig_table(name)
+        if name == "workout_sets_logged":
+            return RaceTableProxy(q)
+        return q
+
+    monkeypatch.setattr(fake_db, "table", racing_table)
+
+    res = await client.post(
+        f"/api/workouts/{sess_id}/sets",
+        json={
+            "client_id": "set-race-cid",
+            "exercise_id": "ex-squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 100.0,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["id"] == "set-winner-id"
+    assert len(fake_db.tables["workout_sets_logged"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_log_set_corrected_numbers_updates_row_and_keeps_logged_at(client, fake_db):
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert([
+        {"id": "ex-1", "user_id": "user-a", "name": "Bench Press", "name_key": "bench press", "muscle_group": "chest"},
+        {"id": "ex-2", "user_id": "user-a", "name": "Incline Press", "name_key": "incline press", "muscle_group": "chest"},
+    ])
+
+    sess_id = (await client.post("/api/workouts/start", json={"client_id": "sess-correct"})).json()["id"]
+
+    res1 = await client.post(
+        f"/api/workouts/{sess_id}/sets",
+        json={
+            "client_id": "cid-correctable",
+            "exercise_id": "ex-1",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 80.0,
+            "rest_seconds": 60,
+            "completed": False,
+        },
+    )
+    assert res1.status_code == 201
+    original = res1.json()
+
+    res2 = await client.post(
+        f"/api/workouts/{sess_id}/sets",
+        json={
+            "client_id": "cid-correctable",
+            "exercise_id": "ex-2",
+            "set_number": 2,
+            "reps": 10,
+            "weight_kg": 85.0,
+            "rest_seconds": 90,
+            "completed": True,
+        },
+    )
+    assert res2.status_code == 200
+    updated = res2.json()
+    assert updated["id"] == original["id"]
+    assert updated["exercise_id"] == "ex-2"
+    assert updated["exercise_name"] == "Incline Press"
+    assert updated["set_number"] == 2
+    assert updated["reps"] == 10
+    assert updated["weight_kg"] == 85.0
+    assert updated["rest_seconds"] == 90
+    assert updated["completed"] is True
+    assert updated["logged_at"] == original["logged_at"]
+    assert len(fake_db.tables["workout_sets_logged"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_log_set_same_client_id_in_another_session_returns_409(client, fake_db):
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert({
+        "id": "ex-1", "user_id": "user-a", "name": "Bench Press", "name_key": "bench press", "muscle_group": "chest",
+    })
+
+    s1 = (await client.post("/api/workouts/start", json={"client_id": "sess-1"})).json()["id"]
+    await client.post(
+        f"/api/workouts/{s1}/sets",
+        json={"client_id": "shared-set-cid", "exercise_id": "ex-1", "set_number": 1, "reps": 8, "weight_kg": 60.0},
+    )
+    await client.put(f"/api/workouts/{s1}/finish")
+
+    s2 = (await client.post("/api/workouts/start", json={"client_id": "sess-2"})).json()["id"]
+    res_cross = await client.post(
+        f"/api/workouts/{s2}/sets",
+        json={"client_id": "shared-set-cid", "exercise_id": "ex-1", "set_number": 1, "reps": 10, "weight_kg": 70.0},
+    )
+    assert res_cross.status_code == 409
+    assert res_cross.json()["detail"] == "That set belongs to another workout."
+    # Original set in s1 untouched
+    assert len(fake_db.tables["workout_sets_logged"]) == 1
+    assert fake_db.tables["workout_sets_logged"][0]["session_id"] == s1
+    assert fake_db.tables["workout_sets_logged"][0]["reps"] == 8
+
+
+@pytest.mark.asyncio
+async def test_log_set_after_finish_identical_returns_200_and_changed_returns_409(client, fake_db):
+    fake_db.add_unique_constraint("workout_sessions", ("user_id", "client_id"))
+    fake_db.add_unique_constraint("workout_sets_logged", ("user_id", "client_id"))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert({
+        "id": "ex-1", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads",
+    })
+
+    s1 = (await client.post("/api/workouts/start", json={"client_id": "sess-fin-retry"})).json()["id"]
+    payload = {
+        "client_id": "set-before-finish",
+        "exercise_id": "ex-1",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 100.0,
+        "rest_seconds": 90,
+        "completed": True,
+    }
+    res1 = await client.post(f"/api/workouts/{s1}/sets", json=payload)
+    assert res1.status_code == 201
+    await client.put(f"/api/workouts/{s1}/finish")
+
+    # Identical retry after finish -> 200 with stored row
+    res_same = await client.post(f"/api/workouts/{s1}/sets", json=payload)
+    assert res_same.status_code == 200
+    assert res_same.json()["id"] == res1.json()["id"]
+
+    # Changed values with same client_id after finish -> 409
+    res_changed = await client.post(f"/api/workouts/{s1}/sets", json={**payload, "reps": 6})
+    assert res_changed.status_code == 409

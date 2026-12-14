@@ -192,6 +192,16 @@ async def delete_routine(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
+    r_res = await (
+        supabase_client.table("routines")
+        .select("id")
+        .eq("id", id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not r_res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Routine not found")
+
     await supabase_client.table("routine_exercises").delete().eq("routine_id", id).eq("user_id", user_id).execute()
     await supabase_client.table("routines").delete().eq("id", id).eq("user_id", user_id).execute()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
