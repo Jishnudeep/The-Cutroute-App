@@ -54,44 +54,6 @@ enum ActivityLevel {
   }
 }
 
-enum ActivityType {
-  walking('walking'),
-  running('running'),
-  cycling('cycling'),
-  swimming('swimming'),
-  other('other');
-
-  final String value;
-  const ActivityType(this.value);
-
-  String toDbString() => value;
-
-  static ActivityType fromDbString(String val) {
-    return ActivityType.values.firstWhere(
-      (e) => e.value == val,
-      orElse: () => ActivityType.other,
-    );
-  }
-}
-
-enum Intensity {
-  low('low'),
-  moderate('moderate'),
-  high('high');
-
-  final String value;
-  const Intensity(this.value);
-
-  String toDbString() => value;
-
-  static Intensity fromDbString(String val) {
-    return Intensity.values.firstWhere(
-      (e) => e.value == val,
-      orElse: () => Intensity.moderate,
-    );
-  }
-}
-
 enum ReviewType {
   dailyWorkout('daily_workout'),
   dailyMeal('daily_meal'),
@@ -232,84 +194,6 @@ class WeightLog {
   });
 }
 
-class CardioSession {
-  final String cardioId;
-  final String userId;
-  final DateTime date;
-  final ActivityType
-  activityType; // walking | running | cycling | swimming | other
-  final int durationMinutes;
-  final Intensity intensity; // low | moderate | high
-  final int caloriesBurned;
-
-  CardioSession({
-    required this.cardioId,
-    required this.userId,
-    required this.date,
-    required this.activityType,
-    required this.durationMinutes,
-    required this.intensity,
-    required this.caloriesBurned,
-  });
-
-  CardioSession copyWith({
-    String? cardioId,
-    String? userId,
-    DateTime? date,
-    ActivityType? activityType,
-    int? durationMinutes,
-    Intensity? intensity,
-    int? caloriesBurned,
-  }) {
-    return CardioSession(
-      cardioId: cardioId ?? this.cardioId,
-      userId: userId ?? this.userId,
-      date: date ?? this.date,
-      activityType: activityType ?? this.activityType,
-      durationMinutes: durationMinutes ?? this.durationMinutes,
-      intensity: intensity ?? this.intensity,
-      caloriesBurned: caloriesBurned ?? this.caloriesBurned,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is CardioSession &&
-          runtimeType == other.runtimeType &&
-          cardioId == other.cardioId &&
-          userId == other.userId &&
-          date == other.date &&
-          activityType == other.activityType &&
-          durationMinutes == other.durationMinutes &&
-          intensity == other.intensity &&
-          caloriesBurned == other.caloriesBurned;
-
-  @override
-  int get hashCode =>
-      cardioId.hashCode ^
-      userId.hashCode ^
-      date.hashCode ^
-      activityType.hashCode ^
-      durationMinutes.hashCode ^
-      intensity.hashCode ^
-      caloriesBurned.hashCode;
-}
-
-class StepLog {
-  final String stepId;
-  final String userId;
-  final DateTime date;
-  final int stepCount;
-
-  StepLog({
-    required this.stepId,
-    required this.userId,
-    required this.date,
-    required this.stepCount,
-  });
-}
-
 class AIReview {
   final String reviewId;
   final String userId;
@@ -435,18 +319,6 @@ class MockData {
       weightKg: 78.5,
       date: DateTime.now(),
       loggedAt: DateTime.now(),
-    ),
-  ];
-
-  static final List<CardioSession> recentCardio = [
-    CardioSession(
-      cardioId: 'c1',
-      userId: 'user_123',
-      date: DateTime.now().subtract(const Duration(days: 1)),
-      activityType: ActivityType.running,
-      durationMinutes: 30,
-      intensity: Intensity.moderate,
-      caloriesBurned: 420,
     ),
   ];
 

@@ -6,6 +6,8 @@ import '../../features/nutrition/nutrition_models.dart';
 import '../../features/workouts/workout_models.dart';
 import '../../screens/active_workout_screen.dart';
 import '../../screens/app_purpose_screen.dart';
+import '../../screens/cardio_session_form_screen.dart';
+import '../../screens/cardio_tracking_screen.dart';
 import '../../screens/coming_soon_screen.dart';
 import '../../screens/confirm_email_screen.dart';
 import '../../screens/dashboard_screen.dart';
@@ -145,13 +147,11 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/cardio',
-    builder: (context, state) => const ComingSoonScreen(
-      title: 'Cardio',
-      message:
-          'Cardio tracking is coming soon. For now, Workouts is ready to use.',
-      icon: Icons.speed,
-      navIndex: 3,
-    ),
+    builder: (context, state) => const CardioTrackingScreen(),
+  ),
+  GoRoute(
+    path: '/cardio/session',
+    builder: (context, state) => const CardioSessionFormScreen(),
   ),
   GoRoute(
     path: '/ai-reviews',

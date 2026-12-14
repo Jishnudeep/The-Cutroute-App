@@ -76,6 +76,7 @@ class ChoiceTile extends StatelessWidget {
   final IconData? icon;
   final bool selected;
   final VoidCallback? onTap;
+  final Color accentColor;
 
   const ChoiceTile({
     super.key,
@@ -84,6 +85,7 @@ class ChoiceTile extends StatelessWidget {
     required this.onTap,
     this.description,
     this.icon,
+    this.accentColor = AppColors.primary,
   });
 
   @override
@@ -102,7 +104,7 @@ class ChoiceTile extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected ? AppColors.primary : AppColors.outlineVariant,
+            color: selected ? accentColor : AppColors.outlineVariant,
             width: selected ? 2 : 1,
           ),
         ),
@@ -119,7 +121,7 @@ class ChoiceTile extends StatelessWidget {
                     Icon(
                       icon,
                       color: selected
-                          ? AppColors.primary
+                          ? accentColor
                           : AppColors.onSurfaceVariant,
                     ),
                     const SizedBox(width: 12),
@@ -131,9 +133,7 @@ class ChoiceTile extends StatelessWidget {
                         Text(
                           label,
                           style: AppTypography.titleMedium.copyWith(
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.onSurface,
+                            color: selected ? accentColor : AppColors.onSurface,
                           ),
                         ),
                         if (description != null)
@@ -143,7 +143,7 @@ class ChoiceTile extends StatelessWidget {
                   ),
                   if (selected) ...[
                     const SizedBox(width: 8),
-                    const Icon(Icons.check_circle, color: AppColors.primary),
+                    Icon(Icons.check_circle, color: accentColor),
                   ],
                 ],
               ),

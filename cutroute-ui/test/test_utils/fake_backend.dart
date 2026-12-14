@@ -10,6 +10,8 @@ class FakeUser {
   final String accessToken;
   final List<Map<String, dynamic>> routines;
   final List<Map<String, dynamic>> meals;
+  final List<Map<String, dynamic>> cardioSessions;
+  final List<Map<String, dynamic>> steps;
   Map<String, dynamic>? targets;
   Map<String, dynamic>? activeSession;
 
@@ -22,11 +24,15 @@ class FakeUser {
     required this.accessToken,
     List<Map<String, dynamic>>? routines,
     List<Map<String, dynamic>>? meals,
+    List<Map<String, dynamic>>? cardioSessions,
+    List<Map<String, dynamic>>? steps,
     this.targets,
     List<Map<String, dynamic>>? recovery,
     this.activeSession,
   }) : routines = routines ?? [],
        meals = meals ?? [],
+       cardioSessions = cardioSessions ?? [],
+       steps = steps ?? [],
        recovery = recovery ?? [];
 }
 
@@ -91,6 +97,27 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> mealEstimateBodies = [];
   int _nextMeal = 1;
   int _mealClockTick = 0;
+
+  /// Cardio & steps test hooks.
+  bool failCardioSessionsGet = false;
+  bool failCardioSave = false;
+  bool failCardioDelete = false;
+  bool failStepsGet = false;
+  bool failStepsSave = false;
+  bool dropNextCardioCreateResponse = false;
+  Completer<void>? holdCardioSessionsGet;
+  Completer<void>? holdStepsGet;
+  Completer<void>? holdCardioCreate;
+  Completer<void>? holdStepsSave;
+  final List<Map<String, dynamic>> cardioCreateBodies = [];
+  final List<String> cardioDeletedIds = [];
+  final List<Map<String, dynamic>> stepsSaveBodies = [];
+  final List<int> cardioSessionsDaysQueries = [];
+  final List<int> cardioStepsDaysQueries = [];
+  int _nextCardio = 1;
+  int _nextSteps = 1;
+  int _cardioClockTick = 0;
+  DateTime? serverTodayOverride;
 
   FakeBackend(List<FakeUser> users)
     : usersByEmail = {for (final u in users) u.email: u};
@@ -187,6 +214,18 @@ class FakeBackend implements HttpClientAdapter {
         return _getMealSummary(user, options);
       case '/api/meals/estimate':
         return _estimateMeal(options);
+      case '/api/cardio/sessions':
+        if (options.method == 'POST') {
+          return _createCardioSession(user, options);
+        }
+        return _getCardioSessions(user, options);
+      case '/api/cardio/steps':
+        if (options.method == 'POST') return _saveSteps(user, options);
+        return _getSteps(user, options);
+    }
+    if (path.startsWith('/api/cardio/sessions/')) {
+      final id = path.substring('/api/cardio/sessions/'.length);
+      if (options.method == 'DELETE') return _deleteCardioSession(user, id);
     }
     if (path.startsWith('/api/meals/')) {
       final id = path.substring('/api/meals/'.length);
@@ -263,6 +302,7 @@ class FakeBackend implements HttpClientAdapter {
   }
 
   static double _round1(num v) => double.parse(v.toDouble().toStringAsFixed(1));
+  static double _round2(num v) => double.parse(v.toDouble().toStringAsFixed(2));
 
   String _todayWire() {
     final now = DateTime.now();
@@ -527,4 +567,153 @@ class FakeBackend implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+
+  String _windowStartWire(int days) {
+    final now = serverTodayOverride ?? DateTime.now();
+    final start = DateTime(now.year, now.month, now.day - (days - 1));
+    final y = start.year.toString().padLeft(4, '0');
+    final m = start.month.toString().padLeft(2, '0');
+    final d = start.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<ResponseBody> _createCardioSession(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    cardioCreateBodies.add(body);
+    final hold = holdCardioCreate;
+    if (hold != null) await hold.future;
+    if (failCardioSave) return _json({'detail': 'boom'}, 500);
+
+    final id = body['id'] as String? ?? 'cs-new-${_nextCardio++}';
+    for (final u in usersByEmail.values) {
+      final match = u.cardioSessions.where((s) => s['id'] == id);
+      if (match.isNotEmpty) {
+        if (u != user) {
+          return _json({
+            'detail': 'A cardio session with this id already exists.',
+          }, 409);
+        }
+        return _json(match.first, 200);
+      }
+    }
+
+    final tick = ++_cardioClockTick;
+    final stamp = DateTime.utc(2026, 12, 14, 12, 0, tick).toIso8601String();
+    final row = <String, dynamic>{
+      'id': id,
+      'user_id': user.email,
+      'activity_type': body['activity_type'],
+      'intensity': body['intensity'],
+      'duration_minutes': (body['duration_minutes'] as num).toInt(),
+      'calories_burned': body['calories_burned'] == null
+          ? null
+          : (body['calories_burned'] as num).toInt(),
+      'distance_km': body['distance_km'] == null
+          ? null
+          : _round2(body['distance_km'] as num),
+      'date': body['date'],
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.cardioSessions.add(row);
+
+    if (dropNextCardioCreateResponse) {
+      dropNextCardioCreateResponse = false;
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated lost response',
+      );
+    }
+
+    return _json(row, 201);
+  }
+
+  Future<ResponseBody> _getCardioSessions(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    cardioSessionsDaysQueries.add(days);
+    final hold = holdCardioSessionsGet;
+    if (hold != null) await hold.future;
+    if (failCardioSessionsGet) return _json({'detail': 'boom'}, 500);
+
+    final start = _windowStartWire(days);
+    final rows =
+        user.cardioSessions
+            .where((s) => (s['date'] as String).compareTo(start) >= 0)
+            .toList()
+          ..sort((a, b) {
+            final cmp = (b['date'] as String).compareTo(a['date'] as String);
+            if (cmp != 0) return cmp;
+            return ((b['created_at'] ?? '') as String).compareTo(
+              (a['created_at'] ?? '') as String,
+            );
+          });
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _deleteCardioSession(FakeUser user, String id) async {
+    cardioDeletedIds.add(id);
+    if (failCardioDelete) return _json({'detail': 'boom'}, 500);
+    final idx = user.cardioSessions.indexWhere((s) => s['id'] == id);
+    if (idx < 0) return _json({'detail': 'Cardio session not found'}, 404);
+    user.cardioSessions.removeAt(idx);
+    return _json({'message': 'Cardio session deleted'});
+  }
+
+  Future<ResponseBody> _saveSteps(FakeUser user, RequestOptions options) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    stepsSaveBodies.add(body);
+    final hold = holdStepsSave;
+    if (hold != null) await hold.future;
+    if (failStepsSave) return _json({'detail': 'boom'}, 500);
+
+    final date = body['date'] as String;
+    final stepCount = (body['step_count'] as num).toInt();
+    final tick = ++_cardioClockTick;
+    final stamp = DateTime.utc(2026, 12, 14, 12, 0, tick).toIso8601String();
+    final existingIdx = user.steps.indexWhere((s) => s['date'] == date);
+    if (existingIdx >= 0) {
+      final updated = Map<String, dynamic>.from(user.steps[existingIdx]);
+      updated['step_count'] = stepCount;
+      updated['updated_at'] = stamp;
+      user.steps[existingIdx] = updated;
+      return _json(updated, 200);
+    }
+    final row = <String, dynamic>{
+      'id': 'st-new-${_nextSteps++}',
+      'user_id': user.email,
+      'step_count': stepCount,
+      'date': date,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.steps.add(row);
+    return _json(row, 200);
+  }
+
+  Future<ResponseBody> _getSteps(FakeUser user, RequestOptions options) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    cardioStepsDaysQueries.add(days);
+    final hold = holdStepsGet;
+    if (hold != null) await hold.future;
+    if (failStepsGet) return _json({'detail': 'boom'}, 500);
+
+    final start = _windowStartWire(days);
+    final rows =
+        user.steps
+            .where((s) => (s['date'] as String).compareTo(start) >= 0)
+            .toList()
+          ..sort(
+            (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+          );
+    return _json(rows);
+  }
 }

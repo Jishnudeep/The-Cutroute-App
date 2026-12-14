@@ -71,7 +71,6 @@ void main() {
   ];
 
   const routes = {
-    '/cardio': (index: 3, title: 'Cardio', word: 'Cardio tracking'),
     '/ai-reviews': (index: 4, title: 'AI Reviews', word: 'AI Reviews'),
   };
 
@@ -122,12 +121,12 @@ void main() {
     );
   }
 
-  testWidgets('tapping the Cardio tab from Home opens Coming soon', (
+  testWidgets('tapping the AI Reviews tab from Home opens Coming soon', (
     tester,
   ) async {
     await pumpAt(tester, '/dashboard');
 
-    await tester.tap(find.text('Cardio'));
+    await tester.tap(find.text('AI Reviews'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ComingSoonScreen), findsOneWidget);

@@ -11,6 +11,9 @@ import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/cardio/cardio_models.dart';
+import 'package:cutroute/features/cardio/cardio_providers.dart';
+import 'package:cutroute/features/cardio/cardio_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
@@ -21,6 +24,8 @@ import 'package:cutroute/features/workouts/calendar_strip.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/cardio_session_form_screen.dart';
+import 'package:cutroute/screens/cardio_tracking_screen.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/muscle_recovery_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
@@ -36,6 +41,8 @@ class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
 class _MockRoutineRepository extends Mock implements RoutineRepository {}
 
 class _MockMealRepository extends Mock implements MealRepository {}
+
+class _MockCardioRepository extends Mock implements CardioRepository {}
 
 class _FakeLoggedSet extends Fake implements LoggedSet {}
 
@@ -81,11 +88,39 @@ void main() {
   late _MockWorkoutRepository workoutRepo;
   late _MockRoutineRepository routineRepo;
   late _MockMealRepository mealRepo;
+  late _MockCardioRepository cardioRepo;
 
   setUp(() {
     workoutRepo = _MockWorkoutRepository();
     routineRepo = _MockRoutineRepository();
     mealRepo = _MockMealRepository();
+    cardioRepo = _MockCardioRepository();
+    when(() => cardioRepo.listSessions(days: any(named: 'days'))).thenAnswer(
+      (_) async => [
+        CardioSession(
+          id: 'cs1',
+          userId: 'u1',
+          activityType: CardioType.running,
+          intensity: CardioIntensity.moderate,
+          durationMinutes: 30,
+          date: '2026-12-08',
+          createdAt: DateTime.utc(2026, 12, 8, 9),
+          updatedAt: DateTime.utc(2026, 12, 8, 9),
+        ),
+      ],
+    );
+    when(() => cardioRepo.listSteps(days: any(named: 'days'))).thenAnswer(
+      (_) async => [
+        StepDay(
+          id: 'st1',
+          userId: 'u1',
+          stepCount: 8420,
+          date: '2026-12-08',
+          createdAt: DateTime.utc(2026, 12, 8, 9),
+          updatedAt: DateTime.utc(2026, 12, 8, 9),
+        ),
+      ],
+    );
     when(() => mealRepo.listForDate(any())).thenAnswer(
       (_) async => [
         Meal(
@@ -664,6 +699,66 @@ void main() {
         expect(
           find.bySemanticsLabel('Estimate from this description'),
           findsOneWidget,
+        );
+
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'cardio tab, steps sheet and session form expose readable day labels, tooltips and field names',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final fixedNow = DateTime(2026, 12, 14, 9, 0);
+
+        await pumpAtScale(
+          tester,
+          const CardioTrackingScreen(),
+          height: 1200,
+          overrides: [
+            cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            cardioClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel('Tuesday 8 December: 30 minutes, 8,420 steps'),
+          findsOneWidget,
+        );
+        for (final element in find.byType(IconButton).evaluate()) {
+          final b = element.widget as IconButton;
+          expect(b.tooltip, isNotNull);
+          expect(b.tooltip, isNotEmpty);
+        }
+
+        await tester.tap(find.text('Add steps'));
+        await tester.pumpAndSettle();
+        expect(
+          _labelOf(tester, find.byType(TextField).last),
+          contains('Steps'),
+        );
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+
+        await pumpAtScale(
+          tester,
+          const CardioSessionFormScreen(),
+          height: 1400,
+          overrides: [
+            cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            cardioClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        expect(fields, findsNWidgets(3));
+        expect(_labelOf(tester, fields.at(0)), contains('Minutes'));
+        expect(_labelOf(tester, fields.at(1)), contains('Distance (optional)'));
+        expect(
+          _labelOf(tester, fields.at(2)),
+          contains('Calories burned (optional)'),
         );
 
         handle.dispose();
