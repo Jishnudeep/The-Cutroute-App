@@ -82,13 +82,16 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   List<Meal> _recents = const [];
 
   bool _isEstimating = false;
+  bool _isPickingPhoto = false;
   int _estimateSeq = 0;
   CancelToken? _estimateCancelToken;
   String? _estimateError;
   MealEstimate? _appliedEstimate;
+  String? _autoFilledEstimateName;
 
   bool get _isEdit => widget.args.mode == MealFormMode.edit;
   bool get _canEstimate => widget.args.mode == MealFormMode.add;
+  bool get _estimateBusy => _isEstimating || _isPickingPhoto || _isSaving;
 
   @override
   void initState() {
@@ -184,8 +187,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   void _applyRecent(Meal meal) {
+    _cancelEstimate();
     setState(() {
       _nameController.text = meal.name;
+      _autoFilledEstimateName = null;
       _caloriesController.text = meal.calories.toString();
       _proteinController.text = meal.proteinG != null
           ? formatMacroGrams(meal.proteinG!)
@@ -203,6 +208,8 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         _mealType = meal.mealType;
       }
       _source = MealSource.repeat;
+      _appliedEstimate = null;
+      _estimateError = null;
       _saveError = null;
       _commitHintImmediately();
     });
@@ -286,78 +293,91 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   Future<void> _estimateFromPhoto(MealImageSource source) async {
-    if (_isEstimating) return;
+    if (_estimateBusy) return;
+    setState(() {
+      _isPickingPhoto = true;
+      _estimateError = null;
+    });
 
-    final consentStore = ref.read(photoConsentStoreProvider);
-    final picker = ref.read(mealImagePickerProvider);
-
-    var hasConsent = false;
     try {
-      hasConsent = await consentStore.hasAccepted();
-    } catch (e) {
-      debugPrint('Failed to check photo consent: ${e.runtimeType}');
-      hasConsent = false;
-    }
-    if (!mounted) return;
-    if (!hasConsent) {
-      final agreed = await _showPhotoConsentDialog();
-      if (!agreed || !mounted) return;
+      final consentStore = ref.read(photoConsentStoreProvider);
+      final picker = ref.read(mealImagePickerProvider);
+
+      var hasConsent = false;
       try {
-        await consentStore.markAccepted();
+        hasConsent = await consentStore.hasAccepted();
       } catch (e) {
-        debugPrint('Failed to save photo consent: ${e.runtimeType}');
+        debugPrint('Failed to check photo consent: ${e.runtimeType}');
+        hasConsent = false;
       }
-      if (!mounted) return;
-    }
+      if (!mounted || _isSaving) return;
+      if (!hasConsent) {
+        final agreed = await _showPhotoConsentDialog();
+        if (!agreed || !mounted || _isSaving) return;
+        try {
+          await consentStore.markAccepted();
+        } catch (e) {
+          debugPrint('Failed to save photo consent: ${e.runtimeType}');
+        }
+        if (!mounted || _isSaving) return;
+      }
 
-    final PickedMealImage? picked;
-    try {
-      picked = await picker.pick(source);
-    } on CameraPermissionDeniedException {
-      if (mounted) {
+      final PickedMealImage? picked;
+      try {
+        picked = await picker.pick(source);
+      } on CameraPermissionDeniedException {
+        if (mounted) {
+          setState(() {
+            _estimateError =
+                "CutRoute can't use the camera. Allow it in your phone's settings, or choose a photo.";
+          });
+        }
+        return;
+      } catch (e) {
+        debugPrint('Image picker failed: ${e.runtimeType}');
+        if (mounted) {
+          setState(() {
+            _estimateError = "Couldn't open that photo. Try another one.";
+          });
+        }
+        return;
+      }
+      if (picked == null || !mounted || _isSaving) return;
+
+      final bytes = picked.bytes;
+      if (bytes.length > maxUploadImageBytes) {
+        setState(() {
+          _estimateError = 'That photo is too large. Try another one.';
+        });
+        return;
+      }
+      final mimeType = detectImageMimeType(bytes);
+      if (mimeType == null) {
         setState(() {
           _estimateError =
-              "CutRoute can't use the camera. Allow it in your phone's settings, or choose a photo.";
+              "That kind of picture isn't supported. Try another one.";
         });
+        return;
       }
-      return;
-    } catch (e) {
-      debugPrint('Image picker failed: ${e.runtimeType}');
+
+      final isAutoFilledName =
+          _autoFilledEstimateName != null &&
+          _nameController.text == _autoFilledEstimateName;
+      final trimmedText = isAutoFilledName ? '' : _nameController.text.trim();
+      await _runEstimate(
+        text: trimmedText.isEmpty ? null : trimmedText,
+        imageBytes: bytes,
+        mimeType: mimeType,
+      );
+    } finally {
       if (mounted) {
-        setState(() {
-          _estimateError = "Couldn't open that photo. Try another one.";
-        });
+        setState(() => _isPickingPhoto = false);
       }
-      return;
     }
-    if (picked == null || !mounted) return;
-
-    final bytes = picked.bytes;
-    if (bytes.length > maxUploadImageBytes) {
-      setState(() {
-        _estimateError = 'That photo is too large. Try another one.';
-      });
-      return;
-    }
-    final mimeType = detectImageMimeType(bytes);
-    if (mimeType == null) {
-      setState(() {
-        _estimateError =
-            "That kind of picture isn't supported. Try another one.";
-      });
-      return;
-    }
-
-    final trimmedText = _nameController.text.trim();
-    await _runEstimate(
-      text: trimmedText.isEmpty ? null : trimmedText,
-      imageBytes: bytes,
-      mimeType: mimeType,
-    );
   }
 
   Future<void> _estimateFromDescription() async {
-    if (_isEstimating) return;
+    if (_estimateBusy) return;
     final trimmed = _nameController.text.trim();
     if (trimmed.isEmpty) return;
     await _runEstimate(text: trimmed);
@@ -411,12 +431,17 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     }
 
     setState(() {
-      if (_nameController.text.trim().isEmpty) {
+      final shouldReplaceName =
+          _nameController.text.trim().isEmpty ||
+          (_autoFilledEstimateName != null &&
+              _nameController.text == _autoFilledEstimateName);
+      if (shouldReplaceName) {
         final suggested = formatEstimatedMealName(
           estimate.dishes.map((d) => d.name).toList(),
         );
         if (suggested.isNotEmpty) {
           _nameController.text = suggested;
+          _autoFilledEstimateName = suggested;
         }
       }
       _caloriesController.text = estimate.total.calories.toString();
@@ -544,6 +569,8 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _focusFirstInvalidField();
       return;
     }
+
+    _cancelEstimate();
 
     final fiberText = _fiberController.text.trim();
     final draft = MealDraft(
@@ -725,7 +752,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                       color: AppColors.outline,
                                     ),
                                   ),
-                                  onPressed: _isEstimating
+                                  onPressed: _estimateBusy
                                       ? null
                                       : () => _estimateFromPhoto(
                                           MealImageSource.camera,
@@ -741,7 +768,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                       color: AppColors.outline,
                                     ),
                                   ),
-                                  onPressed: _isEstimating
+                                  onPressed: _estimateBusy
                                       ? null
                                       : () => _estimateFromPhoto(
                                           MealImageSource.gallery,
@@ -885,7 +912,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                 setState(() => _nameTouched = true);
                               }
                             },
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) {
+                              if (_autoFilledEstimateName != null &&
+                                  _nameController.text !=
+                                      _autoFilledEstimateName) {
+                                _autoFilledEstimateName = null;
+                              }
+                              setState(() {});
+                            },
                             onSubmitted: (_) => _caloriesFocus.requestFocus(),
                           ),
                           if (_canEstimate) ...[
@@ -901,7 +935,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                   ),
                                 ),
                                 onPressed:
-                                    (!_isEstimating &&
+                                    (!_estimateBusy &&
                                         _nameController.text.trim().isNotEmpty)
                                     ? _estimateFromDescription
                                     : null,

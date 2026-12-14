@@ -22,6 +22,13 @@ abstract class MealImagePicker {
   Future<PickedMealImage?> pick(MealImageSource source);
 }
 
+/// Returns true when the picked file is a temporary copy owned by the picker
+/// rather than the user's original file on disk.
+bool shouldDeletePickedCopy(TargetPlatform platform, {required bool isWeb}) {
+  if (isWeb) return false;
+  return platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+}
+
 class DeviceMealImagePicker implements MealImagePicker {
   final ImagePicker _picker;
 
@@ -57,7 +64,8 @@ class DeviceMealImagePicker implements MealImagePicker {
       final bytes = await file.readAsBytes();
       return PickedMealImage(bytes);
     } finally {
-      if (!kIsWeb && file.path.isNotEmpty) {
+      if (shouldDeletePickedCopy(defaultTargetPlatform, isWeb: kIsWeb) &&
+          file.path.isNotEmpty) {
         try {
           await File(file.path).delete();
         } catch (e) {

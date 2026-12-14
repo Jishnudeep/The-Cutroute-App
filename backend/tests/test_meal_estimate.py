@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import struct
+import threading
 import zlib
 
 import httpx
@@ -579,7 +580,7 @@ async def test_gemini_provider_request_contract_and_response_parsing(caplog):
     }
     assert sent_body["generation_config"] == {
         "thinking_level": "low",
-        "max_output_tokens": 2048,
+        "max_output_tokens": 4096,
     }
     assert "temperature" not in sent_body
 
@@ -646,3 +647,130 @@ async def test_gemini_provider_timeout_raises_ai_unavailable():
             image=None,
             schema={"type": "object"},
         )
+
+
+# --- Request body size cap & non-blocking decode/strip ---
+
+@pytest.mark.asyncio
+async def test_estimate_rejects_oversized_content_length_413_without_reading_or_charging_quota(
+    client, clock_state, ai_stub
+):
+    limiter = EstimateRateLimiter(
+        per_minute=1,
+        daily_cap=1,
+        clock=lambda: clock_state["now"],
+    )
+    app.dependency_overrides[get_ai_provider] = lambda: ai_stub
+    app.dependency_overrides[get_estimate_rate_limiter] = lambda: limiter
+    read_chunks: list[bytes] = []
+
+    async def body_stream():
+        read_chunks.append(b"should_not_be_read")
+        yield b'{"text": "chicken"}'
+
+    try:
+        res = await client.post(
+            "/api/meals/estimate",
+            content=body_stream(),
+            headers={
+                "content-type": "application/json",
+                "content-length": str(2_100_001),
+            },
+        )
+        assert res.status_code == 413
+        assert res.json()["detail"] == "That photo is too large. Try another one."
+        assert read_chunks == []
+        assert len(ai_stub.calls) == 0
+
+        # Quota was not consumed by the 413 rejection
+        ok = await client.post("/api/meals/estimate", json={"text": "chicken"})
+        assert ok.status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_ai_provider, None)
+        app.dependency_overrides.pop(get_estimate_rate_limiter, None)
+
+
+@pytest.mark.asyncio
+async def test_estimate_rejects_oversized_streamed_body_without_content_length_413(
+    client, clock_state, ai_stub
+):
+    limiter = EstimateRateLimiter(
+        per_minute=1,
+        daily_cap=1,
+        clock=lambda: clock_state["now"],
+    )
+    app.dependency_overrides[get_ai_provider] = lambda: ai_stub
+    app.dependency_overrides[get_estimate_rate_limiter] = lambda: limiter
+
+    async def oversized_stream():
+        yield b'{"text": "'
+        # 5 chunks of 500,000 bytes = 2,500,000 > 2,100,000, no Content-Length header
+        for _ in range(5):
+            yield b"a" * 500_000
+        yield b'"}'
+
+    try:
+        res = await client.post(
+            "/api/meals/estimate",
+            content=oversized_stream(),
+            headers={"content-type": "application/json"},
+        )
+        assert res.status_code == 413
+        assert res.json()["detail"] == "That photo is too large. Try another one."
+        assert len(ai_stub.calls) == 0
+
+        # Quota was not consumed by the 413 rejection
+        ok = await client.post("/api/meals/estimate", json={"text": "chicken"})
+        assert ok.status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_ai_provider, None)
+        app.dependency_overrides.pop(get_estimate_rate_limiter, None)
+
+
+def test_strip_jpeg_handles_large_scan_stuffed_bytes_and_rst_markers():
+    gps = b"GPS_SECRET"
+    scan_payload = (
+        (b"\x11\x22\x33\x44" * 50_000)
+        + b"\xff\x00"  # byte-stuffed 0xFF
+        + b"\xff\xd0"  # RST0 marker
+        + b"\xff\xff"  # fill byte before EOI
+    )
+    jpeg = (
+        b"\xff\xd8"
+        + b"\xff\xe1"
+        + struct.pack(">H", len(gps) + 2)
+        + gps
+        + b"\xff\xda\x00\x04\x01\x00"
+        + scan_payload
+        + b"\xd9"
+    )
+    cleaned = strip_image_metadata(jpeg, "image/jpeg")
+    assert gps not in cleaned
+    assert b"\xff\x00" in cleaned
+    assert b"\xff\xd0" in cleaned
+    assert cleaned.endswith(b"\xff\xd9")
+
+
+@pytest.mark.asyncio
+async def test_endpoint_runs_decode_and_strip_off_event_loop_thread(
+    client, estimate_overrides, ai_stub, monkeypatch
+):
+    import backend.routers.meals as meals_router
+
+    event_loop_thread = threading.get_ident()
+    observed_threads: list[int] = []
+    real_validate = meals_router.validate_estimate_request
+
+    def spy_validate(body):
+        observed_threads.append(threading.get_ident())
+        return real_validate(body)
+
+    monkeypatch.setattr(meals_router, "validate_estimate_request", spy_validate)
+    jpeg = _make_jpeg((0xE0, b"JFIF\x00"))
+    res = await client.post(
+        "/api/meals/estimate",
+        json={"image_base64": base64.b64encode(jpeg).decode(), "mime_type": "image/jpeg"},
+    )
+    assert res.status_code == 200
+    assert len(observed_threads) == 1
+    assert observed_threads[0] != event_loop_thread

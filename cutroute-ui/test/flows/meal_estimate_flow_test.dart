@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,8 @@ import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/features/nutrition/meal_image_picker.dart';
+import 'package:cutroute/features/nutrition/meal_repository.dart';
+import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/main.dart';
@@ -20,10 +23,15 @@ class FakeMealImagePicker implements MealImagePicker {
   final List<MealImageSource> calls = [];
   PickedMealImage? nextImage;
   Object? nextError;
+  Completer<void>? holdPick;
 
   @override
   Future<PickedMealImage?> pick(MealImageSource source) async {
     calls.add(source);
+    final hold = holdPick;
+    if (hold != null) {
+      await hold.future;
+    }
     if (nextError != null) {
       final err = nextError!;
       nextError = null;
@@ -31,6 +39,70 @@ class FakeMealImagePicker implements MealImagePicker {
     }
     return nextImage;
   }
+}
+
+class _DelayedConsentStore implements PhotoConsentStore {
+  Completer<bool>? holdHasAccepted;
+  bool accepted = false;
+
+  @override
+  Future<bool> hasAccepted() async {
+    final hold = holdHasAccepted;
+    if (hold != null) {
+      return hold.future;
+    }
+    return accepted;
+  }
+
+  @override
+  Future<void> markAccepted() async {
+    accepted = true;
+  }
+
+  @override
+  Future<void> clear() async {
+    accepted = false;
+  }
+}
+
+class _IgnoredCancelMealRepository implements MealRepository {
+  final MealRepository _inner;
+  final List<Completer<MealEstimate>> pendingEstimates = [];
+
+  _IgnoredCancelMealRepository(this._inner);
+
+  @override
+  Future<MealEstimate> estimate({
+    String? text,
+    Uint8List? imageBytes,
+    String? mimeType,
+    CancelToken? cancelToken,
+  }) {
+    final completer = Completer<MealEstimate>();
+    pendingEstimates.add(completer);
+    // Deliberately ignore cancelToken to test sequence-guard isolation.
+    return completer.future;
+  }
+
+  @override
+  Future<Meal> create(MealDraft draft) => _inner.create(draft);
+
+  @override
+  Future<void> delete(String id) => _inner.delete(id);
+
+  @override
+  Future<List<Meal>> listForDate(String date) => _inner.listForDate(date);
+
+  @override
+  Future<List<Meal>> recent({int limit = 5}) => _inner.recent(limit: limit);
+
+  @override
+  Future<DailySummary> summaryForDate(String date) =>
+      _inner.summaryForDate(date);
+
+  @override
+  Future<Meal> update(String id, Map<String, dynamic> fields) =>
+      _inner.update(id, fields);
 }
 
 Uint8List _validJpeg([int length = 16]) {
@@ -501,6 +573,17 @@ void main() {
       await tester.enterText(find.byType(TextField).at(4), '6');
       await tester.pump();
 
+      // 413 payload too large
+      backend.mealEstimateStatus = 413;
+      backend.mealEstimateErrorDetail =
+          'That photo is too large. Try another one.';
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('That photo is too large. Try another one.'),
+        findsOneWidget,
+      );
+
       // 422
       backend.mealEstimateStatus = 422;
       backend.mealEstimateErrorDetail =
@@ -592,6 +675,478 @@ void main() {
       expect(find.text('535'), findsOneWidget);
       expect(backend.mealEstimateBodies, hasLength(2));
       expect(backend.mealEstimateBodies[1]['image_base64'], base64Encode(jpg));
+    },
+  );
+
+  testWidgets(
+    'save cancels running estimate, disables estimate buttons, avoids replace dialog, and saves typed numbers',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      final holdEstimate = Completer<void>();
+      final holdCreate = Completer<void>();
+      backend.holdMealEstimate = holdEstimate;
+      backend.holdMealCreate = holdCreate;
+
+      await tester.enterText(find.byType(TextField).at(0), 'Turkey wrap');
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+      expect(find.text('Estimating...'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).at(1), '410');
+      await tester.enterText(find.byType(TextField).at(2), '35');
+      await tester.enterText(find.byType(TextField).at(3), '42');
+      await tester.enterText(find.byType(TextField).at(4), '11');
+      await tester.pump();
+
+      await tester.tap(find.text('Save meal'));
+      await tester.pump();
+
+      // Three estimate buttons disabled while saving
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Take a photo'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Choose a photo'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(
+                OutlinedButton,
+                'Estimate from this description',
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      // Estimate answers while save is still in flight
+      holdEstimate.complete();
+      await tester.pump();
+      expect(
+        find.text('Replace your numbers with the estimate?'),
+        findsNothing,
+      );
+
+      // Save finishes and pops the form itself
+      holdCreate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(MealFormScreen), findsNothing);
+      expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+      expect(backend.mealCreateBodies.last['name'], 'Turkey wrap');
+      expect(backend.mealCreateBodies.last['calories'], 410);
+      expect(backend.mealCreateBodies.last['source'], 'manual');
+    },
+  );
+
+  testWidgets(
+    'second photo does not send auto-filled name and replaces it; user-edited name is sent and kept',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // Photo 1 fills empty name with "Rice, Dal"
+      fakePicker.nextImage = PickedMealImage(_validJpeg());
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Rice',
+            'calories': 250,
+            'protein_g': 5.0,
+            'carbs_g': 50.0,
+            'fat_g': 1.0,
+          },
+          {
+            'name': 'Dal',
+            'calories': 180,
+            'protein_g': 10.0,
+            'carbs_g': 24.0,
+            'fat_g': 4.0,
+          },
+        ],
+        'total': {
+          'calories': 430,
+          'protein_g': 15.0,
+          'carbs_g': 74.0,
+          'fat_g': 5.0,
+        },
+        'confidence': 'medium',
+        'source': 'photo',
+      };
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rice, Dal'), findsOneWidget);
+      expect(backend.mealEstimateBodies[0]['text'], isNull);
+
+      // Photo 2 without editing name -> does not send "Rice, Dal" and replaces it
+      fakePicker.nextImage = PickedMealImage(_validPng());
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Pasta',
+            'calories': 400,
+            'protein_g': 14.0,
+            'carbs_g': 68.0,
+            'fat_g': 8.0,
+          },
+          {
+            'name': 'Salad',
+            'calories': 90,
+            'protein_g': 2.0,
+            'carbs_g': 10.0,
+            'fat_g': 5.0,
+          },
+        ],
+        'total': {
+          'calories': 490,
+          'protein_g': 16.0,
+          'carbs_g': 78.0,
+          'fat_g': 13.0,
+        },
+        'confidence': 'high',
+        'source': 'photo',
+      };
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(backend.mealEstimateBodies[1]['text'], isNull);
+      expect(find.text('Pasta, Salad'), findsOneWidget);
+      expect(find.text('Rice, Dal'), findsNothing);
+
+      // Now user edits the name -> Photo 3 sends it and never replaces it
+      await tester.enterText(find.byType(TextField).at(0), 'My lunch');
+      await tester.pump();
+      fakePicker.nextImage = PickedMealImage(_validJpeg());
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Soup',
+            'calories': 210,
+            'protein_g': 8.0,
+            'carbs_g': 25.0,
+            'fat_g': 7.0,
+          },
+        ],
+        'total': {
+          'calories': 210,
+          'protein_g': 8.0,
+          'carbs_g': 25.0,
+          'fat_g': 7.0,
+        },
+        'confidence': 'low',
+        'source': 'photo',
+      };
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(backend.mealEstimateBodies[2]['text'], 'My lunch');
+      expect(
+        tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
+        'My lunch',
+      );
+    },
+  );
+
+  testWidgets(
+    'double tap on Take a photo opens only one notice and one picker, and resets on cancel or error',
+    (tester) async {
+      final delayedConsent = _DelayedConsentStore();
+      fakeNow = DateTime(2026, 12, 14, 12, 30);
+      backend = FakeBackend([
+        FakeUser(email: 'a@example.com', accessToken: 'tok-a'),
+      ]);
+      tokenStore = InMemoryTokenStore(
+        const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+      );
+      fakePicker = FakeMealImagePicker();
+      container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(tokenStore),
+          timezoneProvider.overrideWithValue(() async => 'UTC'),
+          nutritionClockProvider.overrideWithValue(() => fakeNow),
+          mealImagePickerProvider.overrideWithValue(fakePicker),
+          photoConsentStoreProvider.overrideWithValue(delayedConsent),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(apiClientProvider).dio.httpClientAdapter = backend;
+
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const CutRouteApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      container.read(routerProvider).go('/nutrition');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // Double tap during consent check -> only one notice dialog
+      delayedConsent.holdHasAccepted = Completer<bool>();
+      await tester.tap(find.text('Take a photo'));
+      await tester.tap(find.text('Take a photo'), warnIfMissed: false);
+      delayedConsent.holdHasAccepted!.complete(false);
+      delayedConsent.holdHasAccepted = null;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Photos are sent to Google'), findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Photos are sent to Google'), findsNothing);
+
+      // Accept consent and double tap while picker is open -> only one pick
+      delayedConsent.accepted = true;
+      fakePicker.holdPick = Completer<void>();
+      fakePicker.nextImage = null;
+      await tester.tap(find.text('Take a photo'));
+      await tester.tap(find.text('Take a photo'), warnIfMissed: false);
+      await tester.pump();
+      expect(fakePicker.calls, hasLength(1));
+
+      // Cancel picker -> guard clears so tapping again works (and errors also clear guard)
+      fakePicker.holdPick!.complete();
+      fakePicker.holdPick = null;
+      await tester.pumpAndSettle();
+
+      fakePicker.nextError = Exception('boom');
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("Couldn't open that photo. Try another one."),
+        findsOneWidget,
+      );
+
+      fakePicker.nextImage = PickedMealImage(_validJpeg());
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(fakePicker.calls, hasLength(3));
+      expect(find.text('535'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tapping recent meal clears applied estimate card, estimate error, and cancels running estimate',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // 1. Apply an estimate -> Estimate card shows
+      fakePicker.nextImage = PickedMealImage(_validJpeg());
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimate'), findsOneWidget);
+
+      // 2. Trigger an estimate error so _estimateError is also set
+      backend.mealEstimateStatus = 422;
+      backend.mealEstimateErrorDetail = 'No food found.';
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pumpAndSettle();
+      expect(find.text('No food found.'), findsOneWidget);
+
+      // 3. Clear name, start a running estimate, then tap a recent meal
+      backend.mealEstimateStatus = 200;
+      final hold = Completer<void>();
+      backend.holdMealEstimate = hold;
+      await tester.enterText(find.byType(TextField).at(0), 'Temporary');
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+      expect(find.text('Estimating...'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).at(0), '');
+      await tester.pump();
+      await tester.tap(find.text('Existing Oats (300 kcal)'));
+      await tester.pumpAndSettle();
+
+      // Applied estimate card, error, and running indicator are all gone
+      expect(find.text('Estimate'), findsNothing);
+      expect(find.text('No food found.'), findsNothing);
+      expect(find.text('Estimating...'), findsNothing);
+
+      // Completing the cancelled estimate changes nothing
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Estimate'), findsNothing);
+      expect(find.text('Existing Oats'), findsOneWidget);
+
+      await tester.tap(find.text('Save meal'));
+      await tester.pumpAndSettle();
+      expect(backend.mealCreateBodies.last['source'], 'repeat');
+    },
+  );
+
+  testWidgets(
+    'sequence guard drops late success when repository ignores cancelToken after Cancel and second estimate',
+    (tester) async {
+      fakeNow = DateTime(2026, 12, 14, 12, 30);
+      backend = FakeBackend([
+        FakeUser(email: 'a@example.com', accessToken: 'tok-a'),
+      ]);
+      tokenStore = InMemoryTokenStore(
+        const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+      );
+      fakePicker = FakeMealImagePicker();
+      consentStore = InMemoryPhotoConsentStore(accepted: true);
+
+      late _IgnoredCancelMealRepository repoOverride;
+      container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(tokenStore),
+          timezoneProvider.overrideWithValue(() async => 'UTC'),
+          nutritionClockProvider.overrideWithValue(() => fakeNow),
+          mealImagePickerProvider.overrideWithValue(fakePicker),
+          photoConsentStoreProvider.overrideWithValue(consentStore),
+          mealRepositoryProvider.overrideWith((ref) {
+            repoOverride = _IgnoredCancelMealRepository(
+              DefaultMealRepository(client: ref.watch(apiClientProvider)),
+            );
+            return repoOverride;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(apiClientProvider).dio.httpClientAdapter = backend;
+
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const CutRouteApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      container.read(routerProvider).go('/nutrition');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // Start estimate 1, tap Cancel, complete estimate 1 anyway -> nothing changes
+      await tester.enterText(find.byType(TextField).at(0), 'Soup');
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+
+      repoOverride.pendingEstimates[0].complete(
+        const MealEstimate(
+          dishes: [
+            EstimatedDish(
+              name: 'Old Dish',
+              calories: 555,
+              proteinG: 20,
+              carbsG: 60,
+              fatG: 15,
+            ),
+          ],
+          total: EstimatedTotals(
+            calories: 555,
+            proteinG: 20,
+            carbsG: 60,
+            fatG: 15,
+          ),
+          confidence: EstimateConfidence.high,
+          source: MealSource.text,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('555'), findsNothing);
+      expect(find.text('Estimate'), findsNothing);
+
+      // Start estimate 2, cancel, start estimate 3, resolve 2 before 3 -> only 3 applies
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+
+      repoOverride.pendingEstimates[1].complete(
+        const MealEstimate(
+          dishes: [
+            EstimatedDish(
+              name: 'Stale Dish',
+              calories: 777,
+              proteinG: 30,
+              carbsG: 70,
+              fatG: 20,
+            ),
+          ],
+          total: EstimatedTotals(
+            calories: 777,
+            proteinG: 30,
+            carbsG: 70,
+            fatG: 20,
+          ),
+          confidence: EstimateConfidence.low,
+          source: MealSource.text,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('777'), findsNothing);
+      expect(find.text('Estimate'), findsNothing);
+
+      repoOverride.pendingEstimates[2].complete(
+        const MealEstimate(
+          dishes: [
+            EstimatedDish(
+              name: 'Fresh Dish',
+              calories: 222,
+              proteinG: 18,
+              carbsG: 22,
+              fatG: 6,
+            ),
+          ],
+          total: EstimatedTotals(
+            calories: 222,
+            proteinG: 18,
+            carbsG: 22,
+            fatG: 6,
+          ),
+          confidence: EstimateConfidence.medium,
+          source: MealSource.text,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('222'), findsOneWidget);
+      expect(find.text('777'), findsNothing);
+      expect(find.text('Estimate'), findsOneWidget);
     },
   );
 }

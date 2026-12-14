@@ -1,4 +1,6 @@
+import asyncio
 from datetime import date as date_type, timezone
+import json
 import logging
 import time
 from uuid import UUID
@@ -17,6 +19,7 @@ from backend.schemas.meals import (
 )
 from backend.services.ai.gemini import GeminiProvider
 from backend.services.ai.meal_estimate import (
+    MAX_ESTIMATE_REQUEST_BYTES,
     InvalidEstimateInput,
     NoFoodFoundError,
     estimate_meal,
@@ -191,14 +194,45 @@ async def estimate_meal_endpoint(
     rate_limiter: EstimateRateLimiter = Depends(get_estimate_rate_limiter),
 ):
     started = time.monotonic()
+    raw_content_length = request.headers.get("content-length")
+    if raw_content_length is not None:
+        try:
+            content_length = int(raw_content_length)
+        except ValueError:
+            content_length = None
+        if content_length is not None and content_length > MAX_ESTIMATE_REQUEST_BYTES:
+            logger.info(
+                "Meal estimate rejected outcome=payload_too_large status=413 elapsed_ms=%d",
+                round((time.monotonic() - started) * 1000),
+            )
+            raise HTTPException(
+                status_code=413,
+                detail="That photo is too large. Try another one.",
+            )
+
+    chunks: list[bytes] = []
+    total_bytes = 0
+    async for chunk in request.stream():
+        total_bytes += len(chunk)
+        if total_bytes > MAX_ESTIMATE_REQUEST_BYTES:
+            logger.info(
+                "Meal estimate rejected outcome=payload_too_large status=413 elapsed_ms=%d",
+                round((time.monotonic() - started) * 1000),
+            )
+            raise HTTPException(
+                status_code=413,
+                detail="That photo is too large. Try another one.",
+            )
+        chunks.append(chunk)
+
     try:
-        body = await request.json()
+        body = json.loads(b"".join(chunks))
     except (ValueError, UnicodeDecodeError):
         logger.info("Meal estimate rejected outcome=invalid_json status=422 elapsed_ms=%d", round((time.monotonic() - started) * 1000))
         raise HTTPException(status_code=422, detail="Send a meal description or a photo.") from None
 
     try:
-        text, image = validate_estimate_request(body)
+        text, image = await asyncio.to_thread(validate_estimate_request, body)
     except InvalidEstimateInput as exc:
         logger.info("Meal estimate rejected outcome=invalid_input status=422 elapsed_ms=%d", round((time.monotonic() - started) * 1000))
         raise HTTPException(status_code=422, detail=str(exc)) from None

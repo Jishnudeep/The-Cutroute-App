@@ -18,6 +18,7 @@ from backend.services.ai.provider import AIProvider, AIUnavailable, ImageInput
 MAX_TEXT_LENGTH = 300
 MAX_IMAGE_BYTES = 1_500_000
 MAX_IMAGE_BASE64_LENGTH = 2_000_000  # 4 * ceil(1_500_000 / 3)
+MAX_ESTIMATE_REQUEST_BYTES = 2_100_000
 MAX_DISHES = 15
 
 _ALLOWED_MIME_TYPES = {"image/jpeg", "image/png"}
@@ -155,11 +156,12 @@ def _strip_jpeg_metadata(data: bytes) -> bytes:
 
             # Walk entropy-coded scan data until next non-stuffed/non-RST marker.
             while pos < n:
-                byte = data[pos]
-                if byte != 0xFF:
-                    out.append(byte)
-                    pos += 1
-                    continue
+                ff_pos = data.find(0xFF, pos)
+                if ff_pos == -1:
+                    raise InvalidEstimateInput("That photo couldn't be read. Try another one.")
+                if ff_pos > pos:
+                    out.extend(data[pos:ff_pos])
+                    pos = ff_pos
                 if pos + 1 >= n:
                     raise InvalidEstimateInput("That photo couldn't be read. Try another one.")
                 next_byte = data[pos + 1]
