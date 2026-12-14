@@ -1,0 +1,6 @@
+# Final review: two fixes
+
+Read `HANDOFF-agy-nutrition-cardio.md` first. Seen in the running app at 390x844. Commit message: `fix: equal bar scale in the 7-day view`
+
+1. **A shorter day can draw a longer bar.** In `_WeekDayRow` the bar takes whatever width the texts of its own row leave, so every row has a different track: 90 minutes with "0 steps" drew 96 px, 120 minutes with "9,100 steps" drew 92 px. All seven rows must use the same track width and the same start, so that bar lengths can be compared. Work out the column widths (day, minutes, steps) once for the whole week from the widest text in each column, decide single line or wrapped once for the whole week too, and pass them to the rows. Minutes and steps then line up in columns, right aligned. Test, failing first: a week with 90 min and 0 steps on one day and 120 min and 9,100 steps on another; compare the painted tracks at 390 and 360 wide at 1.0, 1.3 and 2.0: equal left edge and equal width on every row that has a bar, and the filled part is proportional to the minutes.
+2. The steps sheet title says "Steps for Today". Write "Steps for today" and "Steps for yesterday"; weekday names stay capitalised. Share the rule with `formatForDayLabel` instead of writing it twice.
