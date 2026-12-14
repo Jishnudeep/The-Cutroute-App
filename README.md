@@ -7,7 +7,8 @@ CutRoute is a modern, aesthetic, and AI-driven fitness application designed to h
 - **Modern Dashboard**: Comprehensive analytics for strength, nutrition, and cardio.
 - **Workout Tracking**: Log routines, exercises, and sets with historical performance context.
 - **Workout Feedback & Muscle Recovery**: Log perceived exertion (RPE) and track real-time muscle recovery timelines using an interactive anatomical silhouette.
-- **Calorie & Macro Tracking**: AI-enabled meal search and breakdown.
+- **Calorie & Macro Tracking**: Log meals by day, track daily calorie and macro totals against your targets, repeat recent meals, and optionally estimate calories and macros from a photo or short description (via Google Gemini).
+- **Cardio & Steps Tracking**: Log cardio sessions (activity, intensity, duration, optional distance and calories burned), record daily steps, and view a 7-day summary alongside recent sessions.
 - **AI Day Reviews**: Personalized feedback on workout performance and nutritional consistency.
 - **Weekly Progress Reports**: Automated summaries of your week-over-week gains and habits.
 
@@ -49,6 +50,14 @@ CutRoute is a modern, aesthetic, and AI-driven fitness application designed to h
    ```bash
    flutter run
    ```
+
+### Backend Environment
+
+Copy `backend/.env.example` to `backend/.env` and set your Supabase credentials. To enable meal estimates from a photo or short description, the owner adds `GEMINI_API_KEY` to `backend/.env` (leaving it blank disables estimates cleanly). Optional estimate settings in `backend/.env`:
+
+- `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
+- `ESTIMATE_DAILY_CAP` (default `30` per user per local day)
+- `ESTIMATE_PER_MINUTE` (default `6` per user per minute)
 
 ## 📄 License
 

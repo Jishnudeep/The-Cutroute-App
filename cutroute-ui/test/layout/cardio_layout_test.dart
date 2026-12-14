@@ -139,9 +139,78 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+        expect(
+          tester.getRect(find.text('Log a session')).bottom,
+          lessThanOrEqualTo(640),
+        );
       });
 
-      testWidgets('steps sheet at ${scale}x', (tester) async {
+      testWidgets(
+        'with largest allowed numbers (100,000 steps, 600 min, 5,000 kcal, 500 km) at ${scale}x',
+        (tester) async {
+          when(() => repo.listSteps(days: any(named: 'days'))).thenAnswer(
+            (_) async => [
+              StepDay(
+                id: 'st-max',
+                userId: 'u1',
+                stepCount: 100000,
+                date: '2026-12-14',
+                createdAt: DateTime.utc(2026, 12, 14),
+                updatedAt: DateTime.utc(2026, 12, 14),
+              ),
+            ],
+          );
+          when(() => repo.listSessions(days: any(named: 'days'))).thenAnswer(
+            (_) async => [
+              CardioSession(
+                id: 's-max',
+                userId: 'u1',
+                activityType: CardioType.cycling,
+                intensity: CardioIntensity.high,
+                durationMinutes: 600,
+                caloriesBurned: 5000,
+                distanceKm: 500,
+                date: '2026-12-14',
+                createdAt: DateTime.utc(2026, 12, 14, 9),
+                updatedAt: DateTime.utc(2026, 12, 14, 9),
+              ),
+            ],
+          );
+
+          await pumpAtScale(
+            tester,
+            const CardioTrackingScreen(),
+            textScale: scale,
+            overrides: [
+              cardioRepositoryProvider.overrideWithValue(repo),
+              cardioClockProvider.overrideWithValue(() => fixedNow),
+            ],
+          );
+          await tester.pumpAndSettle();
+
+          expectNoOverflow(tester);
+          expect(
+            tester.getRect(find.text('Log a session')).bottom,
+            lessThanOrEqualTo(640),
+          );
+        },
+      );
+
+      testWidgets('steps sheet with 100,000 steps at ${scale}x', (
+        tester,
+      ) async {
+        when(() => repo.listSteps(days: any(named: 'days'))).thenAnswer(
+          (_) async => [
+            StepDay(
+              id: 'st-max',
+              userId: 'u1',
+              stepCount: 100000,
+              date: '2026-12-14',
+              createdAt: DateTime.utc(2026, 12, 14),
+              updatedAt: DateTime.utc(2026, 12, 14),
+            ),
+          ],
+        );
         await pumpAtScale(
           tester,
           const CardioTrackingScreen(),
@@ -157,6 +226,10 @@ void main() {
         await tester.tap(find.text('Change'));
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
+        expect(
+          tester.getRect(find.text('Save')).bottom,
+          lessThanOrEqualTo(640),
+        );
         expectMinTapTarget(
           tester,
           find.ancestor(of: find.text('Save'), matching: find.byType(InkWell)),
@@ -179,7 +252,23 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Running'));
+        await tester.tap(find.text('Running'));
+        await tester.ensureVisible(find.text('High'));
+        await tester.tap(find.text('High'));
+        await tester.ensureVisible(find.byType(TextField).at(0));
+        await tester.enterText(find.byType(TextField).at(0), '600');
+        await tester.ensureVisible(find.byType(TextField).at(1));
+        await tester.enterText(find.byType(TextField).at(1), '500');
+        await tester.ensureVisible(find.byType(TextField).at(2));
+        await tester.enterText(find.byType(TextField).at(2), '5000');
+        await tester.pumpAndSettle();
+
         expectNoOverflow(tester);
+        expect(
+          tester.getRect(find.text('Save session')).bottom,
+          lessThanOrEqualTo(640),
+        );
         expectMinTapTarget(
           tester,
           find.ancestor(

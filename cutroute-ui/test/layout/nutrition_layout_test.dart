@@ -111,7 +111,89 @@ void main() {
             matching: find.byType(InkWell),
           ),
         );
+        expect(
+          tester.getRect(find.text('Add meal')).bottom,
+          lessThanOrEqualTo(640),
+        );
       });
+
+      testWidgets(
+        'day view with largest numbers (5,000 kcal, 1,000 g) and meal menu at ${scale}x',
+        (tester) async {
+          const longMealName =
+              'Extra Long Slow-Cooked Chicken Thighs with Roasted Sweet Potatoes and Avocado Quinoa Bowl';
+          when(() => repo.listForDate(any())).thenAnswer(
+            (_) async => [
+              Meal(
+                id: 'm-max',
+                userId: 'u1',
+                name: longMealName,
+                calories: 5000,
+                proteinG: 1000.0,
+                carbsG: 1000.0,
+                fatG: 1000.0,
+                fiberG: 1000.0,
+                mealType: MealType.dinner,
+                date: '2026-12-14',
+                source: MealSource.photo,
+                createdAt: DateTime.utc(2026, 12, 14, 19),
+                updatedAt: DateTime.utc(2026, 12, 14, 19),
+              ),
+            ],
+          );
+          when(() => repo.summaryForDate(any())).thenAnswer(
+            (_) async => const DailySummary(
+              date: '2026-12-14',
+              targets: MealTargets(
+                dailyCalorieTarget: 5000,
+                dailyProteinTargetG: 1000,
+                dailyCarbsTargetG: 1000,
+                dailyFatTargetG: 1000,
+              ),
+              consumed: MealConsumed(
+                calories: 5000,
+                proteinG: 1000.0,
+                carbsG: 1000.0,
+                fatG: 1000.0,
+                fiberG: 1000.0,
+              ),
+            ),
+          );
+
+          await pumpAtScale(
+            tester,
+            const NutritionTrackingScreen(),
+            textScale: scale,
+            overrides: [
+              mealRepositoryProvider.overrideWithValue(repo),
+              nutritionClockProvider.overrideWithValue(() => fixedNow),
+            ],
+          );
+          await tester.pumpAndSettle();
+
+          expectNoOverflow(tester);
+          expect(
+            tester.getRect(find.text('Add meal')).bottom,
+            lessThanOrEqualTo(640),
+          );
+
+          // Open meal menu and verify items fit without overflow and >= 48 dp.
+          final menuBtn = find.byTooltip('Meal actions for $longMealName');
+          await tester.ensureVisible(menuBtn);
+          await tester.tap(menuBtn);
+          await tester.pumpAndSettle();
+
+          expectNoOverflow(tester);
+          for (final label in ['Edit', 'Add again', 'Delete']) {
+            final item = find.text(label);
+            expect(item, findsOneWidget);
+            expectMinTapTarget(
+              tester,
+              find.ancestor(of: item, matching: find.byType(InkWell)),
+            );
+          }
+        },
+      );
 
       testWidgets('without targets (tracking only) at ${scale}x', (
         tester,
@@ -363,8 +445,79 @@ void main() {
 
         expect(find.text('Estimate'), findsOneWidget);
         expect(find.text('Fairly sure'), findsOneWidget);
+        expect(
+          tester.getRect(find.text('Save meal')).bottom,
+          lessThanOrEqualTo(640),
+        );
         expectNoOverflow(tester);
       });
+
+      testWidgets(
+        'meal form with largest numbers (5,000 kcal, 1,000 g) and long estimate at 360x640 and ${scale}x',
+        (tester) async {
+          final picker = _FixedPicker(
+            PickedMealImage(
+              Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02]),
+            ),
+          );
+          when(
+            () => repo.estimate(
+              text: any(named: 'text'),
+              imageBytes: any(named: 'imageBytes'),
+              mimeType: any(named: 'mimeType'),
+              cancelToken: any(named: 'cancelToken'),
+            ),
+          ).thenAnswer(
+            (_) async => const MealEstimate(
+              dishes: [
+                EstimatedDish(
+                  name: 'Massive Family Platter with Grilled Chicken and Rice',
+                  calories: 5000,
+                  proteinG: 1000.0,
+                  carbsG: 1000.0,
+                  fatG: 1000.0,
+                ),
+              ],
+              total: EstimatedTotals(
+                calories: 5000,
+                proteinG: 1000.0,
+                carbsG: 1000.0,
+                fatG: 1000.0,
+              ),
+              confidence: EstimateConfidence.high,
+              source: MealSource.photo,
+            ),
+          );
+
+          await pumpAtScale(
+            tester,
+            MealFormScreen(
+              args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+            ),
+            textScale: scale,
+            overrides: [
+              mealRepositoryProvider.overrideWithValue(repo),
+              nutritionClockProvider.overrideWithValue(() => fixedNow),
+              mealImagePickerProvider.overrideWithValue(picker),
+              photoConsentStoreProvider.overrideWithValue(
+                InMemoryPhotoConsentStore(accepted: true),
+              ),
+            ],
+          );
+          await tester.pumpAndSettle();
+
+          await tester.ensureVisible(find.text('Take a photo'));
+          await tester.tap(find.text('Take a photo'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('5,000 kcal'), findsNWidgets(2));
+          expect(
+            tester.getRect(find.text('Save meal')).bottom,
+            lessThanOrEqualTo(640),
+          );
+          expectNoOverflow(tester);
+        },
+      );
 
       testWidgets('photo notice dialog at 360x640 and ${scale}x', (
         tester,

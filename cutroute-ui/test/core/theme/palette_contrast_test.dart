@@ -164,6 +164,90 @@ void main() {
       AppColors.surfaceContainerLow,
       3.0,
     ),
+    const _ContrastCase(
+      'onGradient on secondary (nutrition button start)',
+      AppColors.onGradient,
+      AppColors.secondary,
+      4.5,
+    ),
+    _ContrastCase(
+      'onGradient on secondary gradient midpoint',
+      AppColors.onGradient,
+      Color.lerp(AppColors.secondary, AppColors.secondaryGradientEnd, 0.5)!,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onGradient on secondaryGradientEnd (nutrition button end)',
+      AppColors.onGradient,
+      AppColors.secondaryGradientEnd,
+      4.5,
+    ),
+    const _ContrastCase(
+      'secondary on surfaceContainerLow (Nutrition app bar title)',
+      AppColors.secondary,
+      AppColors.surfaceContainerLow,
+      4.5,
+    ),
+    const _ContrastCase(
+      'secondary on surfaceContainerHigh (meal kcal & estimate total)',
+      AppColors.secondary,
+      AppColors.surfaceContainerHigh,
+      4.5,
+    ),
+    const _ContrastCase(
+      'secondary on secondaryContainer (Estimate badge & selected meal type chip)',
+      AppColors.secondary,
+      AppColors.secondaryContainer,
+      4.5,
+    ),
+    const _ContrastCase(
+      'secondary on background (meal form estimate buttons)',
+      AppColors.secondary,
+      AppColors.background,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onSecondary on secondary (photo notice & replace dialog confirm button)',
+      AppColors.onSecondary,
+      AppColors.secondary,
+      4.5,
+    ),
+    const _ContrastCase(
+      'tertiary on surfaceContainerLow (Cardio app bar title)',
+      AppColors.tertiary,
+      AppColors.surfaceContainerLow,
+      4.5,
+    ),
+    const _ContrastCase(
+      'tertiary on surfaceContainerHigh (7-day steps text & steps button)',
+      AppColors.tertiary,
+      AppColors.surfaceContainerHigh,
+      4.5,
+    ),
+    const _ContrastCase(
+      'tertiary on surfaceContainerHighest (Today row label & steps)',
+      AppColors.tertiary,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
+    const _ContrastCase(
+      'tertiary on background (Change day button)',
+      AppColors.tertiary,
+      AppColors.background,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onSurface on surfaceContainerHighest (Today row minutes)',
+      AppColors.onSurface,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onSurfaceVariant on surfaceContainerHighest (Today row empty text)',
+      AppColors.onSurfaceVariant,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
   ];
 
   group('Palette contrast table', () {

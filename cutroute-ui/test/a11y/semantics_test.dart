@@ -701,12 +701,41 @@ void main() {
           findsOneWidget,
         );
 
+        // Live regions on MealFormScreen errors
+        await tester.ensureVisible(find.text('Save meal'));
+        await tester.tap(find.text('Save meal'));
+        await tester.pumpAndSettle();
+        final mealNameErrorLive = find.semantics.byPredicate((n) {
+          final data = n.getSemanticsData();
+          return data.flagsCollection.isLiveRegion &&
+              data.label.contains('Enter what you ate.');
+        });
+        expect(mealNameErrorLive.evaluate().isNotEmpty, isTrue);
+
+        // Live region on NutritionTrackingScreen load error
+        when(() => mealRepo.listForDate(any())).thenThrow(Exception('boom'));
+        await pumpAtScale(
+          tester,
+          const NutritionTrackingScreen(),
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(mealRepo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+        final nutritionLoadErrorLive = find.semantics.byPredicate((n) {
+          final data = n.getSemanticsData();
+          return data.flagsCollection.isLiveRegion &&
+              data.label.contains('Something went wrong');
+        });
+        expect(nutritionLoadErrorLive.evaluate().isNotEmpty, isTrue);
+
         handle.dispose();
       },
     );
 
     testWidgets(
-      'cardio tab, steps sheet and session form expose readable day labels, tooltips and field names',
+      'cardio tab, steps sheet and session form expose readable day labels, tooltips, field names and live error regions',
       (tester) async {
         final handle = tester.ensureSemantics();
         final fixedNow = DateTime(2026, 12, 14, 9, 0);
@@ -738,6 +767,14 @@ void main() {
           _labelOf(tester, find.byType(TextField).last),
           contains('Steps'),
         );
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        final stepsErrorLive = find.semantics.byPredicate((n) {
+          final data = n.getSemanticsData();
+          return data.flagsCollection.isLiveRegion &&
+              data.label.contains('Enter steps from 0 to 100,000.');
+        });
+        expect(stepsErrorLive.evaluate().isNotEmpty, isTrue);
         await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
 
@@ -752,6 +789,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        for (final element in find.byType(IconButton).evaluate()) {
+          final b = element.widget as IconButton;
+          expect(b.tooltip, isNotNull);
+          expect(b.tooltip, isNotEmpty);
+        }
+
         final fields = find.byType(TextField);
         expect(fields, findsNWidgets(3));
         expect(_labelOf(tester, fields.at(0)), contains('Minutes'));
@@ -760,6 +803,26 @@ void main() {
           _labelOf(tester, fields.at(2)),
           contains('Calories burned (optional)'),
         );
+
+        await tester.ensureVisible(find.text('Save session'));
+        await tester.tap(find.text('Save session'));
+        await tester.pumpAndSettle();
+        for (final msg in [
+          'Choose an activity.',
+          'Choose an intensity.',
+          'Enter minutes from 1 to 600.',
+        ]) {
+          final live = find.semantics.byPredicate((n) {
+            final data = n.getSemanticsData();
+            return data.flagsCollection.isLiveRegion &&
+                data.label.contains(msg);
+          });
+          expect(
+            live.evaluate().isNotEmpty,
+            isTrue,
+            reason: 'Expected live region for "$msg"',
+          );
+        }
 
         handle.dispose();
       },

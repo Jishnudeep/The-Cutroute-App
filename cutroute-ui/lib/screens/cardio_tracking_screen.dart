@@ -530,13 +530,13 @@ class _WeekDayRow extends StatelessWidget {
                                   children: [
                                     SizedBox(
                                       width: math.min(
-                                        96.0,
-                                        constraints.maxWidth * 0.4,
+                                        72.0,
+                                        constraints.maxWidth * 0.3,
                                       ),
                                       child: barWidget,
                                     ),
                                     const SizedBox(width: 8),
-                                    minutesWidget,
+                                    Flexible(child: minutesWidget),
                                   ],
                                 )
                               else
@@ -792,53 +792,69 @@ class _StepsSheetState extends ConsumerState<_StepsSheet> {
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(context).height * 0.85,
             ),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Steps for $dayLabel',
-                    style: AppTypography.titleLarge.copyWith(
-                      fontWeight: FontWeight.bold,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Steps for $dayLabel',
+                          style: AppTypography.titleLarge.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          "Type the number from your phone or watch. CutRoute doesn't read it for you.",
+                          style: AppTypography.bodyMedium,
+                        ),
+                        const SizedBox(height: 16),
+                        KineticInput(
+                          label: 'Steps',
+                          hintText: '0 to 100,000',
+                          controller: _controller,
+                          focusNode: _focusNode,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          errorText: fieldError,
+                          onFocusChange: (focused) {
+                            if (!focused) {
+                              setState(() => _touched = true);
+                            }
+                          },
+                          onChanged: (_) => setState(() {}),
+                          onSubmitted: (_) => _handleSave(),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "Type the number from your phone or watch. CutRoute doesn't read it for you.",
-                    style: AppTypography.bodyMedium,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_saveError != null) ...[
+                        ErrorBanner(_saveError!, onRetry: _handleSave),
+                        const SizedBox(height: 12),
+                      ],
+                      KineticButton(
+                        text: 'Save',
+                        variant: KineticButtonVariant.cardio,
+                        isLoading: _isSaving,
+                        onPressed: _handleSave,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 16),
-                  KineticInput(
-                    label: 'Steps',
-                    hintText: '0 to 100,000',
-                    controller: _controller,
-                    focusNode: _focusNode,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.done,
-                    errorText: fieldError,
-                    onFocusChange: (focused) {
-                      if (!focused) {
-                        setState(() => _touched = true);
-                      }
-                    },
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (_) => _handleSave(),
-                  ),
-                  if (_saveError != null) ...[
-                    const SizedBox(height: 12),
-                    ErrorBanner(_saveError!, onRetry: _handleSave),
-                  ],
-                  const SizedBox(height: 16),
-                  KineticButton(
-                    text: 'Save',
-                    variant: KineticButtonVariant.cardio,
-                    isLoading: _isSaving,
-                    onPressed: _handleSave,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

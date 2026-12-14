@@ -153,9 +153,9 @@ class _NutritionTrackingScreenState
       position: position,
       color: AppColors.surfaceContainerHigh,
       items: const [
-        PopupMenuItem(value: 'edit', child: Text('Edit')),
-        PopupMenuItem(value: 'repeat', child: Text('Add again')),
-        PopupMenuItem(value: 'delete', child: Text('Delete')),
+        PopupMenuItem(value: 'edit', height: 48, child: Text('Edit')),
+        PopupMenuItem(value: 'repeat', height: 48, child: Text('Add again')),
+        PopupMenuItem(value: 'delete', height: 48, child: Text('Delete')),
       ],
     );
     if (!mounted || choice == null) return;
