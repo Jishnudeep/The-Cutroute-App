@@ -1149,4 +1149,75 @@ void main() {
       expect(find.text('Estimate'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'estimate controls and feedback sit under description field and scroll into view at 360x640 with 300 dp keyboard inset',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(() => tester.view.resetViewInsets());
+
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // Grouping order: description field -> buttons -> Google note
+      final nameFieldRect = tester.getRect(find.byType(TextField).at(0));
+      final descBtnRect = tester.getRect(
+        find.text('Estimate from this description'),
+      );
+      final takePhotoRect = tester.getRect(find.text('Take a photo'));
+      final choosePhotoRect = tester.getRect(find.text('Choose a photo'));
+      final googleNoteRect = tester.getRect(
+        find.text('Your description is sent to Google for the estimate.'),
+      );
+      expect(descBtnRect.top, greaterThanOrEqualTo(nameFieldRect.bottom));
+      expect(takePhotoRect.top, greaterThanOrEqualTo(nameFieldRect.bottom));
+      expect(choosePhotoRect.top, greaterThanOrEqualTo(nameFieldRect.bottom));
+      expect(googleNoteRect.top, greaterThanOrEqualTo(descBtnRect.bottom));
+
+      await tester.enterText(find.byType(TextField).at(0), 'Chicken bowl');
+      await tester.pump();
+
+      final hold = Completer<void>();
+      backend.holdMealEstimate = hold;
+      backend.mealEstimateStatus = 503;
+
+      await tester.ensureVisible(find.text('Estimate from this description'));
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      final visibleTop = tester
+          .getRect(find.byType(SingleChildScrollView).first)
+          .top;
+      final visibleBottom = tester
+          .getRect(find.byType(SingleChildScrollView).first)
+          .bottom;
+
+      final progressRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Estimating...'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(progressRect.top, greaterThanOrEqualTo(visibleTop - 1));
+      expect(progressRect.bottom, lessThanOrEqualTo(visibleBottom + 1));
+
+      hold.complete();
+      await tester.pumpAndSettle();
+
+      final errorFinder = find.text(
+        "Estimates aren't available right now. You can still type the numbers in.",
+      );
+      expect(errorFinder, findsOneWidget);
+      final errorRect = tester.getRect(errorFinder);
+      expect(errorRect.top, greaterThanOrEqualTo(visibleTop - 1));
+      expect(errorRect.bottom, lessThanOrEqualTo(visibleBottom + 1));
+    },
+  );
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -80,6 +81,7 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       backgroundColor: AppColors.surfaceContainerHigh,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -285,8 +287,6 @@ class _LastSevenDaysSection extends StatelessWidget {
       steps: state.steps ?? const [],
       today: state.today,
     );
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final useVerticalList = textScale > 1.35;
     final caloriesCopy = hasSessions
         ? formatWeekCaloriesCopy(
             caloriesTotal: summary.caloriesBurnedTotal,
@@ -306,44 +306,22 @@ class _LastSevenDaysSection extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          if (useVerticalList)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < summary.days.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  _WeekDayListRow(
-                    day: summary.days[i],
-                    today: state.today,
-                    maxDayMinutes: summary.maxDayMinutes,
-                    hasSessions: hasSessions,
-                    hasSteps: hasSteps,
-                    onTap: () => onTapDaySteps(summary.days[i]),
-                  ),
-                ],
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < summary.days.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                _WeekDayRow(
+                  day: summary.days[i],
+                  today: state.today,
+                  maxDayMinutes: summary.maxDayMinutes,
+                  hasSessions: hasSessions,
+                  hasSteps: hasSteps,
+                  onTap: hasSteps ? () => onTapDaySteps(summary.days[i]) : null,
+                ),
               ],
-            )
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < summary.days.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 8),
-                    _WeekDayColumn(
-                      day: summary.days[i],
-                      today: state.today,
-                      maxDayMinutes: summary.maxDayMinutes,
-                      hasSessions: hasSessions,
-                      hasSteps: hasSteps,
-                      columnWidth: textScale > 1.15 ? 116 : 96,
-                      onTap: () => onTapDaySteps(summary.days[i]),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            ],
+          ),
           const SizedBox(height: 14),
           const Divider(height: 1, color: AppColors.outlineVariant),
           const SizedBox(height: 12),
@@ -381,154 +359,97 @@ class _LastSevenDaysSection extends StatelessWidget {
   }
 }
 
-class _WeekDayColumn extends StatelessWidget {
+class _WeekDayRow extends StatelessWidget {
   final CardioDaySummary day;
   final DateTime today;
   final int maxDayMinutes;
   final bool hasSessions;
   final bool hasSteps;
-  final double columnWidth;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
-  const _WeekDayColumn({
+  const _WeekDayRow({
     required this.day,
     required this.today,
     required this.maxDayMinutes,
     required this.hasSessions,
     required this.hasSteps,
-    required this.columnWidth,
     required this.onTap,
   });
+
+  double _measureTextWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    return painter.width;
+  }
 
   @override
   Widget build(BuildContext context) {
     final isToday = day.date == today;
     final dayTitle = isToday ? 'Today' : formatShortDayName(day.date);
-    final barHeight = (day.cardioMinutes > 0 && maxDayMinutes > 0)
-        ? (64.0 * day.cardioMinutes / maxDayMinutes).clamp(6.0, 64.0)
+    final share = (day.cardioMinutes > 0 && maxDayMinutes > 0)
+        ? (day.cardioMinutes / maxDayMinutes).clamp(0.06, 1.0)
         : 0.0;
+    final minutesText = day.cardioMinutes > 0
+        ? '${formatCommaInt(day.cardioMinutes)} min'
+        : 'None';
+    final stepsText = day.steps != null
+        ? '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}'
+        : 'Not typed in';
+
+    final dayStyle = AppTypography.bodyMedium.copyWith(
+      color: isToday ? AppColors.tertiary : AppColors.onSurface,
+      fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
+    );
+    final minutesStyle = AppTypography.bodySmall.copyWith(
+      color: day.cardioMinutes > 0
+          ? AppColors.onSurface
+          : AppColors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final stepsStyle = AppTypography.bodySmall.copyWith(
+      color: day.steps != null
+          ? AppColors.tertiary
+          : AppColors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    final dayWidget = Text(dayTitle, style: dayStyle);
+    final minutesWidget = Text(minutesText, style: minutesStyle);
+    final stepsWidget = Text(stepsText, style: stepsStyle);
+    final barWidget = ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: share,
+        minHeight: 8,
+        backgroundColor: AppColors.surfaceContainerLow,
+        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.tertiary),
+      ),
+    );
 
     return Semantics(
       key: Key('week-day-${day.wireDate}'),
-      button: true,
-      label: formatWeekDaySemanticsLabel(day),
+      button: onTap != null,
+      label: formatWeekDaySemanticsLabel(
+        day,
+        hasSessions: hasSessions,
+        hasSteps: hasSteps,
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
         color: isToday
             ? AppColors.surfaceContainerHighest
             : AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            width: columnWidth,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  dayTitle,
-                  textAlign: TextAlign.center,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: isToday ? AppColors.tertiary : AppColors.onSurface,
-                    fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (hasSessions)
-                  SizedBox(
-                    height: 64,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: day.cardioMinutes > 0
-                          ? Container(
-                              width: 18,
-                              height: barHeight,
-                              decoration: BoxDecoration(
-                                color: AppColors.tertiary,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            )
-                          : Text(
-                              'None',
-                              textAlign: TextAlign.center,
-                              style: AppTypography.bodySmall,
-                            ),
-                    ),
-                  ),
-                if (hasSessions) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    day.cardioMinutes > 0
-                        ? '${formatCommaInt(day.cardioMinutes)} min'
-                        : '0 min',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: day.cardioMinutes > 0
-                          ? AppColors.onSurface
-                          : AppColors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 6),
-                if (hasSteps)
-                  Text(
-                    day.steps != null
-                        ? '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}'
-                        : 'Not typed in',
-                    textAlign: TextAlign.center,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: day.steps != null
-                          ? AppColors.tertiary
-                          : AppColors.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          side: isToday
+              ? BorderSide(color: AppColors.tertiary.withValues(alpha: 0.7))
+              : BorderSide.none,
         ),
-      ),
-    );
-  }
-}
-
-class _WeekDayListRow extends StatelessWidget {
-  final CardioDaySummary day;
-  final DateTime today;
-  final int maxDayMinutes;
-  final bool hasSessions;
-  final bool hasSteps;
-  final VoidCallback onTap;
-
-  const _WeekDayListRow({
-    required this.day,
-    required this.today,
-    required this.maxDayMinutes,
-    required this.hasSessions,
-    required this.hasSteps,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final share = (day.cardioMinutes > 0 && maxDayMinutes > 0)
-        ? (day.cardioMinutes / maxDayMinutes).clamp(0.05, 1.0)
-        : 0.0;
-
-    return Semantics(
-      key: Key('week-day-${day.wireDate}'),
-      button: true,
-      label: formatWeekDaySemanticsLabel(day),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: AppColors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
@@ -536,56 +457,97 @@ class _WeekDayListRow extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    formatDayLabel(day.date, today),
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (hasSessions) ...[
-                    const SizedBox(height: 6),
-                    if (day.cardioMinutes > 0) ...[
-                      Text(
-                        '${formatCommaInt(day.cardioMinutes)} min',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.onSurface,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                  final dayWidth = math.max(
+                    _measureTextWidth(context, dayTitle, dayStyle),
+                    52.0 * textScale,
+                  );
+                  final minutesWidth = hasSessions
+                      ? _measureTextWidth(context, minutesText, minutesStyle)
+                      : 0.0;
+                  final stepsWidth = hasSteps
+                      ? _measureTextWidth(context, stepsText, stepsStyle)
+                      : 0.0;
+
+                  var requiredSingleLine = dayWidth;
+                  if (hasSessions) {
+                    requiredSingleLine += 8 + minutesWidth;
+                    if (day.cardioMinutes > 0) {
+                      requiredSingleLine += 8 + 28; // min bar + gap
+                    }
+                  }
+                  if (hasSteps) {
+                    requiredSingleLine += 10 + stepsWidth;
+                  }
+
+                  final fitsSingleLine =
+                      requiredSingleLine <= constraints.maxWidth;
+
+                  if (fitsSingleLine) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        ConstrainedBox(
+                          constraints: BoxConstraints(minWidth: dayWidth),
+                          child: dayWidget,
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: share,
-                          minHeight: 8,
-                          backgroundColor: AppColors.surfaceContainerHighest,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.tertiary,
-                          ),
+                        if (hasSessions) ...[
+                          const SizedBox(width: 8),
+                          if (day.cardioMinutes > 0) ...[
+                            Expanded(child: barWidget),
+                            const SizedBox(width: 8),
+                          ] else
+                            const Spacer(),
+                          minutesWidget,
+                        ] else
+                          const Spacer(),
+                        if (hasSteps) ...[
+                          const SizedBox(width: 10),
+                          stepsWidget,
+                        ],
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      dayWidget,
+                      if (hasSessions || hasSteps) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (hasSessions)
+                              if (day.cardioMinutes > 0)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: math.min(
+                                        96.0,
+                                        constraints.maxWidth * 0.4,
+                                      ),
+                                      child: barWidget,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    minutesWidget,
+                                  ],
+                                )
+                              else
+                                minutesWidget,
+                            if (hasSteps) stepsWidget,
+                          ],
                         ),
-                      ),
-                    ] else
-                      Text('None', style: AppTypography.bodySmall),
-                  ],
-                  if (hasSteps) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      day.steps != null
-                          ? '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}'
-                          : 'Not typed in',
-                      style: AppTypography.bodySmall.copyWith(
-                        color: day.steps != null
-                            ? AppColors.tertiary
-                            : AppColors.onSurfaceVariant,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ],
+                      ],
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -784,7 +746,13 @@ class _StepsSheetState extends ConsumerState<_StepsSheet> {
       _focusNode.requestFocus();
       return;
     }
-    final count = int.parse(_controller.text.trim());
+    final count = parseStepsInput(_controller.text);
+    if (count == null ||
+        count < CardioLimits.stepsMin ||
+        count > CardioLimits.stepsMax) {
+      _focusNode.requestFocus();
+      return;
+    }
     // Capture controller before async boundary.
     final controller = ref.read(cardioControllerProvider.notifier);
 

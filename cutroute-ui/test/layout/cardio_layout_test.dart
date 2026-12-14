@@ -100,9 +100,45 @@ void main() {
           tester,
           find.byKey(const Key('week-day-2026-12-08')),
         );
-        if (scale > 1.35) {
-          expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+
+        // No horizontal scroller at any text scale; all 7 days stacked oldest-to-newest
+        // inside the Last 7 days card width, Today last, each >= 48 dp.
+        expect(
+          find.byWidgetPredicate(
+            (w) =>
+                w is Scrollable &&
+                (w.axisDirection == AxisDirection.left ||
+                    w.axisDirection == AxisDirection.right),
+          ),
+          findsNothing,
+        );
+        final cardFinder = find
+            .ancestor(
+              of: find.text('Last 7 days'),
+              matching: find.byType(Container),
+            )
+            .first;
+        final cardRect = tester.getRect(cardFinder);
+        double previousTop = -1;
+        for (var d = 8; d <= 14; d++) {
+          final key = Key('week-day-2026-12-${d.toString().padLeft(2, '0')}');
+          final rowFinder = find.byKey(key);
+          expect(rowFinder, findsOneWidget);
+          expectMinTapTarget(tester, rowFinder);
+          final rowRect = tester.getRect(rowFinder);
+          expect(rowRect.left, greaterThanOrEqualTo(cardRect.left));
+          expect(rowRect.right, lessThanOrEqualTo(cardRect.right));
+          expect(rowRect.top, greaterThan(previousTop));
+          previousTop = rowRect.top;
         }
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('week-day-2026-12-14')),
+            matching: find.text('Today'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
       });
 
       testWidgets('steps sheet at ${scale}x', (tester) async {

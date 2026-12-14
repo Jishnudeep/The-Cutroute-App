@@ -544,7 +544,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.byType(MealFormScreen), findsOneWidget);
-        expect(find.text('For Today'), findsOneWidget);
+        expect(find.text('For today'), findsOneWidget);
 
         // Suggested meal type before 11:00 is Breakfast
         final breakfastChip = tester.getSemantics(
@@ -843,7 +843,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Add again'));
         await tester.pumpAndSettle();
-        expect(find.text('For Today'), findsOneWidget);
+        expect(find.text('For today'), findsOneWidget);
 
         await tester.tap(find.text('Save meal'));
         await tester.pumpAndSettle();
@@ -859,7 +859,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Add meal'));
         await tester.pumpAndSettle();
-        expect(find.text('For Yesterday'), findsOneWidget);
+        expect(find.text('For yesterday'), findsOneWidget);
         expect(find.text('Recent meals'), findsOneWidget);
 
         await tester.tap(find.textContaining('Meal 5'));
@@ -1280,6 +1280,67 @@ void main() {
 
         expect(find.text('User B Salad'), findsOneWidget);
         expect(find.text('User A Steak'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'signing out clears nutrition day state before user B loads: nothing of A is shown while B is held or after B fails',
+      (tester) async {
+        await pumpNutritionApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              meals: [
+                _mealJson(
+                  id: 'm-a',
+                  name: 'User A Steak',
+                  calories: 700,
+                  date: '2026-12-14',
+                ),
+              ],
+            ),
+            FakeUser(email: 'b@example.com', accessToken: 'tok-b'),
+          ],
+        );
+        expect(find.text('User A Steak'), findsOneWidget);
+
+        // Sign out A
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Profile and settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+
+        // Sign in B and hold Nutrition load for Today before opening Nutrition tab
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+
+        final holdB = Completer<void>();
+        backend.holdMealsByDate['2026-12-14'] = holdB;
+
+        await tester.tap(find.text('Nutrition'));
+        await tester.pump();
+        await tester.pump();
+
+        // While B is held, none of A's meals are shown
+        expect(find.text('User A Steak'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+        // After B fails, still none of A's meals are shown
+        backend.failMealsGet = true;
+        holdB.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('User A Steak'), findsNothing);
+        expect(find.text('Try again'), findsWidgets);
       },
     );
   });

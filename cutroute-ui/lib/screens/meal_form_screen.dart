@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
@@ -50,6 +51,8 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   final _fatFocus = FocusNode();
   final _fiberFocus = FocusNode();
   final _mealTypeKey = GlobalKey();
+  final _estimateFeedbackKey = GlobalKey();
+  final _scrollController = ScrollController();
 
   late final NutritionDayController _dayController = ref.read(
     nutritionDayControllerProvider.notifier,
@@ -161,6 +164,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     _estimateCancelToken = null;
     _hintTimer?.cancel();
     _hintTimer = null;
+    _scrollController.dispose();
     _nameController.dispose();
     _caloriesController.dispose();
     _proteinController.dispose();
@@ -331,6 +335,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
             _estimateError =
                 "CutRoute can't use the camera. Allow it in your phone's settings, or choose a photo.";
           });
+          _scrollEstimateFeedbackIntoView();
         }
         return;
       } catch (e) {
@@ -339,6 +344,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           setState(() {
             _estimateError = "Couldn't open that photo. Try another one.";
           });
+          _scrollEstimateFeedbackIntoView();
         }
         return;
       }
@@ -349,6 +355,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         setState(() {
           _estimateError = 'That photo is too large. Try another one.';
         });
+        _scrollEstimateFeedbackIntoView();
         return;
       }
       final mimeType = detectImageMimeType(bytes);
@@ -357,6 +364,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           _estimateError =
               "That kind of picture isn't supported. Try another one.";
         });
+        _scrollEstimateFeedbackIntoView();
         return;
       }
 
@@ -397,6 +405,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _isEstimating = true;
       _estimateError = null;
     });
+    _scrollEstimateFeedbackIntoView();
 
     final MealEstimate estimate;
     try {
@@ -416,10 +425,11 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         _estimateCancelToken = null;
         _estimateError = estimateErrorMessage(e);
       });
+      _scrollEstimateFeedbackIntoView();
       return;
     }
 
-    if (!mounted || seq != _estimateSeq) return;
+    if (!mounted || seq != _estimateSeq || _isSaving) return;
     setState(() {
       _isEstimating = false;
       _estimateCancelToken = null;
@@ -427,7 +437,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
     if (_hasAnyNumericValue) {
       final replace = await _showReplaceNumbersDialog();
-      if (!mounted || seq != _estimateSeq || !replace) return;
+      if (!mounted || seq != _estimateSeq || _isSaving || !replace) return;
     }
 
     setState(() {
@@ -452,6 +462,53 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _appliedEstimate = estimate;
       _estimateError = null;
       _commitHintImmediately();
+    });
+    _scrollEstimateFeedbackIntoView();
+  }
+
+  void _scrollEstimateFeedbackIntoView() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final ctx = _estimateFeedbackKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      final renderObject = ctx.findRenderObject();
+      if (renderObject == null || !renderObject.attached) return;
+      if (!_scrollController.hasClients) return;
+
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 200),
+          alignment: 0.0,
+        );
+        return;
+      }
+      final position = _scrollController.position;
+      final revealTop = viewport.getOffsetToReveal(renderObject, 0.0).offset;
+      final revealBottom = viewport.getOffsetToReveal(renderObject, 1.0).offset;
+      final pixels = position.pixels;
+
+      final double target;
+      if (revealBottom > revealTop) {
+        if (pixels >= revealTop - 1 && pixels <= revealTop + 1) return;
+        target = revealTop;
+      } else if (pixels < revealBottom - 1) {
+        target = revealBottom;
+      } else if (pixels > revealTop + 1) {
+        target = revealTop;
+      } else {
+        return;
+      }
+      final clamped = target.clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      _scrollController.animateTo(
+        clamped,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
     });
   }
 
@@ -680,7 +737,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   @override
   Widget build(BuildContext context) {
     final today = stripTime(ref.watch(nutritionClockProvider)());
-    final dayLabel = formatDayLabel(_targetDate, today);
+    final forDayLabel = formatForDayLabel(_targetDate, today);
     final showRecents =
         !_isEdit && _nameController.text.trim().isEmpty && _recents.isNotEmpty;
     final hint = _displayedHint;
@@ -728,110 +785,18 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                 children: [
                   Expanded(
                     child: SingleChildScrollView(
+                      controller: _scrollController,
                       padding: const EdgeInsets.all(20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'For $dayLabel',
+                            forDayLabel,
                             style: AppTypography.titleMedium.copyWith(
                               color: AppColors.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 16),
-                          if (_canEstimate) ...[
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 8,
-                              children: [
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                    foregroundColor: AppColors.secondary,
-                                    side: const BorderSide(
-                                      color: AppColors.outline,
-                                    ),
-                                  ),
-                                  onPressed: _estimateBusy
-                                      ? null
-                                      : () => _estimateFromPhoto(
-                                          MealImageSource.camera,
-                                        ),
-                                  icon: const Icon(Icons.photo_camera_outlined),
-                                  label: const Text('Take a photo'),
-                                ),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                    foregroundColor: AppColors.secondary,
-                                    side: const BorderSide(
-                                      color: AppColors.outline,
-                                    ),
-                                  ),
-                                  onPressed: _estimateBusy
-                                      ? null
-                                      : () => _estimateFromPhoto(
-                                          MealImageSource.gallery,
-                                        ),
-                                  icon: const Icon(
-                                    Icons.photo_library_outlined,
-                                  ),
-                                  label: const Text('Choose a photo'),
-                                ),
-                              ],
-                            ),
-                            if (_isEstimating) ...[
-                              const SizedBox(height: 12),
-                              KineticCard(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 10,
-                                ),
-                                child: Wrap(
-                                  alignment: WrapAlignment.spaceBetween,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  spacing: 12,
-                                  runSpacing: 4,
-                                  children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: AppColors.secondary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Text(
-                                          'Estimating...',
-                                          style: AppTypography.bodyMedium,
-                                        ),
-                                      ],
-                                    ),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        minimumSize: const Size(48, 48),
-                                      ),
-                                      onPressed: _cancelEstimate,
-                                      child: const Text('Cancel'),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            if (_estimateError != null) ...[
-                              const SizedBox(height: 12),
-                              ErrorBanner(_estimateError!),
-                            ],
-                            if (_appliedEstimate != null) ...[
-                              const SizedBox(height: 12),
-                              _EstimateSummaryCard(estimate: _appliedEstimate!),
-                            ],
-                            const SizedBox(height: 16),
-                          ],
                           if (showRecents) ...[
                             Text(
                               'Recent meals',
@@ -855,7 +820,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                     side: const BorderSide(
                                       color: AppColors.outline,
                                     ),
-                                    onPressed: () => _applyRecent(recent),
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () => _applyRecent(recent),
                                   ),
                               ],
                             ),
@@ -924,31 +891,133 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                           ),
                           if (_canEstimate) ...[
                             const SizedBox(height: 10),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  foregroundColor: AppColors.secondary,
-                                  side: const BorderSide(
-                                    color: AppColors.outline,
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              children: [
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    foregroundColor: AppColors.secondary,
+                                    side: const BorderSide(
+                                      color: AppColors.outline,
+                                    ),
+                                  ),
+                                  onPressed:
+                                      (!_estimateBusy &&
+                                          _nameController.text
+                                              .trim()
+                                              .isNotEmpty)
+                                      ? _estimateFromDescription
+                                      : null,
+                                  icon: const Icon(Icons.auto_awesome_outlined),
+                                  label: const Text(
+                                    'Estimate from this description',
                                   ),
                                 ),
-                                onPressed:
-                                    (!_estimateBusy &&
-                                        _nameController.text.trim().isNotEmpty)
-                                    ? _estimateFromDescription
-                                    : null,
-                                icon: const Icon(Icons.auto_awesome_outlined),
-                                label: const Text(
-                                  'Estimate from this description',
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    foregroundColor: AppColors.secondary,
+                                    side: const BorderSide(
+                                      color: AppColors.outline,
+                                    ),
+                                  ),
+                                  onPressed: _estimateBusy
+                                      ? null
+                                      : () => _estimateFromPhoto(
+                                          MealImageSource.camera,
+                                        ),
+                                  icon: const Icon(Icons.photo_camera_outlined),
+                                  label: const Text('Take a photo'),
                                 ),
-                              ),
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(48, 48),
+                                    foregroundColor: AppColors.secondary,
+                                    side: const BorderSide(
+                                      color: AppColors.outline,
+                                    ),
+                                  ),
+                                  onPressed: _estimateBusy
+                                      ? null
+                                      : () => _estimateFromPhoto(
+                                          MealImageSource.gallery,
+                                        ),
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                  ),
+                                  label: const Text('Choose a photo'),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 6),
                             Text(
                               'Your description is sent to Google for the estimate.',
                               style: AppTypography.bodySmall,
+                            ),
+                            KeyedSubtree(
+                              key: _estimateFeedbackKey,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (_isEstimating) ...[
+                                    const SizedBox(height: 12),
+                                    KineticCard(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 10,
+                                      ),
+                                      child: Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        spacing: 12,
+                                        runSpacing: 4,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                      strokeWidth: 2,
+                                                      color:
+                                                          AppColors.secondary,
+                                                    ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Text(
+                                                'Estimating...',
+                                                style: AppTypography.bodyMedium,
+                                              ),
+                                            ],
+                                          ),
+                                          TextButton(
+                                            style: TextButton.styleFrom(
+                                              minimumSize: const Size(48, 48),
+                                            ),
+                                            onPressed: _cancelEstimate,
+                                            child: const Text('Cancel'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                  if (_estimateError != null) ...[
+                                    const SizedBox(height: 12),
+                                    ErrorBanner(_estimateError!),
+                                  ],
+                                  if (_appliedEstimate != null) ...[
+                                    const SizedBox(height: 12),
+                                    _EstimateSummaryCard(
+                                      estimate: _appliedEstimate!,
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ],
                           const SizedBox(height: 14),

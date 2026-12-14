@@ -46,8 +46,23 @@ String? validateCardioCalories(String? text) {
   return null;
 }
 
+/// Reads a whole non-negative step count, accepting plain digits ("8420") or
+/// correctly grouped thousands commas ("8,420", "100,000"). Rejects malformed
+/// commas such as "84,20" or "8,42".
+int? parseStepsInput(String? text) {
+  final trimmed = (text ?? '').trim();
+  if (trimmed.isEmpty) return null;
+  if (RegExp(r'^\d+$').hasMatch(trimmed)) {
+    return int.tryParse(trimmed);
+  }
+  if (RegExp(r'^[1-9]\d{0,2}(,\d{3})+$').hasMatch(trimmed)) {
+    return int.tryParse(trimmed.replaceAll(',', ''));
+  }
+  return null;
+}
+
 String? validateSteps(String? text) {
-  final value = parseWholeNumber(text);
+  final value = parseStepsInput(text);
   if (value == null ||
       value < CardioLimits.stepsMin ||
       value > CardioLimits.stepsMax) {

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/cardio/cardio_logic.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
+import 'package:cutroute/features/cardio/cardio_validation.dart';
 
 CardioSession _session({
   String id = 's1',
@@ -285,6 +286,34 @@ void main() {
           ),
           'Thursday 10 December: 1 minute, 0 steps',
         );
+        expect(
+          formatWeekDaySemanticsLabel(
+            CardioDaySummary(
+              date: DateTime(2026, 12, 8),
+              wireDate: '2026-12-08',
+              cardioMinutes: 30,
+              sessionCount: 1,
+              steps: null,
+            ),
+            hasSessions: true,
+            hasSteps: false,
+          ),
+          'Tuesday 8 December: 30 minutes',
+        );
+        expect(
+          formatWeekDaySemanticsLabel(
+            CardioDaySummary(
+              date: DateTime(2026, 12, 9),
+              wireDate: '2026-12-09',
+              cardioMinutes: 0,
+              sessionCount: 0,
+              steps: 8420,
+            ),
+            hasSessions: false,
+            hasSteps: true,
+          ),
+          'Wednesday 9 December: 8,420 steps',
+        );
       },
     );
 
@@ -293,8 +322,11 @@ void main() {
       () {
         expect(formatWeekMinutesSummary(90, 3), '90 minutes in 3 sessions');
         expect(formatWeekMinutesSummary(1, 1), '1 minute in 1 session');
+        expect(formatWeekMinutesSummary(0, 0), 'No sessions in these 7 days.');
         expect(formatWeekStepsSummary(24310, 4), '24,310 steps over 4 days');
         expect(formatWeekStepsSummary(1, 1), '1 step over 1 day');
+        expect(formatWeekStepsSummary(0, 1), '0 steps over 1 day');
+        expect(formatWeekStepsSummary(0, 0), 'No steps typed in.');
         expect(
           formatWeekCaloriesCopy(caloriesTotal: 420, sessionCount: 2),
           "Calories burned: 420 kcal (from the 2 sessions where you entered them). This doesn't change your food allowance.",
@@ -306,6 +338,42 @@ void main() {
         expect(
           formatWeekCaloriesCopy(caloriesTotal: 0, sessionCount: 0),
           isNull,
+        );
+      },
+    );
+
+    test(
+      'validateSteps accepts valid thousands commas and rejects malformed commas',
+      () {
+        expect(validateSteps('8,420'), isNull);
+        expect(validateSteps('100,000'), isNull);
+        expect(validateSteps('0'), isNull);
+        expect(validateSteps('84,20'), isNotNull);
+        expect(validateSteps('8,42'), isNotNull);
+        expect(validateSteps('100,001'), isNotNull);
+        expect(validateSteps(',8420'), isNotNull);
+        expect(validateSteps('8420,'), isNotNull);
+        expect(parseStepsInput('8,420'), 8420);
+        expect(parseStepsInput('100,000'), 100000);
+        expect(parseStepsInput('84,20'), isNull);
+        expect(parseStepsInput('8,42'), isNull);
+      },
+    );
+
+    test(
+      'recentCardioWindowStart and formatForDayLabel handle dates and copy',
+      () {
+        final today = DateTime(2026, 12, 14);
+        expect(recentCardioWindowDays, 30);
+        expect(recentCardioWindowStart(today), DateTime(2026, 11, 15));
+        expect(formatForDayLabel(today, today), 'For today');
+        expect(
+          formatForDayLabel(DateTime(2026, 12, 13), today),
+          'For yesterday',
+        );
+        expect(
+          formatForDayLabel(DateTime(2026, 12, 10), today),
+          'For Thursday 10 December',
         );
       },
     );

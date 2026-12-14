@@ -83,15 +83,26 @@ class CardioController extends Notifier<CardioState> {
   int _stepsSeq = 0;
   int _sessionsSeq = 0;
   bool _pendingInitialLoad = false;
+  bool _active = false;
+  int _buildGen = 0;
+
+  bool get _isMounted => ref.mounted && _active;
 
   @override
   CardioState build() {
+    final gen = ++_buildGen;
+    _active = true;
+    ref.onDispose(() {
+      if (_buildGen == gen) {
+        _active = false;
+      }
+    });
     _stepsSeq = 0;
     _sessionsSeq = 0;
     final today = stripTime(ref.read(cardioClockProvider)());
     _pendingInitialLoad = true;
     Future.microtask(() {
-      if (!ref.mounted) return;
+      if (!_isMounted) return;
       if (_pendingInitialLoad) {
         _pendingInitialLoad = false;
         loadAll();
@@ -101,6 +112,7 @@ class CardioController extends Notifier<CardioState> {
   }
 
   Future<void> onTabEntered() async {
+    if (!_isMounted) return;
     final nowToday = stripTime(ref.read(cardioClockProvider)());
     if (_pendingInitialLoad) {
       if (nowToday == state.today) {
@@ -116,18 +128,23 @@ class CardioController extends Notifier<CardioState> {
   }
 
   Future<void> syncClockIfNeeded() async {
+    if (!_isMounted) return;
     final nowToday = stripTime(ref.read(cardioClockProvider)());
     if (nowToday == state.today) return;
     _pendingInitialLoad = false;
     await loadAll(todayOverride: nowToday);
   }
 
-  Future<void> refresh() => loadAll(keepExisting: true);
+  Future<void> refresh() {
+    if (!_isMounted) return Future<void>.value();
+    return loadAll(keepExisting: true);
+  }
 
   Future<void> loadAll({
     DateTime? todayOverride,
     bool keepExisting = false,
   }) async {
+    if (!_isMounted) return;
     _pendingInitialLoad = false;
     final targetToday =
         todayOverride ?? stripTime(ref.read(cardioClockProvider)());
@@ -146,6 +163,7 @@ class CardioController extends Notifier<CardioState> {
   }
 
   Future<void> loadSteps({DateTime? today, bool keepExisting = false}) async {
+    if (!_isMounted) return;
     final targetToday = today ?? state.today;
     final seq = ++_stepsSeq;
     final repo = ref.read(cardioRepositoryProvider);
@@ -160,7 +178,7 @@ class CardioController extends Notifier<CardioState> {
 
     try {
       final result = await repo.listSteps(days: 8);
-      if (!ref.mounted || seq != _stepsSeq || state.today != targetToday) {
+      if (!_isMounted || seq != _stepsSeq || state.today != targetToday) {
         return;
       }
       state = state.copyWith(
@@ -171,7 +189,7 @@ class CardioController extends Notifier<CardioState> {
       );
     } catch (e) {
       debugPrint('Failed to load steps: $e');
-      if (!ref.mounted || seq != _stepsSeq || state.today != targetToday) {
+      if (!_isMounted || seq != _stepsSeq || state.today != targetToday) {
         return;
       }
       state = state.copyWith(
@@ -186,6 +204,7 @@ class CardioController extends Notifier<CardioState> {
     DateTime? today,
     bool keepExisting = false,
   }) async {
+    if (!_isMounted) return;
     final targetToday = today ?? state.today;
     final seq = ++_sessionsSeq;
     final repo = ref.read(cardioRepositoryProvider);
@@ -201,8 +220,8 @@ class CardioController extends Notifier<CardioState> {
     );
 
     try {
-      final result = await repo.listSessions(days: 31);
-      if (!ref.mounted || seq != _sessionsSeq || state.today != targetToday) {
+      final result = await repo.listSessions(days: recentCardioWindowDays + 1);
+      if (!_isMounted || seq != _sessionsSeq || state.today != targetToday) {
         return;
       }
       state = state.copyWith(
@@ -213,7 +232,7 @@ class CardioController extends Notifier<CardioState> {
       );
     } catch (e) {
       debugPrint('Failed to load cardio sessions: $e');
-      if (!ref.mounted || seq != _sessionsSeq || state.today != targetToday) {
+      if (!_isMounted || seq != _sessionsSeq || state.today != targetToday) {
         return;
       }
       if (canKeep) {
@@ -233,16 +252,20 @@ class CardioController extends Notifier<CardioState> {
     }
   }
 
-  Future<void> refreshSessions() => loadSessions(keepExisting: true);
+  Future<void> refreshSessions() {
+    if (!_isMounted) return Future<void>.value();
+    return loadSessions(keepExisting: true);
+  }
 
   Future<void> saveSteps({
     required int stepCount,
     required DateTime day,
   }) async {
+    if (!_isMounted) return;
     final repo = ref.read(cardioRepositoryProvider);
     final wireDate = formatWireDate(stripTime(day));
     final saved = await repo.saveSteps(stepCount: stepCount, date: wireDate);
-    if (!ref.mounted) return;
+    if (!_isMounted) return;
     final current = state.steps;
     if (current != null) {
       final updated = [
@@ -256,6 +279,7 @@ class CardioController extends Notifier<CardioState> {
   }
 
   Future<void> deleteSession(CardioSession session) async {
+    if (!_isMounted) return;
     state = state.copyWith(
       sessionsActionError: null,
       canRetrySessionsActionError: false,
@@ -265,7 +289,7 @@ class CardioController extends Notifier<CardioState> {
       await repo.deleteSession(session.id);
     } on ApiException catch (e) {
       if (e.statusCode != 404) {
-        if (ref.mounted) {
+        if (_isMounted) {
           state = state.copyWith(
             sessionsActionError: e,
             canRetrySessionsActionError: false,
@@ -274,7 +298,7 @@ class CardioController extends Notifier<CardioState> {
         return;
       }
     } catch (e) {
-      if (ref.mounted) {
+      if (_isMounted) {
         state = state.copyWith(
           sessionsActionError: e,
           canRetrySessionsActionError: false,
@@ -282,7 +306,7 @@ class CardioController extends Notifier<CardioState> {
       }
       return;
     }
-    if (!ref.mounted) return;
+    if (!_isMounted) return;
     await loadSessions(today: state.today, keepExisting: true);
   }
 }

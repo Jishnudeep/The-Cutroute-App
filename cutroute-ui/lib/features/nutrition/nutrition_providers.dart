@@ -107,16 +107,27 @@ const Object _sentinel = Object();
 class NutritionDayController extends Notifier<NutritionDayState> {
   int _requestSeq = 0;
   String? _pendingInitialWireDate;
+  bool _active = false;
+  int _buildGen = 0;
+
+  bool get _isMounted => ref.mounted && _active;
 
   @override
   NutritionDayState build() {
+    final gen = ++_buildGen;
+    _active = true;
+    ref.onDispose(() {
+      if (_buildGen == gen) {
+        _active = false;
+      }
+    });
     _requestSeq = 0;
     final dateNotifier = ref.read(selectedNutritionDateProvider.notifier);
     dateNotifier.syncWithClock();
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
     _pendingInitialWireDate = wireDate;
     Future.microtask(() {
-      if (!ref.mounted) return;
+      if (!_isMounted) return;
       if (_pendingInitialWireDate == wireDate) {
         _pendingInitialWireDate = null;
         loadDay(wireDate);
@@ -126,6 +137,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> onTabEntered() async {
+    if (!_isMounted) return;
     final dateNotifier = ref.read(selectedNutritionDateProvider.notifier);
     final movedToNewToday = dateNotifier.syncWithClock();
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
@@ -143,6 +155,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> syncClockIfNeeded() async {
+    if (!_isMounted) return;
     final movedToNewToday = ref
         .read(selectedNutritionDateProvider.notifier)
         .syncWithClock();
@@ -153,6 +166,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> loadDay(String wireDate, {bool keepExisting = false}) async {
+    if (!_isMounted) return;
     _pendingInitialWireDate = null;
     final seq = ++_requestSeq;
     final repo = ref.read(mealRepositoryProvider);
@@ -173,7 +187,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
         repo.listForDate(wireDate),
         repo.summaryForDate(wireDate),
       ]);
-      if (!ref.mounted || seq != _requestSeq) return;
+      if (!_isMounted || seq != _requestSeq) return;
       state = NutritionDayState(
         date: wireDate,
         meals: results[0] as List<Meal>,
@@ -181,7 +195,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
       );
     } catch (e) {
       debugPrint('Failed to load nutrition day $wireDate: $e');
-      if (!ref.mounted || seq != _requestSeq) return;
+      if (!_isMounted || seq != _requestSeq) return;
       if (canKeep) {
         state = state.copyWith(
           isLoading: false,
@@ -200,23 +214,27 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> selectDate(DateTime day) {
+    if (!_isMounted) return Future<void>.value();
     ref.read(selectedNutritionDateProvider.notifier).select(day);
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
     return loadDay(wireDate);
   }
 
   Future<void> stepDay(int delta) {
+    if (!_isMounted) return Future<void>.value();
     ref.read(selectedNutritionDateProvider.notifier).step(delta);
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
     return loadDay(wireDate);
   }
 
   Future<void> refresh() {
+    if (!_isMounted) return Future<void>.value();
     final wireDate = formatWireDate(ref.read(selectedNutritionDateProvider));
     return loadDay(wireDate, keepExisting: true);
   }
 
   Future<void> refreshForDate(DateTime targetDate) {
+    if (!_isMounted) return Future<void>.value();
     final current = stripTime(ref.read(selectedNutritionDateProvider));
     final target = stripTime(targetDate);
     final wireDate = formatWireDate(target);
@@ -228,24 +246,25 @@ class NutritionDayController extends Notifier<NutritionDayState> {
   }
 
   Future<void> deleteMeal(Meal meal) async {
+    if (!_isMounted) return;
     state = state.copyWith(actionError: null, canRetryActionError: false);
     final repo = ref.read(mealRepositoryProvider);
     try {
       await repo.delete(meal.id);
     } on ApiException catch (e) {
       if (e.statusCode != 404) {
-        if (ref.mounted) {
+        if (_isMounted) {
           state = state.copyWith(actionError: e, canRetryActionError: false);
         }
         return;
       }
     } catch (e) {
-      if (ref.mounted) {
+      if (_isMounted) {
         state = state.copyWith(actionError: e, canRetryActionError: false);
       }
       return;
     }
-    if (!ref.mounted) return;
+    if (!_isMounted) return;
     await refresh();
   }
 }

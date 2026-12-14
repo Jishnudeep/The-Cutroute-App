@@ -125,6 +125,12 @@ CardioWeekSummary buildCardioWeekSummary({
   );
 }
 
+/// Number of calendar days shown in "Recent sessions" (today and the 29 days before it).
+const int recentCardioWindowDays = 30;
+
+DateTime recentCardioWindowStart(DateTime today) =>
+    stepCalendarDay(stripTime(today), -(recentCardioWindowDays - 1));
+
 /// Filters sessions to the last 30 calendar days on the phone's clock
 /// (`today - 29` through `today`), ordered newest first.
 List<CardioSession> filterRecentSessions(
@@ -132,7 +138,7 @@ List<CardioSession> filterRecentSessions(
   DateTime today,
 ) {
   final normalizedToday = stripTime(today);
-  final start = stepCalendarDay(normalizedToday, -29);
+  final start = recentCardioWindowStart(normalizedToday);
   final filtered = <CardioSession>[];
   for (final s in sessions) {
     final parsed = _tryParseWireDate(s.date);
@@ -178,23 +184,38 @@ String formatDistanceKm(double km) {
   return twoDecimals;
 }
 
-String formatWeekDaySemanticsLabel(CardioDaySummary day) {
+String formatWeekDaySemanticsLabel(
+  CardioDaySummary day, {
+  bool hasSessions = true,
+  bool hasSteps = true,
+}) {
   final datePart = formatFullDayName(day.date);
-  final minutesPart = day.cardioMinutes == 0
-      ? 'no cardio'
-      : '${formatCommaInt(day.cardioMinutes)} ${day.cardioMinutes == 1 ? 'minute' : 'minutes'}';
-  final stepsPart = day.steps == null
-      ? 'steps not typed in'
-      : '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}';
-  return '$datePart: $minutesPart, $stepsPart';
+  final parts = <String>[
+    if (hasSessions)
+      day.cardioMinutes == 0
+          ? 'no cardio'
+          : '${formatCommaInt(day.cardioMinutes)} ${day.cardioMinutes == 1 ? 'minute' : 'minutes'}',
+    if (hasSteps)
+      day.steps == null
+          ? 'steps not typed in'
+          : '${formatCommaInt(day.steps!)} ${day.steps == 1 ? 'step' : 'steps'}',
+  ];
+  if (parts.isEmpty) return datePart;
+  return '$datePart: ${parts.join(', ')}';
 }
 
 String formatWeekMinutesSummary(int totalMinutes, int totalSessions) {
+  if (totalSessions == 0) {
+    return 'No sessions in these 7 days.';
+  }
   final minsWord = totalMinutes == 1 ? 'minute' : 'minutes';
   return '${formatCommaInt(totalMinutes)} $minsWord in ${pluralize(totalSessions, 'session')}';
 }
 
 String formatWeekStepsSummary(int totalSteps, int daysEntered) {
+  if (daysEntered == 0) {
+    return 'No steps typed in.';
+  }
   final stepsWord = totalSteps == 1 ? 'step' : 'steps';
   return '${formatCommaInt(totalSteps)} $stepsWord over ${pluralize(daysEntered, 'day')}';
 }

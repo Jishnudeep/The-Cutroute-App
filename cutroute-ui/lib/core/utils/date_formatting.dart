@@ -74,6 +74,13 @@ String formatDayLabel(DateTime day, DateTime today) {
   return base;
 }
 
+String formatForDayLabel(DateTime day, DateTime today) {
+  final label = formatDayLabel(day, today);
+  if (label == 'Today') return 'For today';
+  if (label == 'Yesterday') return 'For yesterday';
+  return 'For $label';
+}
+
 String formatCommaInt(int value) {
   final negative = value < 0;
   final digits = value.abs().toString();

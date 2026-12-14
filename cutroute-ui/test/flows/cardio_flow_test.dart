@@ -113,9 +113,10 @@ void main() {
         expect(find.text('Cardio'), findsWidgets);
         expect(find.text('No steps typed in for today.'), findsOneWidget);
         expect(find.text('Add steps'), findsOneWidget);
-        expect(find.text('0 minutes in 0 sessions'), findsOneWidget);
-        expect(find.text('0 steps over 0 days'), findsOneWidget);
+        expect(find.text('No sessions in these 7 days.'), findsOneWidget);
+        expect(find.text('No steps typed in.'), findsOneWidget);
         expect(find.text('None'), findsNWidgets(7));
+        expect(find.text('0 min'), findsNothing);
         expect(find.text('Not typed in'), findsNWidgets(7));
         expect(find.textContaining('Calories burned:'), findsNothing);
         expect(
@@ -162,12 +163,18 @@ void main() {
         expect(find.text('Enter steps from 0 to 100,000.'), findsOneWidget);
         expect(FocusManager.instance.primaryFocus?.context?.widget, isNotNull);
 
-        // Failure keeps sheet open with typed number
-        backend.failStepsSave = true;
-        await tester.enterText(find.byType(TextField).last, '8420');
+        // Failure keeps sheet open with typed number (comma-formatted thousands accepted)
+        await tester.enterText(find.byType(TextField).last, '8,42');
         await tester.tap(find.text('Save'));
         await tester.pumpAndSettle();
-        expect(find.text('8420'), findsOneWidget);
+        expect(find.text('Enter steps from 0 to 100,000.'), findsOneWidget);
+        expect(backend.stepsSaveBodies, isEmpty);
+
+        backend.failStepsSave = true;
+        await tester.enterText(find.byType(TextField).last, '8,420');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(find.text('8,420'), findsOneWidget);
         expect(
           find.text(
             'Something went wrong on our side. Please try again in a moment.',
@@ -175,7 +182,7 @@ void main() {
           findsOneWidget,
         );
 
-        // While saving, sheet cannot be dismissed by tapping scrim
+        // While saving, sheet cannot be dismissed by tapping scrim or dragging down
         backend.failStepsSave = false;
         final holdSave = Completer<void>();
         backend.holdStepsSave = holdSave;
@@ -191,6 +198,11 @@ void main() {
           ),
           findsOneWidget,
         );
+
+        // Drag sheet down while saving -> sheet stays open
+        await tester.drag(find.text('Steps for Today'), const Offset(0, 400));
+        await tester.pump();
+        expect(find.text('Steps for Today'), findsOneWidget);
 
         holdSave.complete();
         await tester.pumpAndSettle();
@@ -736,6 +748,185 @@ void main() {
         expect(find.text('Cycling, 60 min'), findsOneWidget);
         expect(find.text('7,777 steps'), findsNothing);
         expect(find.text('Running, 35 min'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'when steps fail to load and sessions succeed, day labels omit steps and rows are not tappable; when sessions fail, labels omit cardio',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        await pumpCardioApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              cardioSessions: [
+                _sessionJson(id: 's1', durationMinutes: 30, date: '2026-12-14'),
+              ],
+              steps: [
+                _stepJson(id: 'st1', date: '2026-12-14', stepCount: 4200),
+              ],
+            ),
+          ],
+        );
+
+        // Reload with steps failing and sessions succeeding -> steps omitted from label, row not tappable
+        backend.failStepsGet = true;
+        container.invalidate(cardioControllerProvider);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel('Monday 14 December: 30 minutes'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(
+            'Monday 14 December: 30 minutes, steps not typed in',
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('week-day-2026-12-08')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Steps for'), findsNothing);
+
+        // Reload with sessions failing and steps succeeding -> cardio omitted from label, row opens steps sheet
+        backend.failStepsGet = false;
+        backend.failCardioSessionsGet = true;
+        container.invalidate(cardioControllerProvider);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel('Monday 14 December: 4,200 steps'),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel('Monday 14 December: no cardio, 4,200 steps'),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const Key('week-day-2026-12-08')));
+        await tester.pumpAndSettle();
+        expect(find.text('Steps for Tuesday 8 December'), findsOneWidget);
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'signing out clears cardio state before user B loads: nothing of A is shown while B is held or after B fails',
+      (tester) async {
+        await pumpCardioApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              cardioSessions: [
+                _sessionJson(
+                  id: 'sa',
+                  activityType: 'running',
+                  durationMinutes: 35,
+                  date: '2026-12-14',
+                ),
+              ],
+              steps: [
+                _stepJson(id: 'sta', date: '2026-12-14', stepCount: 7777),
+              ],
+            ),
+            FakeUser(email: 'b@example.com', accessToken: 'tok-b'),
+          ],
+        );
+        expect(find.text('7,777 steps'), findsAtLeastNWidgets(1));
+        expect(find.text('Running, 35 min'), findsOneWidget);
+
+        // Sign out A
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Profile and settings'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+
+        // Sign in B, hold Cardio endpoints before entering Cardio tab
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.ensureVisible(find.text('Sign In'));
+        await tester.tap(find.text('Sign In'));
+        await tester.pumpAndSettle();
+
+        final holdSteps = Completer<void>();
+        final holdSessions = Completer<void>();
+        backend.holdStepsGet = holdSteps;
+        backend.holdCardioSessionsGet = holdSessions;
+
+        await tester.tap(find.text('Cardio'));
+        await tester.pump();
+        await tester.pump();
+
+        // While B is held, none of A's steps or sessions are visible
+        expect(find.text('7,777 steps'), findsNothing);
+        expect(find.text('Running, 35 min'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsWidgets);
+
+        // After B fails, still none of A's data is shown
+        backend.failStepsGet = true;
+        backend.failCardioSessionsGet = true;
+        holdSteps.complete();
+        holdSessions.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.text('7,777 steps'), findsNothing);
+        expect(find.text('Running, 35 min'), findsNothing);
+        expect(find.text('Try again'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'Change day is disabled while saving session, and firstDate is today minus 29',
+      (tester) async {
+        await pumpCardioApp(tester);
+        await tester.tap(find.text('Log a session'));
+        await tester.pumpAndSettle();
+
+        // Verify date picker stops at today - 29 (2026-11-15 when today is 2026-12-14)
+        await tester.tap(find.text('Change day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Previous month'));
+        await tester.pumpAndSettle();
+        // 14 Nov 2026 is outside the 30-day window -> tapping it does not select it; 15 Nov is first allowed day
+        await tester.tap(find.text('14'));
+        await tester.pump();
+        await tester.tap(find.text('15'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('Day: Sunday 15 November'), findsOneWidget);
+
+        // Hold save and verify Change day cannot open a picker over the saving form
+        await tester.tap(find.text('Walking'));
+        await tester.tap(find.text('Low'));
+        await tester.enterText(find.byType(TextField).at(0), '25');
+        final holdSave = Completer<void>();
+        backend.holdCardioCreate = holdSave;
+        await tester.ensureVisible(find.text('Save session'));
+        await tester.tap(find.text('Save session'));
+        await tester.pump();
+
+        final changeDayBtn = tester.widget<OutlinedButton>(
+          find.widgetWithText(OutlinedButton, 'Change day'),
+        );
+        expect(changeDayBtn.onPressed, isNull);
+        await tester.ensureVisible(find.text('Change day'));
+        await tester.tap(find.text('Change day'), warnIfMissed: false);
+        await tester.pump();
+        expect(find.byType(DatePickerDialog), findsNothing);
+
+        holdSave.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(CardioTrackingScreen), findsOneWidget);
+        expect(find.text('Walking, 25 min'), findsOneWidget);
       },
     );
   });

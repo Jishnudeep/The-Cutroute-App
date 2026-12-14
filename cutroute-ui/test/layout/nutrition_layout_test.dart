@@ -357,6 +357,7 @@ void main() {
           find.widgetWithText(OutlinedButton, 'Estimate from this description'),
         );
 
+        await tester.ensureVisible(find.text('Take a photo'));
         await tester.tap(find.text('Take a photo'));
         await tester.pumpAndSettle();
 
@@ -384,6 +385,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await tester.ensureVisible(find.text('Take a photo'));
         await tester.tap(find.text('Take a photo'));
         await tester.pumpAndSettle();
 

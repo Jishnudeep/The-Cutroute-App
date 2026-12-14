@@ -92,11 +92,12 @@ class _CardioSessionFormScreenState
       (_submitted && _intensity == null) ? 'Choose an intensity.' : null;
 
   Future<void> _pickDate() async {
+    if (_isSaving) return;
     final today = stripTime(ref.read(cardioClockProvider)());
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate.isAfter(today) ? today : _selectedDate,
-      firstDate: DateTime(2020, 1, 1),
+      firstDate: recentCardioWindowStart(today),
       lastDate: today,
     );
     if (picked != null && mounted) {
@@ -248,7 +249,7 @@ class _CardioSessionFormScreenState
         : null;
 
     return PopScope<Object?>(
-      canPop: _closing || !_isDirty,
+      canPop: _closing || (!_isSaving && !_isDirty),
       onPopInvokedWithResult: (didPop, _) => _onPopInvoked(didPop),
       child: Scaffold(
         backgroundColor: AppColors.background,
@@ -295,7 +296,7 @@ class _CardioSessionFormScreenState
                                     color: AppColors.outline,
                                   ),
                                 ),
-                                onPressed: _pickDate,
+                                onPressed: _isSaving ? null : _pickDate,
                                 child: const Text('Change day'),
                               ),
                             ],
