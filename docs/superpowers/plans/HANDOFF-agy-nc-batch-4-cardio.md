@@ -20,10 +20,12 @@ No backend changes. If the contract does not fit, STOP and say so.
    None: "No sessions in the last 30 days. Log your first one."
 6. Steps and sessions fail separately: one error banner per part, each with Try again, and the other part still works. Pull to refresh. "Today" moves at midnight as in batch 2.
 
+   The server counts "last N days" from the profile's timezone, which can differ from the phone's by a day: ask for one day more than you show (8 and 31) and cut the window in the app by the phone's calendar day.
+
 ## The session form
 
 7. Activity (Walking, Running, Cycling, Swimming, Other) and intensity (Low "You can chat easily", Moderate "You can talk in short sentences", High "You can only say a few words") as choice tiles; nothing preselected for activity, "Moderate" is not assumed for intensity either: both must be chosen and an unchosen one gets a plain message on Save. Minutes (whole number 1 to 600). Optional: distance (0 to 500 km, comma or dot, two decimals at most), calories (whole number 0 to 5,000). Day: today by default, "Change day" opens a date picker, no future days.
-8. Same behaviour as the meal form: messages under fields, one request on double tap, spinner, `ErrorBanner` with Try again, typed values kept, discard question, one UUID per form sent as `id`. The lost-answer trap exists here too and there is no update endpoint for cardio: if the server answers with a row that differs from what was sent, delete that row and create the session again with a new id. Test it, including the delete failing (show the error, keep the form).
+8. Same behaviour as the meal form: messages under fields, one request on double tap, spinner, `ErrorBanner` with Try again, typed values kept, discard question, one UUID per form sent as `id`. The lost-answer trap exists here too and there is no update endpoint for cardio: if the server answers with a row that differs from what was sent, delete that row and create the session again with a new id. Test it, including the delete failing (show the error, keep the form). The database keeps two decimals for distance: round before sending and comparing, and make `FakeBackend` round too, or a "5.123" would loop.
 9. Optional fields left empty are sent as null, never 0.
 
 ## Sign-out
