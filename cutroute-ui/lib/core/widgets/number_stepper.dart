@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../theme/typography.dart';
+import '../utils/number_parsing.dart';
 
 class NumberStepper extends StatelessWidget {
   final String label;
@@ -33,8 +34,10 @@ class NumberStepper extends StatelessWidget {
     this.spokenUnit,
   });
 
+  bool get _isDecimal => value is double || step is double;
+
   String _format(num v) {
-    if (value is double || step is double) {
+    if (_isDecimal) {
       return v.toStringAsFixed(1);
     }
     return v.toString();
@@ -48,49 +51,17 @@ class NumberStepper extends StatelessWidget {
   }
 
   void _showEditDialog(BuildContext context) {
-    final controller = TextEditingController(text: _displayValue);
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          backgroundColor: AppColors.surfaceContainer,
-          title: Text('Edit $label', style: AppTypography.titleMedium),
-          content: Semantics(
-            label: label,
-            child: TextField(
-              controller: controller,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              autofocus: true,
-              style: AppTypography.headlineMedium,
-              decoration: InputDecoration(
-                labelText: label,
-                suffixText: unit.isNotEmpty ? unit : null,
-                suffixStyle: AppTypography.titleMedium.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final parsed = num.tryParse(controller.text.trim());
-                if (parsed != null) {
-                  onChanged(parsed.clamp(min, max));
-                }
-                Navigator.of(ctx).pop();
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        );
-      },
+      builder: (ctx) => _EditNumberDialog(
+        label: label,
+        unit: unit,
+        initialText: _displayValue,
+        isDecimal: _isDecimal,
+        min: min,
+        max: max,
+        onSave: onChanged,
+      ),
     );
   }
 
@@ -209,6 +180,115 @@ class NumberStepper extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditNumberDialog extends StatefulWidget {
+  final String label;
+  final String unit;
+  final String initialText;
+  final bool isDecimal;
+  final num min;
+  final num max;
+  final ValueChanged<num> onSave;
+
+  const _EditNumberDialog({
+    required this.label,
+    required this.unit,
+    required this.initialText,
+    required this.isDecimal,
+    required this.min,
+    required this.max,
+    required this.onSave,
+  });
+
+  @override
+  State<_EditNumberDialog> createState() => _EditNumberDialogState();
+}
+
+class _EditNumberDialogState extends State<_EditNumberDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String _formatLimit(num v) =>
+      v == v.truncate() ? v.toInt().toString() : v.toString();
+
+  void _submit() {
+    final parsed = widget.isDecimal
+        ? parseDecimal(_controller.text)
+        : parseWholeNumber(_controller.text);
+    if (parsed == null || parsed < widget.min || parsed > widget.max) {
+      setState(() {
+        _error =
+            'Enter a number between ${_formatLimit(widget.min)} and '
+            '${_formatLimit(widget.max)}.';
+      });
+      return;
+    }
+    widget.onSave(parsed);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: AppColors.surfaceContainer,
+      scrollable: true,
+      title: Text('Edit ${widget.label}', style: AppTypography.titleMedium),
+      content: Semantics(
+        label: widget.label,
+        child: TextField(
+          controller: _controller,
+          keyboardType: widget.isDecimal
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.number,
+          autofocus: true,
+          style: AppTypography.headlineMedium,
+          onChanged: (_) {
+            if (_error != null) {
+              setState(() => _error = null);
+            }
+          },
+          onSubmitted: (_) => _submit(),
+          decoration: InputDecoration(
+            labelText: widget.label,
+            suffixText: widget.unit.isNotEmpty ? widget.unit : null,
+            suffixStyle: AppTypography.titleMedium.copyWith(
+              color: AppColors.onSurfaceVariant,
+            ),
+            error: _error == null
+                ? null
+                : Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _error!,
+                      style: Theme.of(context).inputDecorationTheme.errorStyle,
+                    ),
+                  ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: _submit,
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

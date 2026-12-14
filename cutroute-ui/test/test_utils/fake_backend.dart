@@ -12,6 +12,7 @@ class FakeUser {
   final List<Map<String, dynamic>> meals;
   final List<Map<String, dynamic>> cardioSessions;
   final List<Map<String, dynamic>> steps;
+  Map<String, dynamic> profile;
   Map<String, dynamic>? targets;
   Map<String, dynamic>? activeSession;
 
@@ -26,6 +27,7 @@ class FakeUser {
     List<Map<String, dynamic>>? meals,
     List<Map<String, dynamic>>? cardioSessions,
     List<Map<String, dynamic>>? steps,
+    Map<String, dynamic>? profile,
     this.targets,
     List<Map<String, dynamic>>? recovery,
     this.activeSession,
@@ -33,6 +35,7 @@ class FakeUser {
        meals = meals ?? [],
        cardioSessions = cardioSessions ?? [],
        steps = steps ?? [],
+       profile = {'email': email, 'onboarding_completed': true, ...?profile},
        recovery = recovery ?? [];
 }
 
@@ -66,6 +69,21 @@ class FakeBackend implements HttpClientAdapter {
 
   /// When true, `DELETE /api/routines/{id}` answers 500.
   bool failRoutineDelete = false;
+
+  /// When true, `DELETE /api/routines/{id}` answers 404.
+  bool failRoutineDelete404 = false;
+
+  /// Profile & calorie plan test hooks.
+  bool failProfileGet = false;
+  bool failProfileUpdate = false;
+  int? failCalculatePlanStatus;
+  String? failCalculatePlanDetail;
+  Completer<void>? holdProfileGet;
+  Completer<void>? holdProfileUpdate;
+  Completer<void>? holdCalculatePlan;
+  bool calculatePlanFloorApplied = false;
+  int calculatePlanCallCount = 0;
+  final List<Map<String, dynamic>> profileUpdateBodies = [];
 
   int _nextRoutine = 1;
 
@@ -149,6 +167,25 @@ class FakeBackend implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.path;
+    if (path == '/api/auth/signup') {
+      final data = options.data as Map;
+      final email = data['email'].toString();
+      final user = usersByEmail.putIfAbsent(
+        email,
+        () => FakeUser(
+          email: email,
+          accessToken: 'tok-$email',
+          profile: {'onboarding_completed': false},
+        ),
+      );
+      return _json({
+        'user_id': 'uid-$email',
+        'email': email,
+        'access_token': user.accessToken,
+        'refresh_token': 'refresh-${user.accessToken}',
+        'confirmation_required': false,
+      });
+    }
     if (path == '/api/auth/signin') {
       final data = options.data as Map;
       final user = usersByEmail[data['email']];
@@ -187,7 +224,11 @@ class FakeBackend implements HttpClientAdapter {
     if (user == null) return _json({'detail': 'Unauthorized'}, 401);
     switch (path) {
       case '/api/profiles/me':
-        return _json({'email': user.email, 'onboarding_completed': true});
+        if (options.method == 'PUT') return _updateProfile(user, options);
+        return _getProfile(user);
+      case '/api/profiles/me/calculate-plan':
+        if (options.method == 'POST') return _calculatePlan(user);
+        return _json({'detail': 'Method not allowed'}, 405);
       case '/api/routines':
         if (options.method == 'POST') return _saveRoutine(user, options);
         return _json({'data': user.routines});
@@ -236,14 +277,110 @@ class FakeBackend implements HttpClientAdapter {
       final id = path.substring('/api/routines/'.length);
       if (options.method == 'DELETE') {
         if (failRoutineDelete) return _json({'detail': 'boom'}, 500);
+        if (failRoutineDelete404) {
+          return _json({'detail': 'Routine not found'}, 404);
+        }
+        final idx = user.routines.indexWhere((r) => r['id'] == id);
+        if (idx < 0) return _json({'detail': 'Routine not found'}, 404);
         deletedIds.add(id);
-        user.routines.removeWhere((r) => r['id'] == id);
+        user.routines.removeAt(idx);
         return ResponseBody.fromString('', 204);
       }
       if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
     }
     if (path.endsWith('/previous')) return _json({'data': null});
     return _json({'detail': 'Not found'}, 404);
+  }
+
+  Future<ResponseBody> _getProfile(FakeUser user) async {
+    final hold = holdProfileGet;
+    if (hold != null) await hold.future;
+    if (failProfileGet) return _json({'detail': 'boom'}, 500);
+    return _json(Map<String, dynamic>.from(user.profile));
+  }
+
+  Future<ResponseBody> _updateProfile(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    profileUpdateBodies.add(body);
+    final hold = holdProfileUpdate;
+    if (hold != null) await hold.future;
+    if (failProfileUpdate) return _json({'detail': 'boom'}, 500);
+    for (final entry in body.entries) {
+      user.profile[entry.key] = entry.value;
+    }
+    if (body.containsKey('goal') && body['goal'] == null) {
+      for (final key in const [
+        'maintenance_calories',
+        'daily_calorie_target',
+        'daily_protein_target_g',
+        'daily_carbs_target_g',
+        'daily_fat_target_g',
+      ]) {
+        user.profile[key] = null;
+      }
+    }
+    return _json(Map<String, dynamic>.from(user.profile));
+  }
+
+  Future<ResponseBody> _calculatePlan(FakeUser user) async {
+    calculatePlanCallCount++;
+    final hold = holdCalculatePlan;
+    if (hold != null) await hold.future;
+    if (failCalculatePlanStatus != null) {
+      return _json({
+        'detail': failCalculatePlanDetail ?? 'Plan error',
+      }, failCalculatePlanStatus!);
+    }
+    const required = [
+      ('gender', 'gender'),
+      ('age', 'age'),
+      ('height_cm', 'height'),
+      ('weight_kg', 'weight'),
+      ('activity_level', 'activity level'),
+      ('goal', 'goal'),
+    ];
+    final missing = [
+      for (final item in required)
+        if (user.profile[item.$1] == null) item.$2,
+    ];
+    if (missing.isNotEmpty) {
+      final joined = missing.length == 1
+          ? missing.first
+          : missing.length == 2
+          ? '${missing[0]} and ${missing[1]}'
+          : '${missing.sublist(0, missing.length - 1).join(', ')} and ${missing.last}';
+      return _json({
+        'detail': 'Add your $joined to work out your daily targets.',
+      }, 400);
+    }
+
+    final weightKg = (user.profile['weight_kg'] as num).toDouble();
+    final goal = user.profile['goal'] as String;
+    final gender = user.profile['gender'] as String;
+    final floor = gender == 'female' ? 1200 : 1500;
+    const maintenance = 2310;
+    final targetCals = calculatePlanFloorApplied
+        ? floor
+        : goal == 'hypertrophy'
+        ? maintenance + 300
+        : goal == 'maintenance'
+        ? maintenance
+        : maintenance - 500;
+    final protein = (weightKg * 2.0).toInt();
+    final fatCals = (targetCals * 0.25).toInt();
+    final fat = fatCals ~/ 9;
+    final carbs = ((targetCals - protein * 4 - fatCals) ~/ 4).clamp(0, 9999);
+
+    user.profile['maintenance_calories'] = maintenance;
+    user.profile['daily_calorie_target'] = targetCals;
+    user.profile['daily_protein_target_g'] = protein;
+    user.profile['daily_carbs_target_g'] = carbs;
+    user.profile['daily_fat_target_g'] = fat;
+
+    return _json({...user.profile, 'floor_applied': calculatePlanFloorApplied});
   }
 
   Map<String, dynamic> _catalogue(String exerciseId) {
@@ -441,9 +578,20 @@ class FakeBackend implements HttpClientAdapter {
       fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
       fiber += (m['fiber_g'] as num?)?.toDouble() ?? 0.0;
     }
+    final effectiveTargets =
+        user.targets ??
+        (user.profile['daily_calorie_target'] != null
+            ? {
+                'daily_calorie_target': user.profile['daily_calorie_target'],
+                'daily_protein_target_g':
+                    user.profile['daily_protein_target_g'],
+                'daily_carbs_target_g': user.profile['daily_carbs_target_g'],
+                'daily_fat_target_g': user.profile['daily_fat_target_g'],
+              }
+            : null);
     return _json({
       'date': date,
-      'targets': user.targets,
+      'targets': effectiveTargets,
       'consumed': {
         'calories': calories,
         'protein_g': _round1(protein),

@@ -75,4 +75,83 @@ void main() {
     expect(profile.weightKg, 70.0);
     expect(profile.age, 40);
   });
+
+  test(
+    'calculatePlan POSTs /api/profiles/me/calculate-plan and parses targets and floorApplied',
+    () async {
+      when(
+        () => client.postJson('/api/profiles/me/calculate-plan', null),
+      ).thenAnswer(
+        (_) async => {
+          'id': 'u1',
+          'email': 'a@b.c',
+          'gender': 'male',
+          'age': 30,
+          'height_cm': 170,
+          'weight_kg': 60.0,
+          'activity_level': 'sedentary',
+          'goal': 'lose_fat',
+          'maintenance_calories': 1950,
+          'daily_calorie_target': 1500,
+          'daily_protein_target_g': 120,
+          'daily_carbs_target_g': 160,
+          'daily_fat_target_g': 41,
+          'floor_applied': true,
+          'onboarding_completed': true,
+        },
+      );
+
+      final profile = await repo.calculatePlan();
+
+      verify(
+        () => client.postJson('/api/profiles/me/calculate-plan', null),
+      ).called(1);
+      expect(profile.maintenanceCalories, 1950);
+      expect(profile.dailyCalorieTarget, 1500);
+      expect(profile.dailyProteinTargetG, 120);
+      expect(profile.dailyCarbsTargetG, 160);
+      expect(profile.dailyFatTargetG, 41);
+      expect(profile.floorApplied, isTrue);
+      expect(profile.missingPlanDetails, isEmpty);
+    },
+  );
+
+  test(
+    'missingPlanDetails lists missing fields in server order and formats plain sentence',
+    () {
+      const empty = Profile();
+      expect(empty.missingPlanDetails, [
+        'gender',
+        'age',
+        'height',
+        'weight',
+        'activity level',
+        'goal',
+      ]);
+
+      const partial = Profile(
+        gender: Gender.female,
+        weightKg: 60.0,
+        activityLevel: ProfileActivityLevel.lightlyActive,
+        goal: ProfileGoal.maintenance,
+      );
+      expect(partial.missingPlanDetails, ['age', 'height']);
+      expect(
+        formatMissingDetailsMessage(partial.missingPlanDetails),
+        'To work out your daily targets we also need your age and height.',
+      );
+
+      const oneMissing = Profile(
+        gender: Gender.male,
+        age: 30,
+        heightCm: 180,
+        weightKg: 80,
+        activityLevel: ProfileActivityLevel.moderatelyActive,
+      );
+      expect(
+        formatMissingDetailsMessage(oneMissing.missingPlanDetails),
+        'To work out your daily targets we also need your goal.',
+      );
+    },
+  );
 }

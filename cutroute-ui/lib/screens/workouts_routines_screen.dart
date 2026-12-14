@@ -660,6 +660,7 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
       confirmLabel: 'Delete',
     );
     if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
       _isDeleting = true;
       _deleteError = null;
@@ -668,20 +669,34 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
       await ref.read(routineRepositoryProvider).delete(routine.id);
       ref.invalidate(routineListControllerProvider);
       if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      debugPrint('Delete routine failed: $e');
-      if (mounted) {
-        setState(() {
-          _isDeleting = false;
-          _deleteError = userMessageFor(e);
-        });
-        // The message sits below the exercises: bring it into view.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final target = _errorKey.currentContext;
-          if (target != null) Scrollable.ensureVisible(target);
-        });
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) {
+        ref.invalidate(routineListControllerProvider);
+        if (mounted) Navigator.of(context).pop();
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('That routine was already deleted.')),
+        );
+        return;
       }
+      _showDeleteError(e);
+    } catch (e) {
+      _showDeleteError(e);
     }
+  }
+
+  void _showDeleteError(Object e) {
+    debugPrint('Delete routine failed: $e');
+    if (!mounted) return;
+    setState(() {
+      _isDeleting = false;
+      _deleteError = userMessageFor(e);
+    });
+    // The message sits below the exercises: bring it into view.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _errorKey.currentContext;
+      if (target != null) Scrollable.ensureVisible(target);
+    });
   }
 
   Future<void> _handleStart() async {

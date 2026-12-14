@@ -138,7 +138,7 @@ void main() {
     });
 
     testWidgets(
-      'goal path: Finish sends the goal, target weight, activity level and onboarding_completed, then Workouts',
+      'goal path: Finish sends the goal, target weight, activity level and onboarding_completed, then opens daily targets',
       (tester) async {
         await signUpToStepOne(tester);
         await tapText(tester, 'Next');
@@ -158,19 +158,21 @@ void main() {
             'onboarding_completed': true,
           },
         ]);
+        expect(find.text('Your daily targets'), findsOneWidget);
+        await tapText(tester, 'Not now');
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
       },
     );
 
     testWidgets(
-      'Tracking only saves onboarding_completed and lands on Workouts',
+      'Tracking only saves goal null and onboarding_completed and lands on Workouts',
       (tester) async {
         await signUpToStepOne(tester);
         await tapText(tester, 'Next');
         await tapText(tester, 'Tracking only');
 
         expect(profileRepo.updates, [
-          {'onboarding_completed': true},
+          {'goal': null, 'onboarding_completed': true},
         ]);
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
       },
@@ -256,6 +258,45 @@ void main() {
       expect(find.text('Enter a weight between 35 and 300 kg'), findsOneWidget);
       expect(profileRepo.updates, isEmpty);
     });
+
+    testWidgets(
+      'NaN, Infinity, -Infinity and 1e999 in height, weight and target weight are refused with no request',
+      (tester) async {
+        await signUpToStepOne(tester);
+        for (final bad in const ['NaN', 'Infinity', '-Infinity', '1e999']) {
+          await tester.enterText(find.byType(TextField).at(1), bad);
+          await tester.enterText(find.byType(TextField).at(2), bad);
+          await tapText(tester, 'Next');
+
+          expect(
+            find.text('Enter a height between 120 and 230 cm'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('Enter a weight between 35 and 300 kg'),
+            findsOneWidget,
+          );
+          expect(profileRepo.updates, isEmpty);
+        }
+
+        // Clear step 1 and check target weight on step 3
+        await tester.enterText(find.byType(TextField).at(1), '');
+        await tester.enterText(find.byType(TextField).at(2), '');
+        await tapText(tester, 'Next');
+        await tapText(tester, 'Working towards a goal');
+
+        for (final bad in const ['NaN', 'Infinity', '-Infinity', '1e999']) {
+          await tester.enterText(find.byType(TextField).first, bad);
+          await tapText(tester, 'Finish');
+
+          expect(
+            find.text('Enter a target weight between 35 and 300 kg'),
+            findsOneWidget,
+          );
+          expect(profileRepo.updates, isEmpty);
+        }
+      },
+    );
 
     testWidgets(
       'a failed save shows the banner, keeps the typed values, Try again resends, and Skip still works',

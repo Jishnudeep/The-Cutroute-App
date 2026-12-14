@@ -17,6 +17,8 @@ import 'package:cutroute/features/cardio/cardio_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/features/profile/profile_models.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
@@ -26,14 +28,18 @@ import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
 import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import 'package:cutroute/screens/daily_targets_screen.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/muscle_recovery_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import 'package:cutroute/screens/profile_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
 import 'package:cutroute/screens/sign_in_screen.dart';
 import 'package:cutroute/screens/sign_up_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/your_details_screen.dart';
+import '../test_utils/fake_profile_repository.dart';
 import '../test_utils/layout_harness.dart';
 
 class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
@@ -823,6 +829,73 @@ void main() {
             reason: 'Expected live region for "$msg"',
           );
         }
+
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'DailyTargetsScreen, ProfileScreen and YourDetailsScreen name fields and merge target metrics',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        const profile = Profile(
+          email: 'a@example.com',
+          gender: Gender.male,
+          age: 30,
+          heightCm: 180,
+          weightKg: 80,
+          activityLevel: ProfileActivityLevel.moderatelyActive,
+          goal: ProfileGoal.loseFat,
+          maintenanceCalories: 2310,
+          dailyCalorieTarget: 1810,
+          dailyProteinTargetG: 160,
+          dailyCarbsTargetG: 180,
+          dailyFatTargetG: 50,
+          floorApplied: false,
+          onboardingCompleted: true,
+        );
+        final profileRepo = FakeProfileRepository(profile);
+
+        await pumpAtScale(
+          tester,
+          const DailyTargetsScreen(initialProfile: profile),
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+            profileRepositoryProvider.overrideWithValue(profileRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('1,810 kcal\nper day'), findsOneWidget);
+        expect(find.bySemanticsLabel('Protein\n160 g'), findsOneWidget);
+
+        await pumpAtScale(
+          tester,
+          const ProfileScreen(),
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+            profileRepositoryProvider.overrideWithValue(profileRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expect(find.bySemanticsLabel('1,810 kcal\nper day'), findsOneWidget);
+
+        await pumpAtScale(
+          tester,
+          const YourDetailsScreen(),
+          height: 1600,
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
+            profileRepositoryProvider.overrideWithValue(profileRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        expect(fields, findsNWidgets(4));
+        expect(_labelOf(tester, fields.at(0)), contains('Age'));
+        expect(_labelOf(tester, fields.at(1)), contains('Height (cm)'));
+        expect(_labelOf(tester, fields.at(2)), contains('Weight (kg)'));
+        expect(_labelOf(tester, fields.at(3)), contains('Target weight (kg)'));
 
         handle.dispose();
       },

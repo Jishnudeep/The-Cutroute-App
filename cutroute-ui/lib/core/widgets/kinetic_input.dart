@@ -24,6 +24,7 @@ class KineticInput extends StatefulWidget {
   final ValueChanged<String>? onSubmitted;
   final FocusNode? focusNode;
   final ValueChanged<bool>? onFocusChange;
+  final bool enabled;
 
   const KineticInput({
     super.key,
@@ -41,6 +42,7 @@ class KineticInput extends StatefulWidget {
     this.onSubmitted,
     this.focusNode,
     this.onFocusChange,
+    this.enabled = true,
   });
 
   @override
@@ -115,6 +117,7 @@ class _KineticInputState extends State<KineticInput> {
             child: TextFormField(
               controller: widget.controller,
               focusNode: _focusNode,
+              enabled: widget.enabled,
               keyboardType: widget.keyboardType,
               obscureText: _obscured,
               validator: widget.validator,

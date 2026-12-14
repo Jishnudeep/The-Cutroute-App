@@ -60,6 +60,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     try {
       await ref.read(profileRepositoryProvider).update(fields);
       if (!mounted) return;
+      ref.invalidate(profileProvider);
       context.push('/app-purpose');
     } catch (e) {
       debugPrint('Onboarding step 1 save failed: $e');

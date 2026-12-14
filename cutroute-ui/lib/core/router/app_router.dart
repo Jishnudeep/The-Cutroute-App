@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/nutrition/nutrition_models.dart';
+import '../../features/profile/profile_models.dart';
 import '../../features/workouts/workout_models.dart';
 import '../../screens/active_workout_screen.dart';
 import '../../screens/app_purpose_screen.dart';
@@ -10,6 +11,7 @@ import '../../screens/cardio_session_form_screen.dart';
 import '../../screens/cardio_tracking_screen.dart';
 import '../../screens/coming_soon_screen.dart';
 import '../../screens/confirm_email_screen.dart';
+import '../../screens/daily_targets_screen.dart';
 import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
 import '../../screens/meal_form_screen.dart';
@@ -24,6 +26,7 @@ import '../../screens/splash_screen.dart';
 import '../../screens/welcome_screen.dart';
 import '../../screens/workout_feedback_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
+import '../../screens/your_details_screen.dart';
 
 String? computeRedirect(
   AuthState authState,
@@ -92,6 +95,12 @@ List<RouteBase> get appRoutes => [
     builder: (context, state) => const GoalDetailsScreen(),
   ),
   GoRoute(
+    path: '/daily-targets',
+    builder: (context, state) => DailyTargetsScreen(
+      initialProfile: state.extra is Profile ? state.extra as Profile : null,
+    ),
+  ),
+  GoRoute(
     path: '/dashboard',
     builder: (context, state) => const DashboardScreen(),
   ),
@@ -126,6 +135,10 @@ List<RouteBase> get appRoutes => [
     },
   ),
   GoRoute(path: '/profile', builder: (context, state) => const ProfileScreen()),
+  GoRoute(
+    path: '/profile/details',
+    builder: (context, state) => const YourDetailsScreen(),
+  ),
   GoRoute(
     path: '/muscle-recovery',
     builder: (context, state) => const MuscleRecoveryScreen(),

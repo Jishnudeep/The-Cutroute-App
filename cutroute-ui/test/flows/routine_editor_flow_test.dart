@@ -252,6 +252,24 @@ void main() {
       );
       expect(find.text('Push A'), findsWidgets);
     });
+
+    testWidgets(
+      'deleting an already-gone routine (404) closes sheet, refreshes list, and shows snackbar',
+      (tester) async {
+        await pumpApp(tester, routines: [_routineJson('r-1', 'Push A')]);
+        // Simulate another device already deleting r-1 on the server.
+        backend.usersByEmail['a@example.com']!.routines.clear();
+        await openRoutineSheet(tester, 'Push A');
+        await tester.tap(find.text('Delete routine'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Delete'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Delete routine'), findsNothing);
+        expect(find.text('Push A'), findsNothing);
+        expect(find.text('That routine was already deleted.'), findsOneWidget);
+      },
+    );
   });
 
   group('Routine editor: leaving with unsaved changes', () {

@@ -336,5 +336,188 @@ void main() {
       await controller.discard();
       expect(container.read(activeWorkoutControllerProvider).value, isNull);
     });
+
+    test(
+      'start reuses client_id on retry for the same routine, drops it on success, discard, or another routine',
+      () async {
+        const routine2 = Routine(
+          id: 'rot-2',
+          name: 'Pull Day',
+          exercises: [testExercise],
+        );
+        final startClientIds = <String>[];
+        var shouldFail = true;
+
+        when(() => mockRepo.active()).thenAnswer((_) async => null);
+        when(() => mockRepo.previous('ex-1')).thenAnswer((_) async => null);
+        when(
+          () => mockRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: any(named: 'routineId'),
+          ),
+        ).thenAnswer((inv) async {
+          startClientIds.add(inv.namedArguments[#clientId] as String);
+          if (shouldFail) {
+            throw Exception('timeout');
+          }
+          return WorkoutSession(
+            id: 'sess-new',
+            routineId: inv.namedArguments[#routineId] as String,
+            startTime: DateTime(2026, 12, 14, 10, 0),
+            status: 'in_progress',
+            localDate: '2026-12-14',
+          );
+        });
+        when(() => mockRepo.discard(any())).thenAnswer((_) async {});
+
+        final controller = container.read(
+          activeWorkoutControllerProvider.notifier,
+        );
+
+        // 1. First start fails -> retry reuses the same client_id
+        await controller.start(testRoutine);
+        expect(startClientIds.length, 1);
+
+        shouldFail = false;
+        await controller.retry();
+        expect(startClientIds.length, 2);
+        expect(startClientIds[1], startClientIds[0]);
+
+        // 2. After success, discarding and starting same routine again uses a fresh client_id
+        await controller.discard();
+        await controller.start(testRoutine);
+        expect(startClientIds.length, 3);
+        expect(startClientIds[2], isNot(startClientIds[0]));
+
+        // 3. Failed start followed by starting a DIFFERENT routine uses a fresh client_id
+        await controller.discard();
+        shouldFail = true;
+        await controller.start(testRoutine);
+        expect(startClientIds.length, 4);
+
+        shouldFail = false;
+        await controller.start(routine2);
+        expect(startClientIds.length, 5);
+        expect(startClientIds[4], isNot(startClientIds[3]));
+      },
+    );
+
+    test(
+      'logSet uses returned row (e.g. server-rounded weight) and clears pending client_id across workouts',
+      () async {
+        final loggedClientIds = <String>[];
+        var failFirstLog = true;
+
+        when(() => mockRepo.active()).thenAnswer((_) async => null);
+        when(() => mockRepo.previous('ex-1')).thenAnswer((_) async => null);
+        when(
+          () => mockRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'rot-1',
+          ),
+        ).thenAnswer((_) async => testSession);
+        when(() => mockRepo.discard('sess-1')).thenAnswer((_) async {});
+        when(() => mockRepo.finish('sess-1')).thenAnswer(
+          (_) async => FinishResult(
+            session: testSession,
+            setsLogged: 1,
+            durationMinutes: 20,
+            muscleGroups: const [MuscleGroup.chest],
+          ),
+        );
+        when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+          final sent = inv.positionalArguments[1] as LoggedSet;
+          loggedClientIds.add(sent.clientId);
+          if (failFirstLog) {
+            throw Exception('timeout');
+          }
+          // Simulate DB numeric(5,1) returning 62.3 for 62.25
+          return LoggedSet(
+            clientId: sent.clientId,
+            exerciseId: sent.exerciseId,
+            setNumber: sent.setNumber,
+            reps: sent.reps,
+            weightKg: sent.weightKg == 62.25 ? 62.3 : sent.weightKg,
+            restSeconds: sent.restSeconds,
+            completed: sent.completed,
+          );
+        });
+
+        final controller = container.read(
+          activeWorkoutControllerProvider.notifier,
+        );
+        await controller.start(testRoutine);
+
+        // Fail a set in workout 1 (leaves pending client_id)
+        await controller.logSet();
+        expect(loggedClientIds.length, 1);
+
+        // Discard workout 1 and start workout 2 -> must NOT reuse workout 1's failed client_id
+        await controller.discard();
+        await controller.start(testRoutine);
+        failFirstLog = false;
+        controller.setWeight(62.25);
+        await controller.logSet();
+        expect(loggedClientIds.length, 2);
+        expect(loggedClientIds[1], isNot(loggedClientIds[0]));
+
+        // State shows what server returned (62.3), not optimistic 62.25
+        final stateAfter = container
+            .read(activeWorkoutControllerProvider)
+            .value!;
+        expect(stateAfter.exercises.first.logged.single.weightKg, 62.3);
+
+        // Fail another set, then finish() -> next workout must NOT reuse it
+        failFirstLog = true;
+        await controller.logSet();
+        expect(loggedClientIds.length, 3);
+        await controller.finish();
+
+        await controller.start(testRoutine);
+        failFirstLog = false;
+        await controller.logSet();
+        expect(loggedClientIds.length, 4);
+        expect(loggedClientIds[3], isNot(loggedClientIds[2]));
+
+        // Fail another set, then resume() -> must NOT reuse it
+        failFirstLog = true;
+        await controller.logSet();
+        expect(loggedClientIds.length, 5);
+        await controller.resume(testRoutine, testSession);
+        failFirstLog = false;
+        await controller.logSet();
+        expect(loggedClientIds.length, 6);
+        expect(loggedClientIds[5], isNot(loggedClientIds[4]));
+      },
+    );
+
+    test('setWeight ignores NaN and infinity', () async {
+      when(() => mockRepo.active()).thenAnswer((_) async => null);
+      when(() => mockRepo.previous('ex-1')).thenAnswer((_) async => null);
+      when(
+        () => mockRepo.start(
+          clientId: any(named: 'clientId'),
+          routineId: 'rot-1',
+        ),
+      ).thenAnswer((_) async => testSession);
+
+      final controller = container.read(
+        activeWorkoutControllerProvider.notifier,
+      );
+      await controller.start(testRoutine);
+      controller.setWeight(60.0);
+
+      for (final bad in const [
+        double.nan,
+        double.infinity,
+        double.negativeInfinity,
+      ]) {
+        controller.setWeight(bad);
+        expect(
+          container.read(activeWorkoutControllerProvider).value!.weightKg,
+          60.0,
+        );
+      }
+    });
   });
 }

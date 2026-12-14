@@ -46,10 +46,15 @@ void main() {
     test('a comma works as the decimal mark; NaN and infinity are refused', () {
       expect(parseDecimal('72,5'), 72.5);
       expect(validateWeightKg('72,5'), isNull);
-      expect(parseDecimal('NaN'), isNull);
-      expect(parseDecimal('Infinity'), isNull);
-      expect(validateWeightKg('NaN'), isNotNull);
-      expect(validateWeightKg('Infinity'), isNotNull);
+      for (final bad in const ['NaN', 'Infinity', '-Infinity', '1e999']) {
+        expect(parseDecimal(bad), isNull);
+        expect(validateHeightCm(bad), 'Enter a height between 120 and 230 cm');
+        expect(validateWeightKg(bad), 'Enter a weight between 35 and 300 kg');
+        expect(
+          validateWeightKg(bad, noun: 'target weight'),
+          'Enter a target weight between 35 and 300 kg',
+        );
+      }
     });
   });
 }

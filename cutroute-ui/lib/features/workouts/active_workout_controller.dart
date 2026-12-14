@@ -135,6 +135,8 @@ final activeWorkoutControllerProvider =
 class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   StreamSubscription<int>? _timerSubscription;
   String? _pendingSetClientId;
+  String? _pendingStartClientId;
+  String? _pendingStartRoutineId;
   Routine? _lastRoutine;
   WorkoutSession? _lastResumeSession;
   String? _pendingDiscardSessionId;
@@ -174,6 +176,11 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _lastRoutine = routine;
     _lastResumeSession = null;
     _pendingDiscardSessionId = null;
+    _pendingSetClientId = null;
+    if (_pendingStartRoutineId != routine.id) {
+      _pendingStartClientId = null;
+      _pendingStartRoutineId = routine.id;
+    }
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
@@ -206,6 +213,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _lastRoutine = routine;
     _lastResumeSession = session;
     _pendingDiscardSessionId = null;
+    _pendingSetClientId = null;
+    _pendingStartClientId = null;
+    _pendingStartRoutineId = null;
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
@@ -223,6 +233,11 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _lastRoutine = routine;
     _lastResumeSession = null;
     _pendingDiscardSessionId = sessionIdToDiscard;
+    _pendingSetClientId = null;
+    if (_pendingStartRoutineId != routine.id) {
+      _pendingStartClientId = null;
+      _pendingStartRoutineId = routine.id;
+    }
     state = const AsyncLoading();
     final repo = ref.read(workoutRepositoryProvider);
 
@@ -260,9 +275,26 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     Routine routine, {
     WorkoutSession? existingSession,
   }) async {
-    final session =
-        existingSession ??
-        await repo.start(clientId: generateUuidV4(), routineId: routine.id);
+    final WorkoutSession session;
+    if (existingSession != null) {
+      session = existingSession;
+      _pendingStartClientId = null;
+      _pendingStartRoutineId = null;
+    } else {
+      if (_pendingStartRoutineId != routine.id) {
+        _pendingStartClientId = null;
+        _pendingStartRoutineId = routine.id;
+      }
+      final startClientId = _pendingStartClientId ?? generateUuidV4();
+      _pendingStartClientId = startClientId;
+      _pendingStartRoutineId = routine.id;
+      session = await repo.start(
+        clientId: startClientId,
+        routineId: routine.id,
+      );
+      _pendingStartClientId = null;
+      _pendingStartRoutineId = null;
+    }
 
     final previousList = await Future.wait(
       routine.exercises.map((ex) async {
@@ -344,6 +376,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   }
 
   void setWeight(double weight) {
+    if (!weight.isFinite) return;
     final current = state.value;
     if (current == null) return;
     final clamped = weight.clamp(0.0, 1000.0);
@@ -451,12 +484,27 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     );
 
     try {
-      await repo.logSet(current.session.id, loggedSet);
-      // Success! Clear pending client_id
+      final savedSet = await repo.logSet(current.session.id, loggedSet);
+      // Success! Clear pending client_id and reflect what the server stored.
       _pendingSetClientId = null;
       final updatedState = state.value;
-      if (updatedState != null) {
-        state = AsyncData(updatedState.copyWith(isLogging: false, error: null));
+      if (updatedState != null &&
+          updatedState.session.id == current.session.id) {
+        final exList = [...updatedState.exercises];
+        final exProg = exList[current.currentIndex];
+        exList[current.currentIndex] = exProg.copyWith(
+          logged: [
+            for (final s in exProg.logged)
+              if (s.clientId == setClientId) savedSet else s,
+          ],
+        );
+        state = AsyncData(
+          updatedState.copyWith(
+            exercises: exList,
+            isLogging: false,
+            error: null,
+          ),
+        );
       }
     } catch (e) {
       debugPrint('Log set failed: $e');
@@ -490,6 +538,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _lastRoutine = null;
     _lastResumeSession = null;
     _pendingDiscardSessionId = null;
+    _pendingSetClientId = null;
+    _pendingStartClientId = null;
+    _pendingStartRoutineId = null;
     state = const AsyncData(null);
     return result;
   }
@@ -503,6 +554,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _lastRoutine = null;
     _lastResumeSession = null;
     _pendingDiscardSessionId = null;
+    _pendingSetClientId = null;
+    _pendingStartClientId = null;
+    _pendingStartRoutineId = null;
     state = const AsyncData(null);
   }
 }

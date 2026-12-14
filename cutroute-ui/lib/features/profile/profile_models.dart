@@ -77,6 +77,12 @@ class Profile {
   final double? targetWeightKg;
   final ProfileActivityLevel? activityLevel;
   final double? weeklyRateKg;
+  final int? maintenanceCalories;
+  final int? dailyCalorieTarget;
+  final int? dailyProteinTargetG;
+  final int? dailyCarbsTargetG;
+  final int? dailyFatTargetG;
+  final bool? floorApplied;
   final bool onboardingCompleted;
 
   const Profile({
@@ -89,8 +95,27 @@ class Profile {
     this.targetWeightKg,
     this.activityLevel,
     this.weeklyRateKg,
+    this.maintenanceCalories,
+    this.dailyCalorieTarget,
+    this.dailyProteinTargetG,
+    this.dailyCarbsTargetG,
+    this.dailyFatTargetG,
+    this.floorApplied,
     this.onboardingCompleted = false,
   });
+
+  /// Returns the details missing from the six required to work out daily
+  /// targets, in the same order the server checks them.
+  List<String> get missingPlanDetails => [
+    if (gender == null) 'gender',
+    if (age == null) 'age',
+    if (heightCm == null) 'height',
+    if (weightKg == null) 'weight',
+    if (activityLevel == null) 'activity level',
+    if (goal == null) 'goal',
+  ];
+
+  bool get hasDailyTargets => dailyCalorieTarget != null;
 
   factory Profile.fromJson(Map<String, dynamic> json) {
     final email = json['email'];
@@ -104,7 +129,30 @@ class Profile {
       targetWeightKg: (json['target_weight_kg'] as num?)?.toDouble(),
       activityLevel: ProfileActivityLevel.fromWire(json['activity_level']),
       weeklyRateKg: (json['weekly_rate_kg'] as num?)?.toDouble(),
+      maintenanceCalories: (json['maintenance_calories'] as num?)?.toInt(),
+      dailyCalorieTarget: (json['daily_calorie_target'] as num?)?.toInt(),
+      dailyProteinTargetG: (json['daily_protein_target_g'] as num?)?.toInt(),
+      dailyCarbsTargetG: (json['daily_carbs_target_g'] as num?)?.toInt(),
+      dailyFatTargetG: (json['daily_fat_target_g'] as num?)?.toInt(),
+      floorApplied: json['floor_applied'] is bool
+          ? json['floor_applied'] as bool
+          : null,
       onboardingCompleted: json['onboarding_completed'] == true,
     );
   }
+}
+
+/// Formats missing plan details into a plain-language sentence.
+String formatMissingDetailsMessage(List<String> missing) {
+  if (missing.isEmpty) return '';
+  final String joined;
+  if (missing.length == 1) {
+    joined = missing.first;
+  } else if (missing.length == 2) {
+    joined = '${missing[0]} and ${missing[1]}';
+  } else {
+    joined =
+        '${missing.sublist(0, missing.length - 1).join(', ')} and ${missing.last}';
+  }
+  return 'To work out your daily targets we also need your $joined.';
 }

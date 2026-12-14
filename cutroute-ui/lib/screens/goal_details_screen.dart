@@ -4,68 +4,21 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_input.dart';
+import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/onboarding_widgets.dart';
 import '../features/profile/profile_models.dart';
+import '../features/profile/profile_options.dart';
 import '../features/profile/profile_repository.dart';
 import '../features/profile/profile_validation.dart';
 
 /// Step 3 of 3: goal, target weight and activity level. All optional.
-/// Finish saves them and marks onboarding as done.
+/// Finish saves them, works out daily targets if ready, and moves on.
 class GoalDetailsScreen extends ConsumerStatefulWidget {
   const GoalDetailsScreen({super.key});
 
   @override
   ConsumerState<GoalDetailsScreen> createState() => _GoalDetailsScreenState();
 }
-
-class _GoalOption {
-  final ProfileGoal goal;
-  final String label;
-  final IconData icon;
-  const _GoalOption(this.goal, this.label, this.icon);
-}
-
-class _ActivityOption {
-  final ProfileActivityLevel level;
-  final String label;
-  final String description;
-  const _ActivityOption(this.level, this.label, this.description);
-}
-
-const _goalOptions = [
-  _GoalOption(ProfileGoal.loseFat, 'Lose fat', Icons.local_fire_department),
-  _GoalOption(ProfileGoal.loseWeight, 'Lose weight', Icons.trending_down),
-  _GoalOption(ProfileGoal.hypertrophy, 'Build muscle', Icons.fitness_center),
-  _GoalOption(ProfileGoal.maintenance, 'Stay where I am', Icons.sync_alt),
-];
-
-const _activityOptions = [
-  _ActivityOption(
-    ProfileActivityLevel.sedentary,
-    'Not very active',
-    'Little or no exercise',
-  ),
-  _ActivityOption(
-    ProfileActivityLevel.lightlyActive,
-    'Lightly active',
-    'Light exercise 1 to 3 days a week',
-  ),
-  _ActivityOption(
-    ProfileActivityLevel.moderatelyActive,
-    'Moderately active',
-    'Exercise 3 to 5 days a week',
-  ),
-  _ActivityOption(
-    ProfileActivityLevel.veryActive,
-    'Very active',
-    'Hard exercise 6 to 7 days a week',
-  ),
-  _ActivityOption(
-    ProfileActivityLevel.athlete,
-    'Athlete',
-    'Training hard every day, or a physical job',
-  ),
-];
 
 class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
   final _formKey = GlobalKey<FormState>();
@@ -74,6 +27,8 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
   ProfileActivityLevel? _activity;
   bool _saving = false;
   String? _error;
+  bool _errorCanRetry = false;
+  Profile? _pendingPlanProfile;
 
   @override
   void dispose() {
@@ -92,19 +47,85 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
       'onboarding_completed': true,
     };
 
+    final repo = ref.read(profileRepositoryProvider);
     setState(() {
       _saving = true;
       _error = null;
+      _errorCanRetry = false;
     });
+
+    final Profile saved;
     try {
-      await ref.read(profileRepositoryProvider).update(fields);
+      saved = await repo.update(fields);
       if (!mounted) return;
-      context.go('/workouts');
+      _pendingPlanProfile = saved;
+      ref.invalidate(profileProvider);
+      ref.invalidate(nutritionDayControllerProvider);
     } catch (e) {
       debugPrint('Onboarding step 3 save failed: $e');
-      if (mounted) setState(() => _error = userMessageFor(e));
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = userMessageFor(e);
+          _errorCanRetry = true;
+        });
+      }
+      return;
+    }
+
+    await _handlePostSave(repo, saved);
+  }
+
+  Future<void> _retry() async {
+    final pending = _pendingPlanProfile;
+    if (pending == null) {
+      await _finish();
+      return;
+    }
+    if (_saving) return;
+    final repo = ref.read(profileRepositoryProvider);
+    setState(() {
+      _saving = true;
+      _error = null;
+      _errorCanRetry = false;
+    });
+    await _handlePostSave(repo, pending);
+  }
+
+  Future<void> _handlePostSave(ProfileRepository repo, Profile saved) async {
+    if (saved.goal == null) {
+      if (mounted) {
+        setState(() => _saving = false);
+        context.go('/workouts');
+      }
+      return;
+    }
+
+    if (saved.missingPlanDetails.isNotEmpty) {
+      if (mounted) {
+        setState(() => _saving = false);
+        context.go('/daily-targets', extra: saved);
+      }
+      return;
+    }
+
+    try {
+      final calculated = await repo.calculatePlan();
+      if (!mounted) return;
+      _pendingPlanProfile = null;
+      ref.invalidate(profileProvider);
+      ref.invalidate(nutritionDayControllerProvider);
+      setState(() => _saving = false);
+      context.go('/daily-targets', extra: calculated);
+    } catch (e) {
+      debugPrint('Onboarding step 3 calculate-plan failed: $e');
+      if (!mounted) return;
+      final isRefused = e is ApiException && e.statusCode == 422;
+      setState(() {
+        _saving = false;
+        _error = isRefused ? e.userMessage : userMessageFor(e);
+        _errorCanRetry = !isRefused;
+      });
     }
   }
 
@@ -116,7 +137,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
       subtitle:
           'This helps us tailor CutRoute to you. You can change it later.',
       errorMessage: _error,
-      onRetry: _finish,
+      onRetry: _errorCanRetry ? _retry : null,
       primaryText: 'Finish',
       onPrimary: _finish,
       saving: _saving,
@@ -128,12 +149,17 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
             children: [
               Text('I want to', style: AppTypography.labelLarge),
               const SizedBox(height: 8),
-              for (final option in _goalOptions) ...[
+              for (final option in goalOptions) ...[
                 ChoiceTile(
                   label: option.label,
                   icon: option.icon,
                   selected: _goal == option.goal,
-                  onTap: () => setState(() => _goal = option.goal),
+                  onTap: _saving
+                      ? null
+                      : () => setState(() {
+                          _goal = option.goal;
+                          _pendingPlanProfile = null;
+                        }),
                 ),
                 const SizedBox(height: 8),
               ],
@@ -142,21 +168,28 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
                 label: 'Target weight (kg)',
                 hintText: 'For example 70',
                 controller: _targetWeightController,
+                enabled: !_saving,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
+                onChanged: (_) => _pendingPlanProfile = null,
                 validator: (text) =>
                     validateWeightKg(text, noun: 'target weight'),
               ),
               const SizedBox(height: 24),
               Text('How active are you?', style: AppTypography.labelLarge),
               const SizedBox(height: 8),
-              for (final option in _activityOptions) ...[
+              for (final option in activityOptions) ...[
                 ChoiceTile(
                   label: option.label,
                   description: option.description,
                   selected: _activity == option.level,
-                  onTap: () => setState(() => _activity = option.level),
+                  onTap: _saving
+                      ? null
+                      : () => setState(() {
+                          _activity = option.level;
+                          _pendingPlanProfile = null;
+                        }),
                 ),
                 const SizedBox(height: 8),
               ],

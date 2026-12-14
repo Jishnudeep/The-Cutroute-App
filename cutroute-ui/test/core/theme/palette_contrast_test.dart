@@ -207,6 +207,42 @@ void main() {
       4.5,
     ),
     const _ContrastCase(
+      'secondary on surfaceContainer (Daily targets kcal)',
+      AppColors.secondary,
+      AppColors.surfaceContainer,
+      4.5,
+    ),
+    const _ContrastCase(
+      'secondary on surfaceContainerHighest (Daily targets protein tile)',
+      AppColors.secondary,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
+    const _ContrastCase(
+      'primary on surfaceContainerHighest (Daily targets carbs tile)',
+      AppColors.primary,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
+    const _ContrastCase(
+      'tertiary on surfaceContainerHighest (Daily targets fat tile)',
+      AppColors.tertiary,
+      AppColors.surfaceContainerHighest,
+      4.5,
+    ),
+    const _ContrastCase(
+      'primary on surfaceContainer (Daily targets floor note)',
+      AppColors.primary,
+      AppColors.surfaceContainer,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onSurfaceVariant on surfaceContainer (Daily targets disclaimer & labels)',
+      AppColors.onSurfaceVariant,
+      AppColors.surfaceContainer,
+      4.5,
+    ),
+    const _ContrastCase(
       'onSecondary on secondary (photo notice & replace dialog confirm button)',
       AppColors.onSecondary,
       AppColors.secondary,

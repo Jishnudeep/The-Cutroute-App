@@ -24,6 +24,7 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(workoutCalendarProvider);
   ref.invalidate(muscleRecoveryProvider);
   ref.invalidate(profileProvider);
+  ref.invalidate(profilePlanControllerProvider);
   ref.invalidate(selectedNutritionDateProvider);
   ref.invalidate(nutritionDayControllerProvider);
   ref.invalidate(cardioControllerProvider);

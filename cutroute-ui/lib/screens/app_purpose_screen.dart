@@ -5,6 +5,7 @@ import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/kinetic_card.dart';
+import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/onboarding_widgets.dart';
 import '../features/profile/profile_repository.dart';
 
@@ -29,9 +30,12 @@ class _AppPurposeScreenState extends ConsumerState<AppPurposeScreen> {
     });
     try {
       await ref.read(profileRepositoryProvider).update({
+        'goal': null,
         'onboarding_completed': true,
       });
       if (!mounted) return;
+      ref.invalidate(profileProvider);
+      ref.invalidate(nutritionDayControllerProvider);
       context.go('/workouts');
     } catch (e) {
       debugPrint('Onboarding tracking-only save failed: $e');
