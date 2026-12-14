@@ -15,7 +15,7 @@ from backend.schemas.workouts import (
     WorkoutSessionOut,
     WorkoutStart,
 )
-from backend.services.dates import local_date, month_bounds, today_in, validate_timezone
+from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
     calculate_recovery,
@@ -40,16 +40,6 @@ def parse_datetime(dt_str: str) -> datetime:
     except Exception as e:
         logger.error("Failed to parse datetime '%s': %s", dt_str, str(e))
         raise ValueError(f"Invalid datetime format: {dt_str}") from e
-
-
-async def _get_user_timezone(supabase_client: AsyncClient, user_id: str) -> str:
-    res = await supabase_client.table("profiles").select("timezone").eq("id", user_id).execute()
-    if res.data and res.data[0].get("timezone"):
-        try:
-            return validate_timezone(res.data[0]["timezone"])
-        except ValueError:
-            return "UTC"
-    return "UTC"
 
 
 @router.post("/start", response_model=WorkoutSessionOut)
@@ -84,7 +74,7 @@ async def start_workout(
             session["sets"] = sets_res.data or []
             return session
 
-    tz = await _get_user_timezone(supabase_client, user_id)
+    tz = await get_user_timezone(supabase_client, user_id)
     st = payload.start_time or datetime.now(timezone.utc)
     if st.tzinfo is None:
         st = st.replace(tzinfo=timezone.utc)
@@ -343,7 +333,7 @@ async def get_workout_history(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    tz = await _get_user_timezone(supabase_client, user_id)
+    tz = await get_user_timezone(supabase_client, user_id)
     local_today = today_in(tz)
     start_date = (local_today - timedelta(days=days)).isoformat()
 

@@ -2,11 +2,14 @@ import copy
 from datetime import datetime, timezone
 from typing import Any
 import uuid
+from postgrest.exceptions import APIError
 
 
-class FakeUniqueViolation(Exception):
+class FakeUniqueViolation(APIError):
     """Raised when an insert or upsert violates a unique constraint."""
-    pass
+
+    def __init__(self, message: str = "Unique constraint violation"):
+        super().__init__({"message": message, "code": "23505", "hint": None, "details": None})
 
 
 class FakeResponse:
@@ -24,8 +27,7 @@ class FakeQuery:
         self._select_cols: str = "*"
         self._update_values: dict | None = None
         self._filters: list[tuple[str, str, Any]] = []
-        self._order_col: str | None = None
-        self._order_desc: bool = False
+        self._orders: list[tuple[str, bool]] = []
         self._limit_n: int | None = None
         self._result_data: list[dict] | None = None
 
@@ -118,8 +120,7 @@ class FakeQuery:
         return self
 
     def order(self, col: str, desc: bool = False) -> "FakeQuery":
-        self._order_col = col
-        self._order_desc = desc
+        self._orders.append((col, desc))
         return self
 
     def limit(self, n: int) -> "FakeQuery":
@@ -169,10 +170,10 @@ class FakeQuery:
 
         # Select operation
         res = list(matching_rows)
-        if self._order_col:
+        for col, desc in reversed(self._orders):
             res.sort(
-                key=lambda r: (r.get(self._order_col) is None, r.get(self._order_col)),
-                reverse=self._order_desc,
+                key=lambda r, c=col: (r.get(c) is None, r.get(c)),
+                reverse=desc,
             )
         if self._limit_n is not None:
             res = res[: self._limit_n]

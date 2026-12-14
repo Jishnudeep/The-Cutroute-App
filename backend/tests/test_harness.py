@@ -92,3 +92,29 @@ async def test_fake_unique_violation_raises(fake_db):
             "date": "2026-01-01",
             "weight_kg": 82.0,
         })
+
+
+def test_fake_unique_violation_is_postgrest_api_error():
+    from postgrest.exceptions import APIError
+
+    err = FakeUniqueViolation("duplicate")
+    assert isinstance(err, APIError)
+    assert err.code == "23505"
+
+
+@pytest.mark.asyncio
+async def test_fake_multiple_orders_honored_in_order(fake_db):
+    fake_db.table("items").insert([
+        {"id": "1", "day": "2026-01-01", "created_at": "2026-01-01T10:00:00+00:00"},
+        {"id": "2", "day": "2026-01-02", "created_at": "2026-01-01T08:00:00+00:00"},
+        {"id": "3", "day": "2026-01-02", "created_at": "2026-01-01T12:00:00+00:00"},
+        {"id": "4", "day": "2026-01-01", "created_at": "2026-01-05T14:00:00+00:00"},
+    ])
+    res = await (
+        fake_db.table("items")
+        .select("*")
+        .order("day", desc=True)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    assert [r["id"] for r in res.data] == ["3", "2", "4", "1"]

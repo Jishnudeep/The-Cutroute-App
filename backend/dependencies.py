@@ -118,7 +118,12 @@ async def verify_token(token: str) -> dict:
         )
 
 
-async def get_token_payload(authorization: str = Header(...)) -> dict:
+async def get_token_payload(authorization: str | None = Header(default=None)) -> dict:
+    if not authorization or not authorization.strip():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Not signed in.",
+        )
     if not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
