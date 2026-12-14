@@ -7,6 +7,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
@@ -19,13 +20,18 @@ import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
+import 'package:cutroute/features/reviews/review_models.dart';
+import 'package:cutroute/features/reviews/review_providers.dart';
+import 'package:cutroute/features/reviews/review_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/calendar_strip.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/core/utils/consent_store.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
 import 'package:cutroute/screens/daily_targets_screen.dart';
@@ -33,6 +39,7 @@ import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/muscle_recovery_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
+import 'package:cutroute/screens/review_detail_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
 import 'package:cutroute/screens/sign_in_screen.dart';
 import 'package:cutroute/screens/sign_up_screen.dart';
@@ -49,6 +56,8 @@ class _MockRoutineRepository extends Mock implements RoutineRepository {}
 class _MockMealRepository extends Mock implements MealRepository {}
 
 class _MockCardioRepository extends Mock implements CardioRepository {}
+
+class _MockReviewRepository extends Mock implements ReviewRepository {}
 
 class _FakeLoggedSet extends Fake implements LoggedSet {}
 
@@ -896,6 +905,166 @@ void main() {
         expect(_labelOf(tester, fields.at(1)), contains('Height (cm)'));
         expect(_labelOf(tester, fields.at(2)), contains('Weight (kg)'));
         expect(_labelOf(tester, fields.at(3)), contains('Target weight (kg)'));
+
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'AiReviewsHubScreen exposes row names, Last 7 days heading, and live notice',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final reviewRepo = _MockReviewRepository();
+        final fixedNow = DateTime(2026, 12, 14, 12, 0);
+        final sampleReview = Review(
+          id: 'rev-1',
+          reviewType: ReviewType.dailyWorkout,
+          date: '2026-12-13',
+          reviewText:
+              'Good work.\n\nWhat went well\n• Steady lifts.\n\nTry next\n• Keep logging.',
+          createdAt: DateTime.utc(2026, 12, 13, 18),
+          updatedAt: DateTime.utc(2026, 12, 13, 18),
+        );
+        when(
+          () => reviewRepo.list(days: 7),
+        ).thenAnswer((_) async => [sampleReview]);
+        when(
+          () => reviewRepo.create(
+            type: ReviewType.dailyWorkout,
+            date: '2026-12-14',
+            redo: false,
+          ),
+        ).thenThrow(
+          const ApiException.validation(
+            'No workouts logged today. Log one, then come back for a review.',
+          ),
+        );
+
+        await pumpAtScale(
+          tester,
+          const AiReviewsHubScreen(),
+          height: 1200,
+          overrides: [
+            reviewRepositoryProvider.overrideWithValue(reviewRepo),
+            reviewsClockProvider.overrideWithValue(() => fixedNow),
+            reviewConsentStoreProvider.overrideWithValue(
+              InMemoryConsentStore(accepted: true),
+            ),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isButton &&
+                d.label.contains("Review today's workout") &&
+                d.label.contains('Looks at the sets you logged');
+          }),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isButton &&
+                d.label.contains("Review today's meals");
+          }),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isButton &&
+                d.label.contains('Review this week');
+          }),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isHeader && d.label == 'Last 7 days';
+          }),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isButton &&
+                d.label.contains('Workout review') &&
+                d.label.contains('Yesterday');
+          }),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text("Review today's workout"));
+        await tester.pumpAndSettle();
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isLiveRegion &&
+                d.label.contains('No workouts logged today.');
+          }),
+          findsOneWidget,
+        );
+        for (final element in find.byType(IconButton).evaluate()) {
+          final b = element.widget as IconButton;
+          expect(b.tooltip, isNotNull);
+          expect(b.tooltip, isNotEmpty);
+        }
+
+        handle.dispose();
+      },
+    );
+
+    testWidgets(
+      'ReviewDetailScreen exposes section headings and IconButton tooltips',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final reviewRepo = _MockReviewRepository();
+        final fixedNow = DateTime(2026, 12, 14, 12, 0);
+        final sampleReview = Review(
+          id: 'rev-1',
+          reviewType: ReviewType.dailyWorkout,
+          date: '2026-12-13',
+          reviewText:
+              'Good work.\n\nWhat went well\n• Steady lifts.\n\nTry next\n• Keep logging.',
+          createdAt: DateTime.utc(2026, 12, 13, 18),
+          updatedAt: DateTime.utc(2026, 12, 13, 18),
+        );
+        when(
+          () => reviewRepo.list(days: 7),
+        ).thenAnswer((_) async => [sampleReview]);
+
+        await pumpAtScale(
+          tester,
+          ReviewDetailScreen(review: sampleReview),
+          height: 1200,
+          overrides: [
+            reviewRepositoryProvider.overrideWithValue(reviewRepo),
+            reviewsClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isHeader && d.label == 'What went well';
+          }),
+          findsOneWidget,
+        );
+        expect(
+          find.semantics.byPredicate((n) {
+            final d = n.getSemanticsData();
+            return d.flagsCollection.isHeader && d.label == 'Try next';
+          }),
+          findsOneWidget,
+        );
+        for (final element in find.byType(IconButton).evaluate()) {
+          final b = element.widget as IconButton;
+          expect(b.tooltip, isNotNull);
+          expect(b.tooltip, isNotEmpty);
+        }
 
         handle.dispose();
       },

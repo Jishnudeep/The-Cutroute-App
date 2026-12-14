@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
+import 'package:cutroute/features/reviews/review_models.dart';
 
 String _readCommonPy() {
   final candidates = [
@@ -68,6 +69,10 @@ void main() {
       expect(
         CardioIntensity.values.map((e) => e.wire).toList(),
         _extractPythonStrEnum(commonPy, 'Intensity'),
+      );
+      expect(
+        ReviewType.values.map((e) => e.wire).toList(),
+        _extractPythonStrEnum(commonPy, 'ReviewType'),
       );
     });
 

@@ -12,6 +12,7 @@ class FakeUser {
   final List<Map<String, dynamic>> meals;
   final List<Map<String, dynamic>> cardioSessions;
   final List<Map<String, dynamic>> steps;
+  final List<Map<String, dynamic>> reviews;
   Map<String, dynamic> profile;
   Map<String, dynamic>? targets;
   Map<String, dynamic>? activeSession;
@@ -27,6 +28,7 @@ class FakeUser {
     List<Map<String, dynamic>>? meals,
     List<Map<String, dynamic>>? cardioSessions,
     List<Map<String, dynamic>>? steps,
+    List<Map<String, dynamic>>? reviews,
     Map<String, dynamic>? profile,
     this.targets,
     List<Map<String, dynamic>>? recovery,
@@ -35,6 +37,7 @@ class FakeUser {
        meals = meals ?? [],
        cardioSessions = cardioSessions ?? [],
        steps = steps ?? [],
+       reviews = reviews ?? [],
        profile = {'email': email, 'onboarding_completed': true, ...?profile},
        recovery = recovery ?? [];
 }
@@ -136,6 +139,20 @@ class FakeBackend implements HttpClientAdapter {
   int _nextSteps = 1;
   int _cardioClockTick = 0;
   DateTime? serverTodayOverride;
+
+  /// AI reviews test hooks.
+  bool failReviewsGet = false;
+  Completer<void>? holdReviewsGet;
+  final List<int> reviewsDaysQueries = [];
+  Completer<void>? holdReviewCreate;
+  int? reviewCreateStatus;
+  String? reviewCreateErrorDetail;
+  bool failReviewCreateOffline = false;
+  bool failReviewCreateTimeout = false;
+  String Function(String type, String date, bool redo)? reviewTextBuilder;
+  final List<Map<String, dynamic>> reviewCreateBodies = [];
+  int _nextReview = 1;
+  int _reviewClockTick = 0;
 
   FakeBackend(List<FakeUser> users)
     : usersByEmail = {for (final u in users) u.email: u};
@@ -263,6 +280,9 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/cardio/steps':
         if (options.method == 'POST') return _saveSteps(user, options);
         return _getSteps(user, options);
+      case '/api/reviews':
+        if (options.method == 'POST') return _createReview(user, options);
+        return _getReviews(user, options);
     }
     if (path.startsWith('/api/cardio/sessions/')) {
       final id = path.substring('/api/cardio/sessions/'.length);
@@ -863,5 +883,109 @@ class FakeBackend implements HttpClientAdapter {
             (a, b) => (b['date'] as String).compareTo(a['date'] as String),
           );
     return _json(rows);
+  }
+
+  Future<ResponseBody> _getReviews(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    reviewsDaysQueries.add(days);
+    final hold = holdReviewsGet;
+    if (hold != null) await hold.future;
+    if (failReviewsGet) return _json({'detail': 'boom'}, 500);
+
+    final start = _windowStartWire(days);
+    final rows =
+        user.reviews
+            .where((r) => (r['date'] as String).compareTo(start) >= 0)
+            .toList()
+          ..sort((a, b) {
+            final cmp = (b['date'] as String).compareTo(a['date'] as String);
+            if (cmp != 0) return cmp;
+            return ((b['updated_at'] ?? '') as String).compareTo(
+              (a['updated_at'] ?? '') as String,
+            );
+          });
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _createReview(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    reviewCreateBodies.add(body);
+    final type = body['review_type'] as String;
+    final date = body['date'] as String;
+    final redo = body['redo'] as bool? ?? false;
+
+    final hold = holdReviewCreate;
+    if (hold != null) await hold.future;
+    if (failReviewCreateOffline) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Simulated offline',
+      );
+    }
+    if (failReviewCreateTimeout) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated timeout',
+      );
+    }
+
+    final existingIdx = user.reviews.indexWhere(
+      (r) => r['review_type'] == type && r['date'] == date,
+    );
+    if (existingIdx >= 0 && !redo) {
+      return _json(user.reviews[existingIdx], 200);
+    }
+    if (reviewCreateStatus != null) {
+      return _json({
+        'detail': reviewCreateErrorDetail ?? 'Review error',
+      }, reviewCreateStatus!);
+    }
+
+    final baseDay = serverTodayOverride ?? DateTime.utc(2026, 12, 14);
+    final tick = ++_reviewClockTick;
+    final stamp = DateTime.utc(
+      baseDay.year,
+      baseDay.month,
+      baseDay.day,
+      12,
+      0,
+      tick,
+    ).toIso8601String();
+
+    final text =
+        reviewTextBuilder?.call(type, date, redo) ??
+        'You logged solid work on $date.\n\n'
+            'What went well\n'
+            '• You stayed consistent with your plan.\n\n'
+            'Try next\n'
+            '• Keep logging every session.';
+
+    if (existingIdx >= 0) {
+      final updated = Map<String, dynamic>.from(user.reviews[existingIdx]);
+      updated['review_text'] = text;
+      updated['updated_at'] = stamp;
+      user.reviews[existingIdx] = updated;
+      return _json(updated, 200);
+    }
+
+    final row = <String, dynamic>{
+      'id': 'rev-${_nextReview++}',
+      'review_type': type,
+      'date': date,
+      'review_text': text,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.reviews.add(row);
+    return _json(row, 201);
   }
 }

@@ -4,12 +4,13 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_controller.dart';
 import '../../features/nutrition/nutrition_models.dart';
 import '../../features/profile/profile_models.dart';
+import '../../features/reviews/review_models.dart';
 import '../../features/workouts/workout_models.dart';
 import '../../screens/active_workout_screen.dart';
+import '../../screens/ai_reviews_hub_screen.dart';
 import '../../screens/app_purpose_screen.dart';
 import '../../screens/cardio_session_form_screen.dart';
 import '../../screens/cardio_tracking_screen.dart';
-import '../../screens/coming_soon_screen.dart';
 import '../../screens/confirm_email_screen.dart';
 import '../../screens/daily_targets_screen.dart';
 import '../../screens/dashboard_screen.dart';
@@ -19,6 +20,7 @@ import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
 import '../../screens/profile_screen.dart';
+import '../../screens/review_detail_screen.dart';
 import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
@@ -168,12 +170,18 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/ai-reviews',
-    builder: (context, state) => const ComingSoonScreen(
-      title: 'AI Reviews',
-      message: 'AI Reviews are coming soon. For now, Workouts is ready to use.',
-      icon: Icons.psychology,
-      navIndex: 4,
-    ),
+    builder: (context, state) => const AiReviewsHubScreen(),
+  ),
+  GoRoute(
+    path: '/ai-reviews/review',
+    redirect: (context, state) {
+      if (state.extra is! Review) {
+        return '/ai-reviews';
+      }
+      return null;
+    },
+    builder: (context, state) =>
+        ReviewDetailScreen(review: state.extra as Review),
   ),
 ];
 

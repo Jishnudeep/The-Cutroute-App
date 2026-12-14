@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../nutrition/meal_photo_draft_store.dart';
 import '../nutrition/photo_consent_store.dart';
+import '../reviews/review_providers.dart';
 import 'auth_repository.dart';
 import 'user_state_reset.dart';
 
@@ -71,6 +72,7 @@ class AuthController extends Notifier<AuthState> {
     final repo = ref.read(authRepositoryProvider);
     final photoConsent = ref.read(photoConsentStoreProvider);
     final photoDraft = ref.read(mealPhotoDraftStoreProvider);
+    final reviewConsent = ref.read(reviewConsentStoreProvider);
     try {
       // Clears the tokens on this device; the server is told in the background.
       await repo.signOut();
@@ -85,6 +87,11 @@ class AuthController extends Notifier<AuthState> {
     unawaited(
       photoDraft.clear().catchError((Object error) {
         debugPrint('Photo draft cleanup failed: ${error.runtimeType}');
+      }),
+    );
+    unawaited(
+      reviewConsent.clear().catchError((Object error) {
+        debugPrint('Review consent cleanup failed: ${error.runtimeType}');
       }),
     );
     resetUserScopedProviders(ref);
@@ -105,6 +112,11 @@ class AuthController extends Notifier<AuthState> {
     unawaited(
       ref.read(mealPhotoDraftStoreProvider).clear().catchError((Object error) {
         debugPrint('Photo draft cleanup failed: ${error.runtimeType}');
+      }),
+    );
+    unawaited(
+      ref.read(reviewConsentStoreProvider).clear().catchError((Object error) {
+        debugPrint('Review consent cleanup failed: ${error.runtimeType}');
       }),
     );
     resetUserScopedProviders(ref);

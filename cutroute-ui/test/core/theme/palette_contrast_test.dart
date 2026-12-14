@@ -284,6 +284,24 @@ void main() {
       AppColors.surfaceContainerHighest,
       4.5,
     ),
+    const _ContrastCase(
+      'primary on surfaceContainerLow (AI Reviews app bar title)',
+      AppColors.primary,
+      AppColors.surfaceContainerLow,
+      4.5,
+    ),
+    const _ContrastCase(
+      'primary on surfaceContainerHigh (AI Reviews row icons & day labels)',
+      AppColors.primary,
+      AppColors.surfaceContainerHigh,
+      4.5,
+    ),
+    const _ContrastCase(
+      'onSurface on surfaceContainerHigh (AI Reviews card titles & notices)',
+      AppColors.onSurface,
+      AppColors.surfaceContainerHigh,
+      4.5,
+    ),
   ];
 
   group('Palette contrast table', () {

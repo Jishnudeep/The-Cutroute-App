@@ -4,6 +4,7 @@ import '../../screens/workouts_routines_screen.dart';
 import '../cardio/cardio_providers.dart';
 import '../nutrition/nutrition_providers.dart';
 import '../profile/profile_repository.dart';
+import '../reviews/review_providers.dart';
 import '../routines/routine_editor_controller.dart';
 import '../routines/routine_list_controller.dart';
 import '../workouts/active_workout_controller.dart';
@@ -28,4 +29,5 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(selectedNutritionDateProvider);
   ref.invalidate(nutritionDayControllerProvider);
   ref.invalidate(cardioControllerProvider);
+  ref.invalidate(reviewsControllerProvider);
 }
