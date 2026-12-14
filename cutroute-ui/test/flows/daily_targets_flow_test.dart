@@ -685,5 +685,425 @@ void main() {
         expect(find.byType(ProfileScreen), findsOneWidget);
       },
     );
+
+    testWidgets(
+      '1a. Your details: after 500 on calculate-plan, editing weight and tapping Try again sends PUT with new weight then calculate-plan',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {
+                'gender': 'male',
+                'age': 30,
+                'height_cm': 180.0,
+                'weight_kg': 80.0,
+                'target_weight_kg': 75.0,
+                'activity_level': 'moderately_active',
+                'goal': 'lose_fat',
+                'onboarding_completed': true,
+              },
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        await openProfile(tester);
+        await tapText(tester, 'Change my details');
+
+        backend.failCalculatePlanStatus = 500;
+        await tester.enterText(find.byType(TextField).at(3), '72');
+        await tapText(tester, 'Save');
+
+        expect(
+          find.text(
+            "Your details are saved, but we couldn't work out your daily targets. Try again.",
+          ),
+          findsOneWidget,
+        );
+
+        backend.failCalculatePlanStatus = null;
+        await tester.enterText(find.byType(TextField).at(2), '78');
+        final updatesBefore = backend.profileUpdateBodies.length;
+        final plansBefore = backend.calculatePlanCallCount;
+        await tapText(tester, 'Try again');
+
+        expect(backend.profileUpdateBodies.length, updatesBefore + 1);
+        expect(backend.profileUpdateBodies.last, {'weight_kg': 78.0});
+        expect(backend.calculatePlanCallCount, plansBefore + 1);
+        expect(find.byType(ProfileScreen), findsOneWidget);
+        expect(
+          backend.usersByEmail['a@example.com']!.profile['weight_kg'],
+          78.0,
+        );
+      },
+    );
+
+    testWidgets(
+      '1b. Your details: after 500 on calculate-plan, switching goal to another and back then tapping Save sends no PUT and one calculate-plan',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {
+                'gender': 'male',
+                'age': 30,
+                'height_cm': 180.0,
+                'weight_kg': 80.0,
+                'activity_level': 'moderately_active',
+                'goal': 'lose_fat',
+                'onboarding_completed': true,
+              },
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        await openProfile(tester);
+        await tapText(tester, 'Change my details');
+
+        backend.failCalculatePlanStatus = 500;
+        await tester.enterText(find.byType(TextField).at(2), '79');
+        await tapText(tester, 'Save');
+
+        expect(find.byType(ErrorBanner), findsOneWidget);
+
+        backend.failCalculatePlanStatus = null;
+        await tapText(tester, 'Stay where I am');
+        await tapText(tester, 'Lose fat');
+
+        final updatesBefore = backend.profileUpdateBodies.length;
+        final plansBefore = backend.calculatePlanCallCount;
+        await tapText(tester, 'Save');
+
+        expect(backend.profileUpdateBodies.length, updatesBefore);
+        expect(backend.calculatePlanCallCount, plansBefore + 1);
+        expect(find.byType(ProfileScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '2. Step 3: after 422 refusal on target weight, clearing the field and tapping Finish sends target_weight_kg: null and reaches targets',
+      (tester) async {
+        await signUpToStepOne(tester);
+        await fillStepOne(tester);
+        await tapText(tester, 'Next');
+        await tapText(tester, 'Working towards a goal');
+
+        await tapText(tester, 'Lose fat');
+        await tester.enterText(find.byType(TextField).first, '40');
+        await tapText(tester, 'Moderately active');
+
+        backend.failCalculatePlanStatus = 422;
+        backend.failCalculatePlanDetail = 'Target weight is too low.';
+        await tapText(tester, 'Finish');
+
+        expect(find.byType(GoalDetailsScreen), findsOneWidget);
+        expect(find.text('Target weight is too low.'), findsOneWidget);
+
+        backend.failCalculatePlanStatus = null;
+        await tester.enterText(find.byType(TextField).first, '');
+        await tapText(tester, 'Finish');
+
+        expect(
+          backend.profileUpdateBodies.last.containsKey('target_weight_kg'),
+          isTrue,
+        );
+        expect(backend.profileUpdateBodies.last['target_weight_kg'], isNull);
+        expect(backend.calculatePlanCallCount, 2);
+        expect(find.text('Your daily targets'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '3. Profile shows loaded profile numbers when lastCalculatedProfile has equal calories but different protein and maintenance',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {
+                'gender': 'male',
+                'age': 30,
+                'height_cm': 180.0,
+                'weight_kg': 80.0,
+                'activity_level': 'moderately_active',
+                'goal': 'lose_fat',
+                'onboarding_completed': true,
+              },
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        await openProfile(tester);
+        backend.calculatePlanFloorApplied = true;
+        await tapText(tester, 'Work out again');
+
+        expect(find.textContaining('1,500'), findsWidgets);
+        expect(find.text('160 g'), findsOneWidget);
+        expect(
+          find.text('Calories to stay at your weight: 2,310'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('We kept this at 1,500 kcal, the lowest we suggest.'),
+          findsOneWidget,
+        );
+
+        // Leave Profile so profileProvider disposes, then server profile changes
+        // to equal calories (1500) with different protein (140) and maintenance (2100).
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+
+        final userProfile = backend.usersByEmail['a@example.com']!.profile;
+        userProfile['maintenance_calories'] = 2100;
+        userProfile['daily_calorie_target'] = 1500;
+        userProfile['daily_protein_target_g'] = 140;
+        userProfile['daily_carbs_target_g'] = 135;
+        userProfile['daily_fat_target_g'] = 42;
+
+        await openProfile(tester);
+        expect(find.textContaining('1,500'), findsWidgets);
+        expect(find.text('140 g'), findsOneWidget);
+        expect(
+          find.text('Calories to stay at your weight: 2,100'),
+          findsOneWidget,
+        );
+        expect(find.text('160 g'), findsNothing);
+        expect(
+          find.text('Calories to stay at your weight: 2,310'),
+          findsNothing,
+        );
+        expect(
+          find.text('We kept this at 1,500 kcal, the lowest we suggest.'),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      '4. Profile clears old 422 refusal after fix in Your details and shows floor note after Your details',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {
+                'gender': 'male',
+                'age': 30,
+                'height_cm': 180.0,
+                'weight_kg': 80.0,
+                'target_weight_kg': 50.0,
+                'activity_level': 'moderately_active',
+                'goal': 'lose_fat',
+                'onboarding_completed': true,
+              },
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        await openProfile(tester);
+        backend.failCalculatePlanStatus = 422;
+        backend.failCalculatePlanDetail = 'Target weight is too low.';
+        await tapText(tester, 'Work out again');
+        expect(find.text('Target weight is too low.'), findsOneWidget);
+
+        await tapText(tester, 'Change my details');
+        backend.failCalculatePlanStatus = null;
+        backend.calculatePlanFloorApplied = true;
+        await tester.enterText(find.byType(TextField).at(3), '70');
+        await tapText(tester, 'Save');
+
+        expect(find.byType(ProfileScreen), findsOneWidget);
+        expect(find.text('Target weight is too low.'), findsNothing);
+        expect(
+          find.text('We kept this at 1,500 kcal, the lowest we suggest.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      '5. Your daily targets reloads profile when Add details returns null after saving details, then offers Work out my targets',
+      (tester) async {
+        await signUpToStepOne(tester);
+        await tapText(tester, 'Next'); // skip step 1 details
+        await tapText(tester, 'Working towards a goal');
+        await tapText(tester, 'Lose fat');
+        await tapText(tester, 'Moderately active');
+        await tapText(tester, 'Finish');
+
+        expect(find.text('Your daily targets'), findsOneWidget);
+        expect(find.text('Add details'), findsOneWidget);
+
+        await tapText(tester, 'Add details');
+        await tapText(tester, 'Male');
+        await tester.enterText(find.byType(TextField).at(0), '30');
+        await tester.enterText(find.byType(TextField).at(1), '180');
+        await tester.enterText(find.byType(TextField).at(2), '80');
+
+        backend.failCalculatePlanStatus = 500;
+        await tapText(tester, 'Save');
+        expect(
+          find.text(
+            "Your details are saved, but we couldn't work out your daily targets. Try again.",
+          ),
+          findsOneWidget,
+        );
+
+        // User goes back without retrying calculate-plan (push returns null).
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Your daily targets'), findsOneWidget);
+        expect(find.text('Add details'), findsNothing);
+        expect(find.text('Work out my targets'), findsOneWidget);
+
+        // Tapping Work out my targets handles 500 + Try again, then succeeds.
+        await tapText(tester, 'Work out my targets');
+        expect(find.byType(ErrorBanner), findsOneWidget);
+        expect(find.text('Try again'), findsOneWidget);
+
+        backend.failCalculatePlanStatus = null;
+        await tapText(tester, 'Try again');
+        expect(find.textContaining('1,810'), findsWidgets);
+        expect(find.text('Start tracking'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '6. two users: signing out clears floor note and 422 refusal message even when user B has the same five numbers',
+      (tester) async {
+        const sharedFive = {
+          'gender': 'male',
+          'age': 30,
+          'height_cm': 180.0,
+          'weight_kg': 80.0,
+          'activity_level': 'moderately_active',
+          'goal': 'lose_fat',
+          'maintenance_calories': 2310,
+          'daily_calorie_target': 1500,
+          'daily_protein_target_g': 160,
+          'daily_carbs_target_g': 121,
+          'daily_fat_target_g': 41,
+          'onboarding_completed': true,
+        };
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: Map<String, dynamic>.from(sharedFive),
+            ),
+            FakeUser(
+              email: 'b@example.com',
+              accessToken: 'tok-b',
+              profile: Map<String, dynamic>.from(sharedFive),
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        // Part A: User A gets floor note, signs out -> User B does not see floor note.
+        await openProfile(tester);
+        backend.calculatePlanFloorApplied = true;
+        await tapText(tester, 'Work out again');
+        expect(
+          find.text('We kept this at 1,500 kcal, the lowest we suggest.'),
+          findsOneWidget,
+        );
+
+        await tapText(tester, 'Sign out');
+        await tapText(tester, 'Sign In');
+        await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.tap(find.text('Sign In').first);
+        await tester.pumpAndSettle();
+
+        await openProfile(tester);
+        expect(find.text('b@example.com'), findsOneWidget);
+        expect(find.textContaining('1,500'), findsWidgets);
+        expect(
+          find.text('We kept this at 1,500 kcal, the lowest we suggest.'),
+          findsNothing,
+        );
+
+        // Part B: Sign in as A again, get 422 refusal, sign out -> B does not see refusal.
+        await tapText(tester, 'Sign out');
+        await tapText(tester, 'Sign In');
+        await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.tap(find.text('Sign In').first);
+        await tester.pumpAndSettle();
+
+        await openProfile(tester);
+        backend.failCalculatePlanStatus = 422;
+        backend.failCalculatePlanDetail = 'Refused for user A.';
+        await tapText(tester, 'Work out again');
+        expect(find.text('Refused for user A.'), findsOneWidget);
+
+        await tapText(tester, 'Sign out');
+        await tapText(tester, 'Sign In');
+        await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.tap(find.text('Sign In').first);
+        await tester.pumpAndSettle();
+
+        await openProfile(tester);
+        expect(find.text('b@example.com'), findsOneWidget);
+        expect(find.text('Refused for user A.'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      '4b. Profile clears old 422 refusal after switching to Just tracking in Your details',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {
+                'gender': 'male',
+                'age': 30,
+                'height_cm': 180.0,
+                'weight_kg': 80.0,
+                'target_weight_kg': 50.0,
+                'activity_level': 'moderately_active',
+                'goal': 'lose_fat',
+                'onboarding_completed': true,
+              },
+            ),
+          ],
+          initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
+        );
+
+        await openProfile(tester);
+        backend.failCalculatePlanStatus = 422;
+        backend.failCalculatePlanDetail = 'Target weight is too low.';
+        await tapText(tester, 'Work out again');
+        expect(find.text('Target weight is too low.'), findsOneWidget);
+
+        await tapText(tester, 'Change my details');
+        await tapText(tester, 'Just tracking, no goal');
+        await tapText(tester, 'Save');
+
+        expect(find.byType(ProfileScreen), findsOneWidget);
+        expect(find.text('Target weight is too low.'), findsNothing);
+      },
+    );
   });
 }

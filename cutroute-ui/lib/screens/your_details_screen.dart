@@ -45,7 +45,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
 
   bool _saving = false;
   bool _closing = false;
-  bool _needsPlanRetryOnly = false;
+  bool _needsPlanCalculation = false;
   String? _error;
   bool _errorCanRetry = false;
 
@@ -188,17 +188,23 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
       return;
     }
 
+    final repo = ref.read(profileRepositoryProvider);
+    final planController = ref.read(profilePlanControllerProvider.notifier);
     final changes = _computeChanges();
     if (changes.isEmpty) {
-      if (_needsPlanRetryOnly) {
-        await _retryCalculatePlanOnly();
+      if (_needsPlanCalculation) {
+        setState(() {
+          _saving = true;
+          _error = null;
+          _errorCanRetry = false;
+        });
+        await _runCalculatePlan(repo, planController);
         return;
       }
       _popResult(null);
       return;
     }
 
-    final repo = ref.read(profileRepositoryProvider);
     setState(() {
       _saving = true;
       _error = null;
@@ -210,7 +216,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
       saved = await repo.update(changes);
       if (!mounted) return;
       _baseline = saved;
-      _needsPlanRetryOnly = false;
+      planController.clearError();
       ref.invalidate(profileProvider);
       ref.invalidate(nutritionDayControllerProvider);
     } catch (e) {
@@ -226,31 +232,26 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
     }
 
     if (saved.goal == null || saved.missingPlanDetails.isNotEmpty) {
+      _needsPlanCalculation = false;
       setState(() => _saving = false);
       _popResult(saved);
       return;
     }
 
-    await _runCalculatePlan(repo);
+    _needsPlanCalculation = true;
+    await _runCalculatePlan(repo, planController);
   }
 
-  Future<void> _retryCalculatePlanOnly() async {
-    if (_saving) return;
-    final repo = ref.read(profileRepositoryProvider);
-    setState(() {
-      _saving = true;
-      _error = null;
-      _errorCanRetry = false;
-    });
-    await _runCalculatePlan(repo);
-  }
-
-  Future<void> _runCalculatePlan(ProfileRepository repo) async {
+  Future<void> _runCalculatePlan(
+    ProfileRepository repo,
+    ProfilePlanController planController,
+  ) async {
     try {
       final calculated = await repo.calculatePlan();
       if (!mounted) return;
       _baseline = calculated;
-      _needsPlanRetryOnly = false;
+      _needsPlanCalculation = false;
+      planController.recordCalculatedPlan(calculated);
       ref.invalidate(profileProvider);
       ref.invalidate(nutritionDayControllerProvider);
       setState(() => _saving = false);
@@ -261,7 +262,6 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
       final isRefused = e is ApiException && e.statusCode == 422;
       setState(() {
         _saving = false;
-        _needsPlanRetryOnly = true;
         _error = isRefused
             ? e.userMessage
             : "Your details are saved, but we couldn't work out your daily targets. Try again.";
@@ -415,10 +415,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                           selected: _goal == option.goal,
                           onTap: _saving
                               ? null
-                              : () => setState(() {
-                                  _goal = option.goal;
-                                  _needsPlanRetryOnly = false;
-                                }),
+                              : () => setState(() => _goal = option.goal),
                         ),
                         const SizedBox(height: 8),
                       ],
@@ -428,10 +425,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                         selected: _goal == null,
                         onTap: _saving
                             ? null
-                            : () => setState(() {
-                                _goal = null;
-                                _needsPlanRetryOnly = false;
-                              }),
+                            : () => setState(() => _goal = null),
                       ),
                       const SizedBox(height: 20),
                       KineticInput(
@@ -446,8 +440,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                         textInputAction: TextInputAction.done,
                         validator: (text) =>
                             validateWeightKg(text, noun: 'target weight'),
-                        onChanged: (_) =>
-                            setState(() => _needsPlanRetryOnly = false),
+                        onChanged: (_) => setState(() {}),
                         onSubmitted: (_) => _save(),
                       ),
                       const SizedBox(height: 24),
@@ -490,11 +483,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                     if (_error != null) ...[
                       ErrorBanner(
                         _error!,
-                        onRetry: _errorCanRetry
-                            ? (_needsPlanRetryOnly
-                                  ? _retryCalculatePlanOnly
-                                  : _save)
-                            : null,
+                        onRetry: _errorCanRetry ? _save : null,
                       ),
                       const SizedBox(height: 12),
                     ],

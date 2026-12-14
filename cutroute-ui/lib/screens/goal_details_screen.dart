@@ -29,6 +29,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
   String? _error;
   bool _errorCanRetry = false;
   Profile? _pendingPlanProfile;
+  final Set<String> _savedFields = {};
 
   @override
   void dispose() {
@@ -40,14 +41,18 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
     if (_saving) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final targetWeight = parseDecimal(_targetWeightController.text);
     final fields = <String, dynamic>{
-      'goal': ?_goal?.wire,
-      'target_weight_kg': ?parseDecimal(_targetWeightController.text),
-      'activity_level': ?_activity?.wire,
+      if (_goal != null || _savedFields.contains('goal')) 'goal': _goal?.wire,
+      if (targetWeight != null || _savedFields.contains('target_weight_kg'))
+        'target_weight_kg': targetWeight,
+      if (_activity != null || _savedFields.contains('activity_level'))
+        'activity_level': _activity?.wire,
       'onboarding_completed': true,
     };
 
     final repo = ref.read(profileRepositoryProvider);
+    final planController = ref.read(profilePlanControllerProvider.notifier);
     setState(() {
       _saving = true;
       _error = null;
@@ -58,6 +63,9 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
     try {
       saved = await repo.update(fields);
       if (!mounted) return;
+      _syncSavedField('goal', saved.goal);
+      _syncSavedField('target_weight_kg', saved.targetWeightKg);
+      _syncSavedField('activity_level', saved.activityLevel);
       _pendingPlanProfile = saved;
       ref.invalidate(profileProvider);
       ref.invalidate(nutritionDayControllerProvider);
@@ -73,7 +81,15 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
       return;
     }
 
-    await _handlePostSave(repo, saved);
+    await _handlePostSave(repo, planController, saved);
+  }
+
+  void _syncSavedField(String key, Object? value) {
+    if (value != null) {
+      _savedFields.add(key);
+    } else {
+      _savedFields.remove(key);
+    }
   }
 
   Future<void> _retry() async {
@@ -84,15 +100,20 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
     }
     if (_saving) return;
     final repo = ref.read(profileRepositoryProvider);
+    final planController = ref.read(profilePlanControllerProvider.notifier);
     setState(() {
       _saving = true;
       _error = null;
       _errorCanRetry = false;
     });
-    await _handlePostSave(repo, pending);
+    await _handlePostSave(repo, planController, pending);
   }
 
-  Future<void> _handlePostSave(ProfileRepository repo, Profile saved) async {
+  Future<void> _handlePostSave(
+    ProfileRepository repo,
+    ProfilePlanController planController,
+    Profile saved,
+  ) async {
     if (saved.goal == null) {
       if (mounted) {
         setState(() => _saving = false);
@@ -113,6 +134,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
       final calculated = await repo.calculatePlan();
       if (!mounted) return;
       _pendingPlanProfile = null;
+      planController.recordCalculatedPlan(calculated);
       ref.invalidate(profileProvider);
       ref.invalidate(nutritionDayControllerProvider);
       setState(() => _saving = false);

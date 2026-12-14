@@ -1,10 +1,20 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_client.dart';
+import 'package:cutroute/features/auth/auth_controller.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
 
 class _MockApiClient extends Mock implements ApiClient {}
+
+class _FixedAuthController extends AuthController {
+  final AuthState initial;
+  _FixedAuthController(this.initial);
+
+  @override
+  AuthState build() => initial;
+}
 
 void main() {
   late _MockApiClient client;
@@ -151,6 +161,56 @@ void main() {
       expect(
         formatMissingDetailsMessage(oneMissing.missingPlanDetails),
         'To work out your daily targets we also need your goal.',
+      );
+    },
+  );
+
+  test(
+    'ProfilePlanController does not write state when signed out or invalidated',
+    () {
+      final signedOutContainer = ProviderContainer(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FixedAuthController(AuthState.signedOut),
+          ),
+        ],
+      );
+      addTearDown(signedOutContainer.dispose);
+
+      final signedOutNotifier = signedOutContainer.read(
+        profilePlanControllerProvider.notifier,
+      );
+      signedOutNotifier.recordCalculatedPlan(
+        const Profile(dailyCalorieTarget: 1500, floorApplied: true),
+      );
+      expect(
+        signedOutContainer
+            .read(profilePlanControllerProvider)
+            .lastCalculatedProfile,
+        isNull,
+      );
+
+      final signedInContainer = ProviderContainer(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FixedAuthController(AuthState.signedIn),
+          ),
+        ],
+      );
+      addTearDown(signedInContainer.dispose);
+      final staleNotifier = signedInContainer.read(
+        profilePlanControllerProvider.notifier,
+      );
+      signedInContainer.invalidate(profilePlanControllerProvider);
+
+      staleNotifier.recordCalculatedPlan(
+        const Profile(dailyCalorieTarget: 1500, floorApplied: true),
+      );
+      expect(
+        signedInContainer
+            .read(profilePlanControllerProvider)
+            .lastCalculatedProfile,
+        isNull,
       );
     },
   );

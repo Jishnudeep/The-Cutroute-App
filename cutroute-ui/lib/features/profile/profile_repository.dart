@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_exception.dart';
+import '../auth/auth_controller.dart';
 import '../nutrition/nutrition_providers.dart';
 import 'profile_models.dart';
 
@@ -85,7 +86,11 @@ class ProfilePlanController extends Notifier<ProfilePlanState> {
   }
 
   Future<void> calculatePlan() async {
-    if (!_isMounted || state.isCalculating) return;
+    if (!_isMounted ||
+        state.isCalculating ||
+        ref.read(authControllerProvider) == AuthState.signedOut) {
+      return;
+    }
     final repo = ref.read(profileRepositoryProvider);
     state = ProfilePlanState(
       isCalculating: true,
@@ -93,7 +98,10 @@ class ProfilePlanController extends Notifier<ProfilePlanState> {
     );
     try {
       final result = await repo.calculatePlan();
-      if (!_isMounted) return;
+      if (!_isMounted ||
+          ref.read(authControllerProvider) == AuthState.signedOut) {
+        return;
+      }
       state = ProfilePlanState(
         isCalculating: false,
         lastCalculatedProfile: result,
@@ -102,7 +110,10 @@ class ProfilePlanController extends Notifier<ProfilePlanState> {
       ref.invalidate(nutritionDayControllerProvider);
     } catch (e) {
       debugPrint('Calculate plan failed: $e');
-      if (!_isMounted) return;
+      if (!_isMounted ||
+          ref.read(authControllerProvider) == AuthState.signedOut) {
+        return;
+      }
       final isRefused = e is ApiException && e.statusCode == 422;
       state = ProfilePlanState(
         isCalculating: false,
@@ -111,6 +122,29 @@ class ProfilePlanController extends Notifier<ProfilePlanState> {
         canRetry: !isRefused,
       );
     }
+  }
+
+  void recordCalculatedPlan(Profile profile) {
+    if (!_isMounted ||
+        ref.read(authControllerProvider) == AuthState.signedOut) {
+      return;
+    }
+    state = ProfilePlanState(
+      isCalculating: false,
+      lastCalculatedProfile: profile,
+    );
+  }
+
+  void clearError() {
+    if (!_isMounted ||
+        ref.read(authControllerProvider) == AuthState.signedOut) {
+      return;
+    }
+    if (state.error == null && !state.canRetry) return;
+    state = ProfilePlanState(
+      isCalculating: state.isCalculating,
+      lastCalculatedProfile: state.lastCalculatedProfile,
+    );
   }
 
   void clear() {

@@ -64,10 +64,10 @@ class ProfileScreen extends ConsumerWidget {
                     data: (profile) {
                       final calc = planState.lastCalculatedProfile;
                       final displayProfile =
-                          (calc != null &&
-                              calc.dailyCalorieTarget ==
-                                  profile.dailyCalorieTarget)
-                          ? calc
+                          (calc != null && profile.hasSameTargetsAs(calc))
+                          ? profile.withFloorApplied(
+                              profile.floorApplied ?? calc.floorApplied,
+                            )
                           : profile;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,

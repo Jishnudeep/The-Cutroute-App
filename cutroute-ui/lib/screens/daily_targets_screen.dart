@@ -7,6 +7,7 @@ import '../core/theme/typography.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
+import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/daily_targets_card.dart';
 import '../features/profile/profile_models.dart';
 import '../features/profile/profile_repository.dart';
@@ -25,10 +26,48 @@ class DailyTargetsScreen extends ConsumerStatefulWidget {
 
 class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
   Profile? _overrideProfile;
+  bool _reloadFromProvider = false;
+  bool _calculating = false;
+  String? _planError;
+  bool _planErrorCanRetry = false;
+
+  Future<void> _workOutTargets() async {
+    if (_calculating) return;
+    final repo = ref.read(profileRepositoryProvider);
+    final planController = ref.read(profilePlanControllerProvider.notifier);
+    setState(() {
+      _calculating = true;
+      _planError = null;
+      _planErrorCanRetry = false;
+    });
+    try {
+      final calculated = await repo.calculatePlan();
+      if (!mounted) return;
+      planController.recordCalculatedPlan(calculated);
+      ref.invalidate(profileProvider);
+      ref.invalidate(nutritionDayControllerProvider);
+      setState(() {
+        _calculating = false;
+        _reloadFromProvider = false;
+        _overrideProfile = calculated;
+      });
+    } catch (e) {
+      debugPrint('Daily targets calculate-plan failed: $e');
+      if (!mounted) return;
+      final isRefused = e is ApiException && e.statusCode == 422;
+      setState(() {
+        _calculating = false;
+        _planError = isRefused ? e.userMessage : userMessageFor(e);
+        _planErrorCanRetry = !isRefused;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final passed = _overrideProfile ?? widget.initialProfile;
+    final passed = _reloadFromProvider
+        ? null
+        : (_overrideProfile ?? widget.initialProfile);
     final profileAsync = passed == null ? ref.watch(profileProvider) : null;
 
     return Scaffold(
@@ -117,22 +156,53 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    KineticButton(
-                      text: 'Add details',
-                      onPressed: () async {
-                        final updated = await context.push<Profile>(
-                          '/profile/details',
-                        );
-                        if (mounted && updated != null) {
-                          setState(() => _overrideProfile = updated);
-                        }
-                      },
-                    ),
+                    if (missing.isNotEmpty)
+                      KineticButton(
+                        text: 'Add details',
+                        onPressed: () async {
+                          final updated = await context.push<Profile>(
+                            '/profile/details',
+                          );
+                          if (!mounted) return;
+                          if (updated != null) {
+                            setState(() {
+                              _reloadFromProvider = false;
+                              _overrideProfile = updated;
+                              _planError = null;
+                              _planErrorCanRetry = false;
+                            });
+                          } else {
+                            setState(() {
+                              _overrideProfile = null;
+                              _reloadFromProvider = true;
+                              _planError = null;
+                              _planErrorCanRetry = false;
+                            });
+                            ref.invalidate(profileProvider);
+                          }
+                        },
+                      )
+                    else ...[
+                      if (_planError != null) ...[
+                        ErrorBanner(
+                          _planError!,
+                          onRetry: _planErrorCanRetry ? _workOutTargets : null,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                      KineticButton(
+                        text: 'Work out my targets',
+                        isLoading: _calculating,
+                        onPressed: _workOutTargets,
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     KineticButton(
                       text: 'Not now',
                       variant: KineticButtonVariant.secondary,
-                      onPressed: () => context.go('/workouts'),
+                      onPressed: _calculating
+                          ? null
+                          : () => context.go('/workouts'),
                     ),
                   ],
                 ),

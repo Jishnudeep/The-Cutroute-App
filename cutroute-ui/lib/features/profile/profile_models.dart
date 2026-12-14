@@ -117,6 +117,33 @@ class Profile {
 
   bool get hasDailyTargets => dailyCalorieTarget != null;
 
+  bool hasSameTargetsAs(Profile other) =>
+      dailyCalorieTarget != null &&
+      maintenanceCalories == other.maintenanceCalories &&
+      dailyCalorieTarget == other.dailyCalorieTarget &&
+      dailyProteinTargetG == other.dailyProteinTargetG &&
+      dailyCarbsTargetG == other.dailyCarbsTargetG &&
+      dailyFatTargetG == other.dailyFatTargetG;
+
+  Profile withFloorApplied(bool? floorApplied) => Profile(
+    email: email,
+    gender: gender,
+    age: age,
+    heightCm: heightCm,
+    weightKg: weightKg,
+    goal: goal,
+    targetWeightKg: targetWeightKg,
+    activityLevel: activityLevel,
+    weeklyRateKg: weeklyRateKg,
+    maintenanceCalories: maintenanceCalories,
+    dailyCalorieTarget: dailyCalorieTarget,
+    dailyProteinTargetG: dailyProteinTargetG,
+    dailyCarbsTargetG: dailyCarbsTargetG,
+    dailyFatTargetG: dailyFatTargetG,
+    floorApplied: floorApplied,
+    onboardingCompleted: onboardingCompleted,
+  );
+
   factory Profile.fromJson(Map<String, dynamic> json) {
     final email = json['email'];
     return Profile(
