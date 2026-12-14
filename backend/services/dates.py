@@ -1,5 +1,5 @@
 import calendar
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from supabase import AsyncClient
 
@@ -45,15 +45,6 @@ def today_in(tz_name: str, now: datetime | None = None) -> date:
     if now is None:
         now = utc_now()
     return local_date(now, tz_name)
-
-
-def local_window_bounds(tz_name: str, days: int, now: datetime | None = None) -> tuple[date, date]:
-    """Returns (start_date, end_date) covering local today and the preceding days-1 days."""
-    if days < 1:
-        raise ValueError(f"days must be >= 1, got {days}")
-    end_date = today_in(tz_name, now=now)
-    start_date = end_date - timedelta(days=days - 1)
-    return start_date, end_date
 
 
 async def get_user_timezone(supabase_client: AsyncClient, user_id: str) -> str:

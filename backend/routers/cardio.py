@@ -1,3 +1,4 @@
+from datetime import timedelta
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from supabase import AsyncClient
@@ -8,10 +9,15 @@ from backend.schemas.cardio import (
     StepLogCreate,
     StepLogResponse,
 )
-from backend.services.dates import get_user_timezone, local_window_bounds
+from backend.services.dates import get_user_timezone, today_in
 from backend.services.idempotency import idempotent_insert_by_id
 
 router = APIRouter(prefix="/api/cardio", tags=["cardio"])
+
+
+async def _window_start_date(supabase_client: AsyncClient, user_id: str, days: int) -> str:
+    tz = await get_user_timezone(supabase_client, user_id)
+    return (today_in(tz) - timedelta(days=days - 1)).isoformat()
 
 
 @router.post("/sessions", response_model=CardioSessionResponse)
@@ -52,14 +58,12 @@ async def get_cardio_sessions(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    tz = await get_user_timezone(supabase_client, user_id)
-    start_date, end_date = local_window_bounds(tz, days)
+    start_date = await _window_start_date(supabase_client, user_id, days)
     res = await (
         supabase_client.table("cardio_sessions")
         .select("*")
         .eq("user_id", user_id)
-        .gte("date", start_date.isoformat())
-        .lte("date", end_date.isoformat())
+        .gte("date", start_date)
         .order("date", desc=True)
         .order("created_at", desc=True)
         .execute()
@@ -107,14 +111,12 @@ async def get_steps(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    tz = await get_user_timezone(supabase_client, user_id)
-    start_date, end_date = local_window_bounds(tz, days)
+    start_date = await _window_start_date(supabase_client, user_id, days)
     res = await (
         supabase_client.table("steps")
         .select("*")
         .eq("user_id", user_id)
-        .gte("date", start_date.isoformat())
-        .lte("date", end_date.isoformat())
+        .gte("date", start_date)
         .order("date", desc=True)
         .execute()
     )

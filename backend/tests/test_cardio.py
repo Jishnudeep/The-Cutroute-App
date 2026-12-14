@@ -315,13 +315,13 @@ async def test_steps_upsert_per_user_and_day(client, as_user, fake_db):
     "tz,fixed_utc,local_today_str,first_day_str,day_before_str,next_day_str",
     [
         # 2026-03-01 20:00 UTC -> Asia/Kolkata (+5:30) is 2026-03-02 01:30
-        # 7-day window: 2026-02-24 .. 2026-03-02 (2026-02-23 excluded)
+        # 7-day window lower bound: 2026-02-24 (2026-02-23 excluded; next day 2026-03-03 included)
         ("Asia/Kolkata", datetime(2026, 3, 1, 20, 0, 0, tzinfo=timezone.utc), "2026-03-02", "2026-02-24", "2026-02-23", "2026-03-03"),
         # 2026-03-02 03:00 UTC -> America/Los_Angeles (-8:00) is 2026-03-01 19:00
-        # 7-day window: 2026-02-23 .. 2026-03-01 (2026-02-22 excluded, 2026-03-02 excluded)
+        # 7-day window lower bound: 2026-02-23 (2026-02-22 excluded; next day 2026-03-02 included)
         ("America/Los_Angeles", datetime(2026, 3, 2, 3, 0, 0, tzinfo=timezone.utc), "2026-03-01", "2026-02-23", "2026-02-22", "2026-03-02"),
         # Same moment 2026-03-02 03:00 UTC -> UTC is 2026-03-02
-        # 7-day window: 2026-02-24 .. 2026-03-02 (2026-02-23 excluded)
+        # 7-day window lower bound: 2026-02-24 (2026-02-23 excluded; next day 2026-03-03 included)
         ("UTC", datetime(2026, 3, 2, 3, 0, 0, tzinfo=timezone.utc), "2026-03-02", "2026-02-24", "2026-02-23", "2026-03-03"),
     ],
 )
@@ -337,11 +337,30 @@ async def test_cardio_and_steps_7_day_window_respects_timezone(
 
     sess_res = await client.get("/api/cardio/sessions?days=7")
     assert sess_res.status_code == 200
-    assert [s["date"] for s in sess_res.json()] == [local_today_str, first_day_str]
+    assert [s["date"] for s in sess_res.json()] == [next_day_str, local_today_str, first_day_str]
 
     steps_res = await client.get("/api/cardio/steps?days=7")
     assert steps_res.status_code == 200
-    assert [s["date"] for s in steps_res.json()] == [local_today_str, first_day_str]
+    assert [s["date"] for s in steps_res.json()] == [next_day_str, local_today_str, first_day_str]
+
+
+@pytest.mark.asyncio
+async def test_cardio_and_steps_return_entry_one_day_after_server_local_today(client, monkeypatch):
+    # No profile row -> defaults to UTC (2026-03-02), while phone is on 2026-03-03
+    fixed_utc = datetime(2026, 3, 2, 22, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(dates_service, "utc_now", lambda: fixed_utc)
+
+    next_day = "2026-03-03"
+    await client.post("/api/cardio/sessions", json=_valid_session(date=next_day))
+    await client.post("/api/cardio/steps", json={"step_count": 6500, "date": next_day})
+
+    sess_res = await client.get("/api/cardio/sessions?days=7")
+    assert sess_res.status_code == 200
+    assert [s["date"] for s in sess_res.json()] == [next_day]
+
+    steps_res = await client.get("/api/cardio/steps?days=7")
+    assert steps_res.status_code == 200
+    assert [s["date"] for s in steps_res.json()] == [next_day]
 
 
 @pytest.mark.asyncio
