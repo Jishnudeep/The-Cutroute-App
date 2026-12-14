@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/auth_controller.dart';
+import '../../features/nutrition/nutrition_models.dart';
 import '../../features/workouts/workout_models.dart';
 import '../../screens/active_workout_screen.dart';
 import '../../screens/app_purpose_screen.dart';
@@ -9,7 +10,9 @@ import '../../screens/coming_soon_screen.dart';
 import '../../screens/confirm_email_screen.dart';
 import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
+import '../../screens/meal_form_screen.dart';
 import '../../screens/muscle_recovery_screen.dart';
+import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
 import '../../screens/profile_screen.dart';
 import '../../screens/routine_editor_screen.dart';
@@ -127,13 +130,18 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/nutrition',
-    builder: (context, state) => const ComingSoonScreen(
-      title: 'Nutrition',
-      message:
-          'Nutrition tracking is coming soon. For now, Workouts is ready to use.',
-      icon: Icons.restaurant,
-      navIndex: 2,
-    ),
+    builder: (context, state) => const NutritionTrackingScreen(),
+  ),
+  GoRoute(
+    path: '/nutrition/meal',
+    redirect: (context, state) {
+      if (state.extra is! MealFormArgs) {
+        return '/nutrition';
+      }
+      return null;
+    },
+    builder: (context, state) =>
+        MealFormScreen(args: state.extra as MealFormArgs),
   ),
   GoRoute(
     path: '/cardio',

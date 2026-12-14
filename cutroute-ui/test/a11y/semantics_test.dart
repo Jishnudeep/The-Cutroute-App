@@ -11,6 +11,9 @@ import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/nutrition/meal_repository.dart';
+import 'package:cutroute/features/nutrition/nutrition_models.dart';
+import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
@@ -18,7 +21,9 @@ import 'package:cutroute/features/workouts/calendar_strip.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/muscle_recovery_screen.dart';
+import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
 import 'package:cutroute/screens/sign_in_screen.dart';
 import 'package:cutroute/screens/sign_up_screen.dart';
@@ -29,6 +34,8 @@ import '../test_utils/layout_harness.dart';
 class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
 
 class _MockRoutineRepository extends Mock implements RoutineRepository {}
+
+class _MockMealRepository extends Mock implements MealRepository {}
 
 class _FakeLoggedSet extends Fake implements LoggedSet {}
 
@@ -73,10 +80,46 @@ void main() {
 
   late _MockWorkoutRepository workoutRepo;
   late _MockRoutineRepository routineRepo;
+  late _MockMealRepository mealRepo;
 
   setUp(() {
     workoutRepo = _MockWorkoutRepository();
     routineRepo = _MockRoutineRepository();
+    mealRepo = _MockMealRepository();
+    when(() => mealRepo.listForDate(any())).thenAnswer(
+      (_) async => [
+        Meal(
+          id: 'm1',
+          userId: 'u1',
+          name: 'Oats',
+          calories: 350,
+          proteinG: 20,
+          carbsG: 45,
+          fatG: 8,
+          mealType: MealType.breakfast,
+          date: '2026-12-14',
+          source: MealSource.manual,
+          createdAt: DateTime.utc(2026, 12, 14),
+          updatedAt: DateTime.utc(2026, 12, 14),
+        ),
+      ],
+    );
+    when(() => mealRepo.summaryForDate(any())).thenAnswer(
+      (_) async => const DailySummary(
+        date: '2026-12-14',
+        targets: null,
+        consumed: MealConsumed(
+          calories: 350,
+          proteinG: 20,
+          carbsG: 45,
+          fatG: 8,
+          fiberG: 0,
+        ),
+      ),
+    );
+    when(
+      () => mealRepo.recent(limit: any(named: 'limit')),
+    ).thenAnswer((_) async => []);
     when(() => workoutRepo.active()).thenAnswer((_) async => null);
     when(() => workoutRepo.calendar(any())).thenAnswer((_) async => []);
     when(() => workoutRepo.previous(any())).thenAnswer((_) async => null);
@@ -562,5 +605,62 @@ void main() {
       expect(find.semantics.byLabel('Quads, no data yet'), findsOneWidget);
       handle.dispose();
     });
+
+    testWidgets(
+      'nutrition day view and meal form expose field names, tooltips and selected type',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        final fixedNow = DateTime(2026, 12, 14, 9, 0);
+
+        await pumpAtScale(
+          tester,
+          const NutritionTrackingScreen(),
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(mealRepo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        for (final element in find.byType(IconButton).evaluate()) {
+          final b = element.widget as IconButton;
+          expect(b.tooltip, isNotNull);
+          expect(b.tooltip, isNotEmpty);
+        }
+
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          height: 1200,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(mealRepo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        final fields = find.byType(TextField);
+        expect(fields, findsNWidgets(6));
+        expect(_labelOf(tester, fields.at(0)), contains('What did you eat?'));
+        expect(_labelOf(tester, fields.at(1)), contains('Calories'));
+        expect(_labelOf(tester, fields.at(2)), contains('Protein'));
+        expect(_labelOf(tester, fields.at(3)), contains('Carbs'));
+        expect(_labelOf(tester, fields.at(4)), contains('Fat'));
+        expect(_labelOf(tester, fields.at(5)), contains('Fiber (optional)'));
+
+        final breakfast = tester
+            .getSemantics(find.byKey(const Key('meal-type-breakfast')))
+            .getSemanticsData();
+        expect(breakfast.flagsCollection.isSelected, Tristate.isTrue);
+        final dinner = tester
+            .getSemantics(find.byKey(const Key('meal-type-dinner')))
+            .getSemanticsData();
+        expect(dinner.flagsCollection.isSelected, isNot(Tristate.isTrue));
+
+        handle.dispose();
+      },
+    );
   });
 }

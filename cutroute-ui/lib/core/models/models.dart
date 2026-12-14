@@ -54,25 +54,6 @@ enum ActivityLevel {
   }
 }
 
-enum MealType {
-  breakfast('breakfast'),
-  snack('snack'),
-  lunch('lunch'),
-  dinner('dinner');
-
-  final String value;
-  const MealType(this.value);
-
-  String toDbString() => value;
-
-  static MealType fromDbString(String val) {
-    return MealType.values.firstWhere(
-      (e) => e.value == val,
-      orElse: () => MealType.snack,
-    );
-  }
-}
-
 enum ActivityType {
   walking('walking'),
   running('running'),
@@ -249,93 +230,6 @@ class WeightLog {
     required this.date,
     required this.loggedAt,
   });
-}
-
-class Meal {
-  final String mealId;
-  final String userId;
-  final DateTime date;
-  final MealType mealType; // breakfast | snack | lunch | dinner
-  final String name;
-  final int calories;
-  final int proteinG;
-  final int carbsG;
-  final int fatG;
-  final int fiberG;
-  final DateTime loggedAt;
-
-  Meal({
-    required this.mealId,
-    required this.userId,
-    required this.date,
-    required this.mealType,
-    required this.name,
-    required this.calories,
-    required this.proteinG,
-    required this.carbsG,
-    required this.fatG,
-    required this.fiberG,
-    required this.loggedAt,
-  });
-
-  Meal copyWith({
-    String? mealId,
-    String? userId,
-    DateTime? date,
-    MealType? mealType,
-    String? name,
-    int? calories,
-    int? proteinG,
-    int? carbsG,
-    int? fatG,
-    int? fiberG,
-    DateTime? loggedAt,
-  }) {
-    return Meal(
-      mealId: mealId ?? this.mealId,
-      userId: userId ?? this.userId,
-      date: date ?? this.date,
-      mealType: mealType ?? this.mealType,
-      name: name ?? this.name,
-      calories: calories ?? this.calories,
-      proteinG: proteinG ?? this.proteinG,
-      carbsG: carbsG ?? this.carbsG,
-      fatG: fatG ?? this.fatG,
-      fiberG: fiberG ?? this.fiberG,
-      loggedAt: loggedAt ?? this.loggedAt,
-    );
-  }
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is Meal &&
-          runtimeType == other.runtimeType &&
-          mealId == other.mealId &&
-          userId == other.userId &&
-          date == other.date &&
-          mealType == other.mealType &&
-          name == other.name &&
-          calories == other.calories &&
-          proteinG == other.proteinG &&
-          carbsG == other.carbsG &&
-          fatG == other.fatG &&
-          fiberG == other.fiberG &&
-          loggedAt == other.loggedAt;
-
-  @override
-  int get hashCode =>
-      mealId.hashCode ^
-      userId.hashCode ^
-      date.hashCode ^
-      mealType.hashCode ^
-      name.hashCode ^
-      calories.hashCode ^
-      proteinG.hashCode ^
-      carbsG.hashCode ^
-      fatG.hashCode ^
-      fiberG.hashCode ^
-      loggedAt.hashCode;
 }
 
 class CardioSession {
@@ -541,35 +435,6 @@ class MockData {
       weightKg: 78.5,
       date: DateTime.now(),
       loggedAt: DateTime.now(),
-    ),
-  ];
-
-  static final List<Meal> todayMeals = [
-    Meal(
-      mealId: 'm1',
-      userId: 'user_123',
-      date: DateTime.now(),
-      mealType: MealType.breakfast,
-      name: 'Avocado Toast & Eggs',
-      calories: 420,
-      proteinG: 24,
-      carbsG: 32,
-      fatG: 18,
-      fiberG: 8,
-      loggedAt: DateTime.now().subtract(const Duration(hours: 6)),
-    ),
-    Meal(
-      mealId: 'm2',
-      userId: 'user_123',
-      date: DateTime.now(),
-      mealType: MealType.lunch,
-      name: 'Grilled Chicken Bowl',
-      calories: 560,
-      proteinG: 48,
-      carbsG: 52,
-      fatG: 14,
-      fiberG: 12,
-      loggedAt: DateTime.now().subtract(const Duration(hours: 1)),
     ),
   ];
 

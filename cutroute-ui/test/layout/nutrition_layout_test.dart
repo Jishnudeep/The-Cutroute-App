@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/features/nutrition/meal_repository.dart';
+import 'package:cutroute/features/nutrition/nutrition_models.dart';
+import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/screens/meal_form_screen.dart';
+import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import '../test_utils/layout_harness.dart';
+
+class _MockMealRepository extends Mock implements MealRepository {}
+
+Meal _sampleMeal(String name) => Meal(
+  id: 'm1',
+  userId: 'u1',
+  name: name,
+  calories: 560,
+  proteinG: 48,
+  carbsG: 52,
+  fatG: 14,
+  fiberG: 8,
+  mealType: MealType.breakfast,
+  date: '2026-12-14',
+  source: MealSource.photo,
+  createdAt: DateTime.utc(2026, 12, 14, 8),
+  updatedAt: DateTime.utc(2026, 12, 14, 8),
+);
+
+DailySummary _summary({required bool withTargets}) => DailySummary(
+  date: '2026-12-14',
+  targets: withTargets
+      ? const MealTargets(
+          dailyCalorieTarget: 2000,
+          dailyProteinTargetG: 150,
+          dailyCarbsTargetG: 200,
+          dailyFatTargetG: 65,
+        )
+      : null,
+  consumed: const MealConsumed(
+    calories: 1360,
+    proteinG: 100,
+    carbsG: 140,
+    fatG: 44,
+    fiberG: 18,
+  ),
+);
+
+void main() {
+  late _MockMealRepository repo;
+  final fixedNow = DateTime(2026, 12, 14, 12, 30);
+
+  setUp(() {
+    repo = _MockMealRepository();
+    when(() => repo.recent(limit: any(named: 'limit'))).thenAnswer(
+      (_) async => [_sampleMeal('Oatmeal with Peanut Butter and Banana')],
+    );
+  });
+
+  group('NutritionTrackingScreen layout at 360x640', () {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('with targets and long meal names at ${scale}x', (
+        tester,
+      ) async {
+        when(() => repo.listForDate(any())).thenAnswer(
+          (_) async => [
+            _sampleMeal(
+              'Grilled Chicken Breast with Quinoa, Roasted Sweet Potatoes and Tahini Dressing',
+            ),
+          ],
+        );
+        when(
+          () => repo.summaryForDate(any()),
+        ).thenAnswer((_) async => _summary(withTargets: true));
+
+        await pumpAtScale(
+          tester,
+          const NutritionTrackingScreen(),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+        expectMinTapTarget(tester, find.byTooltip('Previous day'));
+        expectMinTapTarget(tester, find.byTooltip('Next day'));
+        expectMinTapTarget(
+          tester,
+          find.byTooltip(
+            'Meal actions for Grilled Chicken Breast with Quinoa, Roasted Sweet Potatoes and Tahini Dressing',
+          ),
+        );
+        expectMinTapTarget(
+          tester,
+          find.ancestor(
+            of: find.text('Add meal'),
+            matching: find.byType(InkWell),
+          ),
+        );
+      });
+
+      testWidgets('without targets (tracking only) at ${scale}x', (
+        tester,
+      ) async {
+        when(
+          () => repo.listForDate(any()),
+        ).thenAnswer((_) async => [_sampleMeal('Egg Toast')]);
+        when(
+          () => repo.summaryForDate(any()),
+        ).thenAnswer((_) async => _summary(withTargets: false));
+
+        await pumpAtScale(
+          tester,
+          const NutritionTrackingScreen(),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+      });
+
+      testWidgets('empty day at ${scale}x', (tester) async {
+        when(() => repo.listForDate(any())).thenAnswer((_) async => []);
+        when(() => repo.summaryForDate(any())).thenAnswer(
+          (_) async => const DailySummary(
+            date: '2026-12-14',
+            targets: null,
+            consumed: MealConsumed(
+              calories: 0,
+              proteinG: 0,
+              carbsG: 0,
+              fatG: 0,
+              fiberG: 0,
+            ),
+          ),
+        );
+
+        await pumpAtScale(
+          tester,
+          const NutritionTrackingScreen(),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+      });
+    }
+  });
+
+  group('MealFormScreen layout at 360x640', () {
+    for (final scale in [1.0, 1.3, 2.0]) {
+      testWidgets('empty form with recents at ${scale}x', (tester) async {
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+        expectMinTapTarget(tester, find.byType(ActionChip));
+        expectMinTapTarget(
+          tester,
+          find.byKey(const Key('meal-type-breakfast')),
+        );
+        expectMinTapTarget(
+          tester,
+          find.ancestor(
+            of: find.text('Save meal'),
+            matching: find.byType(InkWell),
+          ),
+        );
+      });
+
+      testWidgets('all errors showing at ${scale}x', (tester) async {
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Save meal'));
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+      });
+
+      testWidgets('with advisory hint at ${scale}x', (tester) async {
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(
+              mode: MealFormMode.edit,
+              date: fixedNow,
+              meal: Meal(
+                id: 'm1',
+                userId: 'u1',
+                name: 'Bowl',
+                calories: 400,
+                proteinG: 40,
+                carbsG: 60,
+                fatG: 26.7,
+                mealType: MealType.lunch,
+                date: '2026-12-14',
+                source: MealSource.manual,
+                createdAt: DateTime.utc(2026, 12, 14),
+                updatedAt: DateTime.utc(2026, 12, 14),
+              ),
+            ),
+          ),
+          textScale: scale,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        expectNoOverflow(tester);
+        expect(find.textContaining('Worth a quick check'), findsOneWidget);
+      });
+    }
+
+    testWidgets('Save button stays reachable at 360x640 with keyboard open', (
+      tester,
+    ) async {
+      tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+      addTearDown(() => tester.view.resetViewInsets());
+
+      await pumpAtScale(
+        tester,
+        MealFormScreen(
+          args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+        ),
+        width: 360,
+        height: 640,
+        textScale: 1.0,
+        overrides: [
+          mealRepositoryProvider.overrideWithValue(repo),
+          nutritionClockProvider.overrideWithValue(() => fixedNow),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      expectNoOverflow(tester);
+      final saveRect = tester.getRect(find.text('Save meal'));
+      expect(saveRect.bottom, lessThanOrEqualTo(640 - 260));
+    });
+  });
+}

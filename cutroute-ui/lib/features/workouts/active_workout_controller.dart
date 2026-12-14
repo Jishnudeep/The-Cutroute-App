@@ -1,20 +1,13 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/utils/uuid.dart';
 import '../routines/routine_models.dart';
 import 'rest_timer.dart';
 import 'workout_models.dart';
 import 'workout_repository.dart';
 
-String generateUuidV4() {
-  final rng = Random.secure();
-  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
-  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
-  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant RFC4122
-  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
-  return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20, 32)}';
-}
+export '../../core/utils/uuid.dart' show generateUuidV4;
 
 class RestState {
   final bool isActive;

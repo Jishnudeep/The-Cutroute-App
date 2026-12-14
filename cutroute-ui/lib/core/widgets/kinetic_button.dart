@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../theme/typography.dart';
 
-enum KineticButtonVariant { primary, secondary, cardio }
+enum KineticButtonVariant { primary, secondary, cardio, nutrition }
 
 class KineticButton extends StatelessWidget {
   final String text;
@@ -103,6 +103,15 @@ class KineticButton extends StatelessWidget {
             end: Alignment.bottomRight,
           ),
         );
+      case KineticButtonVariant.nutrition:
+        return BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const LinearGradient(
+            colors: [AppColors.secondary, Color(0xFF7FAA69)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        );
       case KineticButtonVariant.secondary:
         return BoxDecoration(
           borderRadius: BorderRadius.circular(24),
@@ -116,6 +125,7 @@ class KineticButton extends StatelessWidget {
     switch (variant) {
       case KineticButtonVariant.primary:
       case KineticButtonVariant.cardio:
+      case KineticButtonVariant.nutrition:
         return AppColors.onGradient;
       case KineticButtonVariant.secondary:
         return AppColors.onSurface;

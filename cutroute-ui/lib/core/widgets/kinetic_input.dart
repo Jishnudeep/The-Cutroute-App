@@ -22,6 +22,8 @@ class KineticInput extends StatefulWidget {
 
   /// Called when the keyboard's action key (Next, Done) is pressed.
   final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
+  final ValueChanged<bool>? onFocusChange;
 
   const KineticInput({
     super.key,
@@ -37,6 +39,8 @@ class KineticInput extends StatefulWidget {
     this.autofillHints,
     this.textInputAction,
     this.onSubmitted,
+    this.focusNode,
+    this.onFocusChange,
   });
 
   @override
@@ -44,23 +48,30 @@ class KineticInput extends StatefulWidget {
 }
 
 class _KineticInputState extends State<KineticInput> {
-  final FocusNode _focusNode = FocusNode();
+  FocusNode? _ownedFocusNode;
+  FocusNode get _focusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
   bool _isFocused = false;
   late bool _obscured = widget.obscureText;
+
+  void _handleFocus() {
+    final hasFocus = _focusNode.hasFocus;
+    setState(() {
+      _isFocused = hasFocus;
+    });
+    widget.onFocusChange?.call(hasFocus);
+  }
 
   @override
   void initState() {
     super.initState();
-    _focusNode.addListener(() {
-      setState(() {
-        _isFocused = _focusNode.hasFocus;
-      });
-    });
+    _focusNode.addListener(_handleFocus);
   }
 
   @override
   void dispose() {
-    _focusNode.dispose();
+    _focusNode.removeListener(_handleFocus);
+    _ownedFocusNode?.dispose();
     super.dispose();
   }
 

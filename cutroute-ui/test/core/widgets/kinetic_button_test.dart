@@ -109,6 +109,28 @@ void main() {
     });
 
     testWidgets(
+      'nutrition variant label meets 4.5:1 across all gradient stops',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: Scaffold(
+              body: Center(
+                child: KineticButton(
+                  text: 'Action',
+                  variant: KineticButtonVariant.nutrition,
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expectGradientButtonContrast(tester, KineticButtonVariant.nutrition);
+      },
+    );
+
+    testWidgets(
       'secondary variant label meets 4.5:1 and border meets 3.0:1 on background',
       (tester) async {
         await tester.pumpWidget(

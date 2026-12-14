@@ -71,7 +71,6 @@ void main() {
   ];
 
   const routes = {
-    '/nutrition': (index: 2, title: 'Nutrition', word: 'Nutrition tracking'),
     '/cardio': (index: 3, title: 'Cardio', word: 'Cardio tracking'),
     '/ai-reviews': (index: 4, title: 'AI Reviews', word: 'AI Reviews'),
   };
@@ -123,12 +122,12 @@ void main() {
     );
   }
 
-  testWidgets('tapping the Nutrition tab from Home opens Coming soon', (
+  testWidgets('tapping the Cardio tab from Home opens Coming soon', (
     tester,
   ) async {
     await pumpAt(tester, '/dashboard');
 
-    await tester.tap(find.text('Nutrition'));
+    await tester.tap(find.text('Cardio'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ComingSoonScreen), findsOneWidget);
@@ -141,11 +140,11 @@ void main() {
         await pumpAtScale(
           tester,
           const ComingSoonScreen(
-            title: 'Nutrition',
+            title: 'Cardio',
             message:
-                'Nutrition tracking is coming soon. For now, Workouts is ready to use.',
-            icon: Icons.restaurant,
-            navIndex: 2,
+                'Cardio tracking is coming soon. For now, Workouts is ready to use.',
+            icon: Icons.speed,
+            navIndex: 3,
           ),
           textScale: scale,
         );
