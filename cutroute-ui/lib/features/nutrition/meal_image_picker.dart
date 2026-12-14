@@ -20,6 +20,7 @@ class PickedMealImage {
 
 abstract class MealImagePicker {
   Future<PickedMealImage?> pick(MealImageSource source);
+  Future<PickedMealImage?> retrieveLost();
 }
 
 /// Returns true when the picked file is a temporary copy owned by the picker
@@ -34,6 +35,22 @@ class DeviceMealImagePicker implements MealImagePicker {
 
   DeviceMealImagePicker({ImagePicker? picker})
     : _picker = picker ?? ImagePicker();
+
+  Future<PickedMealImage> _readAndDeleteTempFile(XFile file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      return PickedMealImage(bytes);
+    } finally {
+      if (shouldDeletePickedCopy(defaultTargetPlatform, isWeb: kIsWeb) &&
+          file.path.isNotEmpty) {
+        try {
+          await File(file.path).delete();
+        } catch (e) {
+          debugPrint('Best-effort temp photo delete skipped: ${e.runtimeType}');
+        }
+      }
+    }
+  }
 
   @override
   Future<PickedMealImage?> pick(MealImageSource source) async {
@@ -60,18 +77,38 @@ class DeviceMealImagePicker implements MealImagePicker {
     }
 
     if (file == null) return null;
+    return _readAndDeleteTempFile(file);
+  }
+
+  @override
+  Future<PickedMealImage?> retrieveLost() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
+      return null;
+    }
+    final LostDataResponse response;
     try {
-      final bytes = await file.readAsBytes();
-      return PickedMealImage(bytes);
-    } finally {
-      if (shouldDeletePickedCopy(defaultTargetPlatform, isWeb: kIsWeb) &&
-          file.path.isNotEmpty) {
-        try {
-          await File(file.path).delete();
-        } catch (e) {
-          debugPrint('Best-effort temp photo delete skipped: ${e.runtimeType}');
-        }
-      }
+      response = await _picker.retrieveLostData();
+    } catch (e) {
+      debugPrint('Lost photo check failed: ${e.runtimeType}');
+      return null;
+    }
+    if (response.isEmpty) return null;
+    if (response.exception != null) {
+      debugPrint(
+        'Lost photo picker exception: ${response.exception.runtimeType}',
+      );
+      return null;
+    }
+    if (response.type != RetrieveType.image) {
+      return null;
+    }
+    final file = response.file;
+    if (file == null) return null;
+    try {
+      return await _readAndDeleteTempFile(file);
+    } catch (e) {
+      debugPrint('Lost photo read failed: ${e.runtimeType}');
+      return null;
     }
   }
 }

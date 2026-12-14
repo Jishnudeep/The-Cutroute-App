@@ -10,6 +10,7 @@ import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/features/nutrition/meal_image_picker.dart';
+import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
@@ -39,6 +40,9 @@ class FakeMealImagePicker implements MealImagePicker {
     }
     return nextImage;
   }
+
+  @override
+  Future<PickedMealImage?> retrieveLost() async => null;
 }
 
 class _DelayedConsentStore implements PhotoConsentStore {
@@ -174,6 +178,9 @@ void main() {
         nutritionClockProvider.overrideWithValue(() => fakeNow),
         mealImagePickerProvider.overrideWithValue(fakePicker),
         photoConsentStoreProvider.overrideWithValue(consentStore),
+        mealPhotoDraftStoreProvider.overrideWithValue(
+          InMemoryMealPhotoDraftStore(),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -886,6 +893,9 @@ void main() {
           nutritionClockProvider.overrideWithValue(() => fakeNow),
           mealImagePickerProvider.overrideWithValue(fakePicker),
           photoConsentStoreProvider.overrideWithValue(delayedConsent),
+          mealPhotoDraftStoreProvider.overrideWithValue(
+            InMemoryMealPhotoDraftStore(),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -1026,6 +1036,9 @@ void main() {
           nutritionClockProvider.overrideWithValue(() => fakeNow),
           mealImagePickerProvider.overrideWithValue(fakePicker),
           photoConsentStoreProvider.overrideWithValue(consentStore),
+          mealPhotoDraftStoreProvider.overrideWithValue(
+            InMemoryMealPhotoDraftStore(),
+          ),
           mealRepositoryProvider.overrideWith((ref) {
             repoOverride = _IgnoredCancelMealRepository(
               DefaultMealRepository(client: ref.watch(apiClientProvider)),

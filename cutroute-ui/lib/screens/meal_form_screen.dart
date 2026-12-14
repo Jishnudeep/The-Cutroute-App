@@ -1,7 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,6 +17,7 @@ import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/nutrition/meal_image_picker.dart';
+import '../features/nutrition/meal_photo_draft_store.dart';
 import '../features/nutrition/meal_repository.dart';
 import '../features/nutrition/nutrition_logic.dart';
 import '../features/nutrition/nutrition_models.dart';
@@ -57,6 +58,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   late final NutritionDayController _dayController = ref.read(
     nutritionDayControllerProvider.notifier,
   );
+  late final MealPhotoDraftStore _draftStore = ref.read(
+    mealPhotoDraftStoreProvider,
+  );
   Timer? _hintTimer;
   String? _displayedHint;
   bool _failedCreateNeedsRefresh = false;
@@ -95,16 +99,50 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   bool get _isEdit => widget.args.mode == MealFormMode.edit;
   bool get _canEstimate => widget.args.mode == MealFormMode.add;
   bool get _estimateBusy => _isEstimating || _isPickingPhoto || _isSaving;
+  bool get _isAndroidDevice =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
     super.initState();
     final now = ref.read(nutritionClockProvider)();
     final existing = widget.args.meal;
+    final restoredDraft = widget.args.draft;
 
-    if (widget.args.mode == MealFormMode.add) {
+    if (widget.args.mode == MealFormMode.add && restoredDraft != null) {
+      _nameController.text = restoredDraft.name;
+      _caloriesController.text = restoredDraft.calories;
+      _proteinController.text = restoredDraft.protein;
+      _carbsController.text = restoredDraft.carbs;
+      _fatController.text = restoredDraft.fat;
+      _fiberController.text = restoredDraft.fiber;
+      _mealType = restoredDraft.mealType ?? suggestedMealTypeForTime(now);
+      _source = restoredDraft.source;
+      _initialName = '';
+      _initialCalories = '';
+      _initialProtein = '';
+      _initialCarbs = '';
+      _initialFat = '';
+      _initialFiber = '';
+      _initialMealType = _mealType;
+      _loadRecents();
+      final lostPhoto = widget.args.lostPhoto;
+      if (lostPhoto != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          unawaited(_estimateFromLostPhoto(lostPhoto));
+        });
+      }
+    } else if (widget.args.mode == MealFormMode.add) {
       _mealType = suggestedMealTypeForTime(now);
       _source = MealSource.manual;
+      _initialName = _nameController.text;
+      _initialCalories = _caloriesController.text;
+      _initialProtein = _proteinController.text;
+      _initialCarbs = _carbsController.text;
+      _initialFat = _fatController.text;
+      _initialFiber = _fiberController.text;
+      _initialMealType = _mealType;
       _loadRecents();
     } else if (existing != null) {
       _nameController.text = existing.name;
@@ -127,22 +165,30 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _source = _isEdit
           ? (existing.source ?? MealSource.manual)
           : MealSource.repeat;
+      _initialName = _nameController.text;
+      _initialCalories = _caloriesController.text;
+      _initialProtein = _proteinController.text;
+      _initialCarbs = _carbsController.text;
+      _initialFat = _fatController.text;
+      _initialFiber = _fiberController.text;
+      _initialMealType = _mealType;
     } else {
       _mealType = suggestedMealTypeForTime(now);
       _source = MealSource.manual;
+      _initialName = _nameController.text;
+      _initialCalories = _caloriesController.text;
+      _initialProtein = _proteinController.text;
+      _initialCarbs = _carbsController.text;
+      _initialFat = _fatController.text;
+      _initialFiber = _fiberController.text;
+      _initialMealType = _mealType;
     }
 
-    _initialName = _nameController.text;
-    _initialCalories = _caloriesController.text;
-    _initialProtein = _proteinController.text;
-    _initialCarbs = _carbsController.text;
-    _initialFat = _fatController.text;
-    _initialFiber = _fiberController.text;
-    _initialMealType = _mealType;
     _displayedHint = _computeHint();
-    // Eagerly capture the day controller while mounted so pop-time refresh
-    // works even if the form closes before an in-flight save finishes.
+    // Eagerly capture the day controller and draft store while mounted so
+    // pop-time refresh and dispose cleanup never touch ref after dispose.
     _dayController;
+    _draftStore;
   }
 
   Future<void> _loadRecents() async {
@@ -159,6 +205,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
   @override
   void dispose() {
+    if (_canEstimate && _isAndroidDevice) {
+      unawaited(_clearDraftSafely(_draftStore));
+    }
     _estimateSeq++;
     _estimateCancelToken?.cancel();
     _estimateCancelToken = null;
@@ -296,6 +345,103 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     return replace == true;
   }
 
+  Future<bool> _ensurePhotoConsent(PhotoConsentStore consentStore) async {
+    var hasConsent = false;
+    try {
+      hasConsent = await consentStore.hasAccepted();
+    } catch (e) {
+      debugPrint('Failed to check photo consent: ${e.runtimeType}');
+      hasConsent = false;
+    }
+    if (!mounted || _isSaving) return false;
+    if (hasConsent) return true;
+    final agreed = await _showPhotoConsentDialog();
+    if (!agreed || !mounted || _isSaving) return false;
+    try {
+      await consentStore.markAccepted();
+    } catch (e) {
+      debugPrint('Failed to save photo consent: ${e.runtimeType}');
+    }
+    return mounted && !_isSaving;
+  }
+
+  Future<void> _writeDraftSafely(MealPhotoDraftStore draftStore) async {
+    try {
+      final now = ref.read(nutritionClockProvider)();
+      await draftStore.write(
+        MealPhotoDraft(
+          date: _targetDate,
+          mealType: _mealType,
+          name: _nameController.text,
+          calories: _caloriesController.text,
+          protein: _proteinController.text,
+          carbs: _carbsController.text,
+          fat: _fatController.text,
+          fiber: _fiberController.text,
+          source: _source,
+          savedAt: now,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Failed to store meal photo draft: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _clearDraftSafely(MealPhotoDraftStore draftStore) async {
+    try {
+      await draftStore.clear();
+    } catch (e) {
+      debugPrint('Failed to clear meal photo draft: ${e.runtimeType}');
+    }
+  }
+
+  Future<void> _submitPickedPhoto(PickedMealImage picked) async {
+    final bytes = picked.bytes;
+    if (bytes.length > maxUploadImageBytes) {
+      setState(() {
+        _estimateError = 'That photo is too large. Try another one.';
+      });
+      _scrollEstimateFeedbackIntoView();
+      return;
+    }
+    final mimeType = detectImageMimeType(bytes);
+    if (mimeType == null) {
+      setState(() {
+        _estimateError =
+            "That kind of picture isn't supported. Try another one.";
+      });
+      _scrollEstimateFeedbackIntoView();
+      return;
+    }
+
+    final isAutoFilledName =
+        _autoFilledEstimateName != null &&
+        _nameController.text == _autoFilledEstimateName;
+    final trimmedText = isAutoFilledName ? '' : _nameController.text.trim();
+    await _runEstimate(
+      text: trimmedText.isEmpty ? null : trimmedText,
+      imageBytes: bytes,
+      mimeType: mimeType,
+    );
+  }
+
+  Future<void> _estimateFromLostPhoto(PickedMealImage lostPhoto) async {
+    if (_estimateBusy) return;
+    setState(() {
+      _isPickingPhoto = true;
+      _estimateError = null;
+    });
+    try {
+      final consentStore = ref.read(photoConsentStoreProvider);
+      if (!await _ensurePhotoConsent(consentStore)) return;
+      await _submitPickedPhoto(lostPhoto);
+    } finally {
+      if (mounted) {
+        setState(() => _isPickingPhoto = false);
+      }
+    }
+  }
+
   Future<void> _estimateFromPhoto(MealImageSource source) async {
     if (_estimateBusy) return;
     setState(() {
@@ -306,24 +452,12 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     try {
       final consentStore = ref.read(photoConsentStoreProvider);
       final picker = ref.read(mealImagePickerProvider);
+      final draftStore = _draftStore;
 
-      var hasConsent = false;
-      try {
-        hasConsent = await consentStore.hasAccepted();
-      } catch (e) {
-        debugPrint('Failed to check photo consent: ${e.runtimeType}');
-        hasConsent = false;
-      }
-      if (!mounted || _isSaving) return;
-      if (!hasConsent) {
-        final agreed = await _showPhotoConsentDialog();
-        if (!agreed || !mounted || _isSaving) return;
-        try {
-          await consentStore.markAccepted();
-        } catch (e) {
-          debugPrint('Failed to save photo consent: ${e.runtimeType}');
-        }
-        if (!mounted || _isSaving) return;
+      if (!await _ensurePhotoConsent(consentStore)) return;
+
+      if (_isAndroidDevice) {
+        await _writeDraftSafely(draftStore);
       }
 
       final PickedMealImage? picked;
@@ -347,36 +481,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           _scrollEstimateFeedbackIntoView();
         }
         return;
+      } finally {
+        if (_isAndroidDevice) {
+          await _clearDraftSafely(draftStore);
+        }
       }
       if (picked == null || !mounted || _isSaving) return;
 
-      final bytes = picked.bytes;
-      if (bytes.length > maxUploadImageBytes) {
-        setState(() {
-          _estimateError = 'That photo is too large. Try another one.';
-        });
-        _scrollEstimateFeedbackIntoView();
-        return;
-      }
-      final mimeType = detectImageMimeType(bytes);
-      if (mimeType == null) {
-        setState(() {
-          _estimateError =
-              "That kind of picture isn't supported. Try another one.";
-        });
-        _scrollEstimateFeedbackIntoView();
-        return;
-      }
-
-      final isAutoFilledName =
-          _autoFilledEstimateName != null &&
-          _nameController.text == _autoFilledEstimateName;
-      final trimmedText = isAutoFilledName ? '' : _nameController.text.trim();
-      await _runEstimate(
-        text: trimmedText.isEmpty ? null : trimmedText,
-        imageBytes: bytes,
-        mimeType: mimeType,
-      );
+      await _submitPickedPhoto(picked);
     } finally {
       if (mounted) {
         setState(() => _isPickingPhoto = false);

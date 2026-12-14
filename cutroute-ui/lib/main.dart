@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/theme.dart';
 import 'core/router/app_router.dart';
 import 'features/auth/auth_controller.dart';
+import 'features/nutrition/lost_meal_photo_recovery.dart';
 
 void main() {
   runApp(const ProviderScope(child: CutRouteApp()));
@@ -19,8 +20,10 @@ class _CutRouteAppState extends ConsumerState<CutRouteApp> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      ref.read(authControllerProvider.notifier).restore();
+    Future.microtask(() async {
+      await ref.read(authControllerProvider.notifier).restore();
+      if (!mounted) return;
+      await ref.read(lostMealPhotoRecoveryProvider).recoverOnStartup();
     });
   }
 

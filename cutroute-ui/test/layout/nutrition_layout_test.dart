@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/features/nutrition/meal_image_picker.dart';
+import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
@@ -20,6 +21,9 @@ class _FixedPicker implements MealImagePicker {
 
   @override
   Future<PickedMealImage?> pick(MealImageSource source) async => image;
+
+  @override
+  Future<PickedMealImage?> retrieveLost() async => null;
 }
 
 Meal _sampleMeal(String name) => Meal(
@@ -422,6 +426,9 @@ void main() {
             photoConsentStoreProvider.overrideWithValue(
               InMemoryPhotoConsentStore(accepted: true),
             ),
+            mealPhotoDraftStoreProvider.overrideWithValue(
+              InMemoryMealPhotoDraftStore(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -501,6 +508,9 @@ void main() {
               mealImagePickerProvider.overrideWithValue(picker),
               photoConsentStoreProvider.overrideWithValue(
                 InMemoryPhotoConsentStore(accepted: true),
+              ),
+              mealPhotoDraftStoreProvider.overrideWithValue(
+                InMemoryMealPhotoDraftStore(),
               ),
             ],
           );

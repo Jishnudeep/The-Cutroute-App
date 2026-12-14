@@ -1,3 +1,6 @@
+import 'meal_image_picker.dart';
+import 'meal_photo_draft_store.dart';
+
 /// Limits the backend enforces on meal fields
 /// (`backend/schemas/common.py`). Keep in step with the backend: the client
 /// checks them first so people get a plain message instead of a server error.
@@ -319,8 +322,16 @@ class MealFormArgs {
   final MealFormMode mode;
   final DateTime date;
   final Meal? meal;
+  final MealPhotoDraft? draft;
+  final PickedMealImage? lostPhoto;
 
-  const MealFormArgs({required this.mode, required this.date, this.meal});
+  const MealFormArgs({
+    required this.mode,
+    required this.date,
+    this.meal,
+    this.draft,
+    this.lostPhoto,
+  });
 }
 
 enum EstimateConfidence {
