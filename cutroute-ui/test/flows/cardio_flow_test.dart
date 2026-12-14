@@ -200,15 +200,22 @@ void main() {
         );
 
         // Drag sheet down while saving -> sheet stays open
-        await tester.drag(find.text('Steps for Today'), const Offset(0, 400));
+        await tester.drag(find.text('Steps for today'), const Offset(0, 400));
         await tester.pump();
-        expect(find.text('Steps for Today'), findsOneWidget);
+        expect(find.text('Steps for today'), findsOneWidget);
 
         holdSave.complete();
         await tester.pumpAndSettle();
         expect(find.text('8,420 steps'), findsAtLeastNWidgets(1));
         expect(find.text('Change'), findsOneWidget);
         expect(find.text('8,420 steps over 2 days'), findsOneWidget);
+
+        // Tap yesterday in Last 7 days (2026-12-13) -> opens sheet for yesterday
+        await tester.tap(find.byKey(const Key('week-day-2026-12-13')));
+        await tester.pumpAndSettle();
+        expect(find.text('Steps for yesterday'), findsOneWidget);
+        Navigator.of(tester.element(find.text('Steps for yesterday'))).pop();
+        await tester.pumpAndSettle();
 
         // Tap a past day in Last 7 days (2026-12-08) -> opens sheet for Tuesday 8 December
         await tester.tap(find.byKey(const Key('week-day-2026-12-08')));

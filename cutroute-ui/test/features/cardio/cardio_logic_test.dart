@@ -361,7 +361,7 @@ void main() {
     );
 
     test(
-      'recentCardioWindowStart and formatForDayLabel handle dates and copy',
+      'recentCardioWindowStart, formatForDayLabel and formatStepsForDayLabel handle dates and copy',
       () {
         final today = DateTime(2026, 12, 14);
         expect(recentCardioWindowDays, 30);
@@ -374,6 +374,15 @@ void main() {
         expect(
           formatForDayLabel(DateTime(2026, 12, 10), today),
           'For Thursday 10 December',
+        );
+        expect(formatStepsForDayLabel(today, today), 'Steps for today');
+        expect(
+          formatStepsForDayLabel(DateTime(2026, 12, 13), today),
+          'Steps for yesterday',
+        );
+        expect(
+          formatStepsForDayLabel(DateTime(2026, 12, 10), today),
+          'Steps for Thursday 10 December',
         );
       },
     );

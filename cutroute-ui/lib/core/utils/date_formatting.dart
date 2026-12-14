@@ -74,12 +74,18 @@ String formatDayLabel(DateTime day, DateTime today) {
   return base;
 }
 
-String formatForDayLabel(DateTime day, DateTime today) {
+String _formatMidSentenceDay(DateTime day, DateTime today) {
   final label = formatDayLabel(day, today);
-  if (label == 'Today') return 'For today';
-  if (label == 'Yesterday') return 'For yesterday';
-  return 'For $label';
+  if (label == 'Today') return 'today';
+  if (label == 'Yesterday') return 'yesterday';
+  return label;
 }
+
+String formatForDayLabel(DateTime day, DateTime today) =>
+    'For ${_formatMidSentenceDay(day, today)}';
+
+String formatStepsForDayLabel(DateTime day, DateTime today) =>
+    'Steps for ${_formatMidSentenceDay(day, today)}';
 
 String formatCommaInt(int value) {
   final negative = value < 0;
