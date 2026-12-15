@@ -7,10 +7,7 @@ import '../theme/typography.dart';
 class KineticBottomNav extends StatelessWidget {
   final int currentIndex;
 
-  const KineticBottomNav({
-    super.key,
-    required this.currentIndex,
-  });
+  const KineticBottomNav({super.key, required this.currentIndex});
 
   void _onTap(BuildContext context, int index) {
     if (index == currentIndex) return;
@@ -58,14 +55,21 @@ class KineticBottomNav extends StatelessWidget {
             type: BottomNavigationBarType.fixed,
             showSelectedLabels: true,
             showUnselectedLabels: true,
-            selectedItemColor: AppColors.onSurface,
-            unselectedItemColor: AppColors.onSurfaceVariant.withValues(alpha: 0.6),
-            selectedLabelStyle: AppTypography.labelLarge.copyWith(fontSize: 10, letterSpacing: 0.5),
-            unselectedLabelStyle: AppTypography.labelLarge.copyWith(fontSize: 10, letterSpacing: 0.5),
+            selectedItemColor: AppColors.primary,
+            unselectedItemColor: AppColors.onSurfaceVariant,
+            selectedLabelStyle: AppTypography.labelLarge.copyWith(
+              fontSize: 10,
+              letterSpacing: 0.5,
+              fontWeight: FontWeight.w700,
+            ),
+            unselectedLabelStyle: AppTypography.labelLarge.copyWith(
+              fontSize: 10,
+              letterSpacing: 0.5,
+            ),
             currentIndex: currentIndex,
             onTap: (index) => _onTap(context, index),
             items: [
-              _buildNavItem(Icons.dashboard, 'Dashboard', 0),
+              _buildNavItem(Icons.home, 'Home', 0),
               _buildNavItem(Icons.fitness_center, 'Workouts', 1),
               _buildNavItem(Icons.restaurant, 'Nutrition', 2),
               _buildNavItem(Icons.speed, 'Cardio', 3),
@@ -77,13 +81,19 @@ class KineticBottomNav extends StatelessWidget {
     );
   }
 
-  BottomNavigationBarItem _buildNavItem(IconData icon, String label, int index) {
+  BottomNavigationBarItem _buildNavItem(
+    IconData icon,
+    String label,
+    int index,
+  ) {
     final isSelected = currentIndex == index;
     return BottomNavigationBarItem(
       icon: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryContainer.withValues(alpha: 0.1) : Colors.transparent,
+          color: isSelected
+              ? AppColors.primaryContainer.withValues(alpha: 0.1)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Icon(icon, color: isSelected ? AppColors.primary : null),

@@ -1,0 +1,13 @@
+# Final review: two fixes
+
+Read `HANDOFF-agy-nutrition-cardio.md` first. Seen in the running app at 390x844. Commit message: `fix: equal bar scale in the 7-day view`
+
+1. **A shorter day can draw a longer bar.** In `_WeekDayRow` the bar takes whatever width the texts of its own row leave, so every row has a different track: 90 minutes with "0 steps" drew 96 px, 120 minutes with "9,100 steps" drew 92 px. All seven rows must use the same track width and the same start, so that bar lengths can be compared. Work out the column widths (day, minutes, steps) once for the whole week from the widest text in each column, decide single line or wrapped once for the whole week too, and pass them to the rows. Minutes and steps then line up in columns, right aligned. Test, failing first: a week with 90 min and 0 steps on one day and 120 min and 9,100 steps on another; compare the painted tracks at 390 and 360 wide at 1.0, 1.3 and 2.0: equal left edge and equal width on every row that has a bar, and the filled part is proportional to the minutes.
+2. The steps sheet title says "Steps for Today". Write "Steps for today" and "Steps for yesterday"; weekday names stay capitalised. Share the rule with `formatForDayLabel` instead of writing it twice.
+
+## Follow-up after 258c69b
+
+The bars are right now. But in the running app at 390 and at 800 wide the widest text of each column breaks in two: "120 / min" and "12,040 / steps". `_measureWeekTextWidth` measures `AppTypography.bodySmall` alone, while the drawn `Text` merges it into the surrounding `DefaultTextStyle` (Material's body style adds letter spacing, and the row has its own `Material`). Commit message: `fix: keep 7-day numbers on one line`
+
+3. Draw and measure with the same, fully resolved style: resolve `DefaultTextStyle.of(context).style.merge(style)` once, measure with it, and hand that resolved style to the `Text`, so the row's own `Material` cannot change it. Include `MediaQuery.boldTextOf(context)`, because `Text` applies it. `google_fonts` can load after the first frame, so measure again when fonts arrive (listen to `PaintingBinding.instance.systemFonts`, remove the listener on dispose). In the single-line and two-line modes the numbers use `maxLines: 1, softWrap: false`.
+4. Test, failing first, at 390 and 360 wide at 1.0, 1.3 and 2.0, with the app's real theme, a 120 min and a 12,040 steps day, and once with bold text on: for each number in the week card, the `RenderParagraph`'s `getMaxIntrinsicWidth(double.infinity)` is not larger than its width and it has one line. It must fail on 258c69b; if it does not because of the test font, find out why and say so.

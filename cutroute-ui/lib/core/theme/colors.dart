@@ -19,6 +19,7 @@ class AppColors {
 
   // Secondary (Nutrition)
   static const Color secondary = Color(0xFFADD19A);
+  static const Color secondaryGradientEnd = Color(0xFF7FAA69);
   static const Color secondaryContainer = Color(0xFF304E24);
 
   // Tertiary (Cardio)
@@ -28,11 +29,15 @@ class AppColors {
   // Error States
   static const Color error = Color(0xFFFFB4AB);
   static const Color errorContainer = Color(0xFF93000A);
+  static const Color warning = Color(0xFFFFB74D);
 
   // Typography Colors
   static const Color onBackground = Color(0xFFE5E2E1);
   static const Color onSurface = Color(0xFFE5E2E1);
   static const Color onSurfaceVariant = Color(0xFFC0C6D5);
+  static const Color hint = Color(
+    0xFFADB5BD,
+  ); // Contrast >= 4.5:1 on surfaceContainerHighest
 
   // Outlines and Borders
   static const Color outline = Color(0xFF8A919F);
@@ -43,6 +48,7 @@ class AppColors {
   static const Color onSecondary = Color(0xFF1A3710);
   static const Color onTertiary = Color(0xFF61120C);
   static const Color onError = Color(0xFF690005);
+  static const Color onGradient = Color(0xFF131313);
 
   // Recovery gradient color mapping
   static Color getRecoveryColor(double pct) {

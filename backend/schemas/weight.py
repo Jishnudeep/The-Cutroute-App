@@ -1,9 +1,12 @@
-from pydantic import BaseModel
 from datetime import date, datetime
+from pydantic import BaseModel
+from backend.schemas.common import WeightKg
+
 
 class WeightLogCreate(BaseModel):
-    weight_kg: float
+    weight_kg: WeightKg
     date: date
+
 
 class WeightLogResponse(BaseModel):
     id: str

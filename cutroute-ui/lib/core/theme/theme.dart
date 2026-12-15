@@ -29,14 +29,13 @@ class AppTheme {
       ),
       textTheme: AppTypography.getTextTheme(),
       shadowColor: Colors.transparent, // "Traditional shadows are too heavy"
-      
       // Floating Action Button
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
         backgroundColor: AppColors.surfaceBright,
         foregroundColor: AppColors.onSurface,
         elevation: 0, // ambient shadows handled manually
       ),
-      
+
       // Cards
       cardTheme: CardThemeData(
         color: AppColors.surfaceContainerHigh,
@@ -46,16 +45,18 @@ class AppTheme {
           borderRadius: BorderRadius.circular(16), // lg / 16px corner radii
         ),
       ),
-      
+
       // Bottom Sheet
       bottomSheetTheme: const BottomSheetThemeData(
         backgroundColor: AppColors.surfaceContainerHigh,
-        elevation: 0, 
+        elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)), // xl / 24px
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(24),
+          ), // xl / 24px
         ),
       ),
-      
+
       // App Bar
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -69,22 +70,35 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surfaceContainerHighest,
-        hintStyle: AppTypography.bodyMedium.copyWith(color: AppColors.outlineVariant),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        hintStyle: AppTypography.bodyMedium.copyWith(color: AppColors.hint),
+        labelStyle: AppTypography.bodyMedium.copyWith(
+          color: AppColors.onSurfaceVariant,
+        ),
+        floatingLabelStyle: AppTypography.bodyMedium.copyWith(
+          color: AppColors.primary,
+        ),
+        helperStyle: AppTypography.bodySmall.copyWith(
+          color: AppColors.onSurfaceVariant,
+        ),
+        errorStyle: AppTypography.bodySmall.copyWith(color: AppColors.error),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none, // Underlined prohibited
+          borderSide: const BorderSide(color: AppColors.outline, width: 1),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+          borderSide: const BorderSide(color: AppColors.outline, width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       ),
-      
+
       dividerTheme: const DividerThemeData(
         color: Colors.transparent, // No 1px dividers
         thickness: 0,

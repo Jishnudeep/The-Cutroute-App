@@ -1,0 +1,324 @@
+import 'package:flutter/foundation.dart';
+import '../../core/models/muscle_group.dart';
+import 'routine_validation.dart';
+
+class Exercise {
+  final String id;
+  final String name;
+  final MuscleGroup muscleGroup;
+  final String? equipment;
+
+  const Exercise({
+    required this.id,
+    required this.name,
+    required this.muscleGroup,
+    this.equipment,
+  });
+
+  factory Exercise.fromJson(Map<String, dynamic> json) {
+    return Exercise(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      muscleGroup: MuscleGroup.fromKey(json['muscle_group'] as String),
+      equipment: json['equipment'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'muscle_group': muscleGroup.key,
+      'equipment': ?equipment,
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Exercise &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          muscleGroup == other.muscleGroup &&
+          equipment == other.equipment;
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      muscleGroup.hashCode ^
+      (equipment?.hashCode ?? 0);
+}
+
+class RoutineExercise {
+  final String id;
+  final String exerciseId;
+  final String name;
+  final MuscleGroup muscleGroup;
+  final int sortOrder;
+  final int targetSets;
+  final int? targetRepsMin;
+  final int? targetRepsMax;
+  final double? startWeightKg;
+
+  const RoutineExercise({
+    required this.id,
+    required this.exerciseId,
+    required this.name,
+    required this.muscleGroup,
+    required this.sortOrder,
+    required this.targetSets,
+    this.targetRepsMin,
+    this.targetRepsMax,
+    this.startWeightKg,
+  });
+
+  factory RoutineExercise.fromJson(Map<String, dynamic> json) {
+    return RoutineExercise(
+      id: json['id'] as String,
+      exerciseId: json['exercise_id'] as String,
+      name: json['name'] as String,
+      muscleGroup: MuscleGroup.fromKey(json['muscle_group'] as String),
+      sortOrder: json['sort_order'] as int,
+      targetSets: json['target_sets'] as int,
+      targetRepsMin: json['target_reps_min'] as int?,
+      targetRepsMax: json['target_reps_max'] as int?,
+      startWeightKg: (json['start_weight_kg'] as num?)?.toDouble(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'exercise_id': exerciseId,
+      'name': name,
+      'muscle_group': muscleGroup.key,
+      'sort_order': sortOrder,
+      'target_sets': targetSets,
+      'target_reps_min': ?targetRepsMin,
+      'target_reps_max': ?targetRepsMax,
+      'start_weight_kg': ?startWeightKg,
+    };
+  }
+
+  int get sets => targetSets;
+  int get repsPerSet => targetRepsMin ?? targetRepsMax ?? 10;
+  double get baselineWeightKg => startWeightKg ?? 0.0;
+
+  RoutineExercise copyWith({
+    String? id,
+    String? exerciseId,
+    String? name,
+    MuscleGroup? muscleGroup,
+    int? sortOrder,
+    int? targetSets,
+    int? targetRepsMin,
+    int? targetRepsMax,
+    double? startWeightKg,
+  }) {
+    return RoutineExercise(
+      id: id ?? this.id,
+      exerciseId: exerciseId ?? this.exerciseId,
+      name: name ?? this.name,
+      muscleGroup: muscleGroup ?? this.muscleGroup,
+      sortOrder: sortOrder ?? this.sortOrder,
+      targetSets: targetSets ?? this.targetSets,
+      targetRepsMin: targetRepsMin ?? this.targetRepsMin,
+      targetRepsMax: targetRepsMax ?? this.targetRepsMax,
+      startWeightKg: startWeightKg ?? this.startWeightKg,
+    );
+  }
+}
+
+class Routine {
+  final String id;
+  final String name;
+  final String? notes;
+  final List<RoutineExercise> exercises;
+
+  const Routine({
+    required this.id,
+    required this.name,
+    this.notes,
+    this.exercises = const [],
+  });
+
+  factory Routine.fromJson(Map<String, dynamic> json) {
+    return Routine(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      notes: json['notes'] as String?,
+      exercises: (json['exercises'] as List? ?? [])
+          .map((e) => RoutineExercise.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'notes': ?notes,
+      'exercises': exercises.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  /// This routine as an editable draft (for the editor's Edit mode).
+  RoutineDraft toDraft() {
+    final ordered = [...exercises]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    return RoutineDraft(
+      name: name,
+      notes: notes,
+      exercises: [
+        for (var i = 0; i < ordered.length; i++)
+          RoutineExerciseDraft(
+            exerciseId: ordered[i].exerciseId,
+            name: ordered[i].name,
+            muscleGroup: ordered[i].muscleGroup,
+            sortOrder: i + 1,
+            targetSets: ordered[i].targetSets,
+            targetRepsMin: ordered[i].targetRepsMin,
+            targetRepsMax: ordered[i].targetRepsMax,
+            startWeightKg: ordered[i].startWeightKg,
+          ),
+      ],
+    );
+  }
+}
+
+class RoutineExerciseDraft {
+  final String exerciseId;
+  final String? name;
+  final MuscleGroup? muscleGroup;
+  final int sortOrder;
+  final int targetSets;
+  final int? targetRepsMin;
+  final int? targetRepsMax;
+  final double? startWeightKg;
+
+  /// What was typed into a number field that cannot be used (too big, not a
+  /// number), by field, so the screen can keep showing it with a message and
+  /// Save stays off. The numbers above keep the last usable values.
+  final Map<RoutineNumberField, String> invalidInput;
+
+  const RoutineExerciseDraft({
+    required this.exerciseId,
+    this.name,
+    this.muscleGroup,
+    required this.sortOrder,
+    required this.targetSets,
+    this.targetRepsMin,
+    this.targetRepsMax,
+    this.startWeightKg,
+    this.invalidInput = const {},
+  });
+
+  bool get hasInvalidInput => invalidInput.isNotEmpty;
+
+  RoutineExerciseDraft copyWith({
+    String? exerciseId,
+    String? name,
+    MuscleGroup? muscleGroup,
+    int? sortOrder,
+    int? targetSets,
+    int? targetRepsMin,
+    int? targetRepsMax,
+    double? startWeightKg,
+    Map<RoutineNumberField, String>? invalidInput,
+  }) {
+    return RoutineExerciseDraft(
+      exerciseId: exerciseId ?? this.exerciseId,
+      name: name ?? this.name,
+      muscleGroup: muscleGroup ?? this.muscleGroup,
+      sortOrder: sortOrder ?? this.sortOrder,
+      targetSets: targetSets ?? this.targetSets,
+      targetRepsMin: targetRepsMin ?? this.targetRepsMin,
+      targetRepsMax: targetRepsMax ?? this.targetRepsMax,
+      startWeightKg: startWeightKg ?? this.startWeightKg,
+      invalidInput: invalidInput ?? this.invalidInput,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoutineExerciseDraft &&
+          exerciseId == other.exerciseId &&
+          name == other.name &&
+          muscleGroup == other.muscleGroup &&
+          sortOrder == other.sortOrder &&
+          targetSets == other.targetSets &&
+          targetRepsMin == other.targetRepsMin &&
+          targetRepsMax == other.targetRepsMax &&
+          startWeightKg == other.startWeightKg &&
+          mapEquals(invalidInput, other.invalidInput);
+
+  @override
+  int get hashCode => Object.hash(
+    exerciseId,
+    name,
+    muscleGroup,
+    sortOrder,
+    targetSets,
+    targetRepsMin,
+    targetRepsMax,
+    startWeightKg,
+    invalidInput.length,
+  );
+
+  Map<String, dynamic> toJson() {
+    return {
+      'exercise_id': exerciseId,
+      'sort_order': sortOrder,
+      'target_sets': targetSets,
+      'target_reps_min': ?targetRepsMin,
+      'target_reps_max': ?targetRepsMax,
+      'start_weight_kg': ?startWeightKg,
+    };
+  }
+}
+
+class RoutineDraft {
+  final String name;
+  final String? notes;
+  final List<RoutineExerciseDraft> exercises;
+
+  const RoutineDraft({
+    required this.name,
+    this.notes,
+    this.exercises = const [],
+  });
+
+  bool get hasInvalidInput => exercises.any((e) => e.hasInvalidInput);
+
+  Map<String, dynamic> toJson() {
+    return {
+      'name': name,
+      'notes': ?notes,
+      'exercises': exercises.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  /// The body for `PUT /api/routines/{id}`. Unlike [toJson] it always sends
+  /// `notes`, so clearing the notes really clears them on the server.
+  Map<String, dynamic> toUpdateJson() {
+    return {
+      'name': name,
+      'notes': notes,
+      'exercises': exercises.map((e) => e.toJson()).toList(),
+    };
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RoutineDraft &&
+          name == other.name &&
+          (notes ?? '') == (other.notes ?? '') &&
+          listEquals(exercises, other.exercises);
+
+  @override
+  int get hashCode => Object.hash(name, notes ?? '', exercises.length);
+}

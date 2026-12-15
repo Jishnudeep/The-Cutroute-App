@@ -1,0 +1,991 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+/// One fake person on the fake server: their own routines and open workout.
+class FakeUser {
+  final String email;
+  final String accessToken;
+  final List<Map<String, dynamic>> routines;
+  final List<Map<String, dynamic>> meals;
+  final List<Map<String, dynamic>> cardioSessions;
+  final List<Map<String, dynamic>> steps;
+  final List<Map<String, dynamic>> reviews;
+  Map<String, dynamic> profile;
+  Map<String, dynamic>? targets;
+  Map<String, dynamic>? activeSession;
+
+  /// What `/api/workouts/recovery` returns for this person (empty = the
+  /// backend's "all 16 groups, never trained" answer is not simulated).
+  final List<Map<String, dynamic>> recovery;
+
+  FakeUser({
+    required this.email,
+    required this.accessToken,
+    List<Map<String, dynamic>>? routines,
+    List<Map<String, dynamic>>? meals,
+    List<Map<String, dynamic>>? cardioSessions,
+    List<Map<String, dynamic>>? steps,
+    List<Map<String, dynamic>>? reviews,
+    Map<String, dynamic>? profile,
+    this.targets,
+    List<Map<String, dynamic>>? recovery,
+    this.activeSession,
+  }) : routines = routines ?? [],
+       meals = meals ?? [],
+       cardioSessions = cardioSessions ?? [],
+       steps = steps ?? [],
+       reviews = reviews ?? [],
+       profile = {'email': email, 'onboarding_completed': true, ...?profile},
+       recovery = recovery ?? [];
+}
+
+/// A stand-in for the backend that answers by whoever the bearer token
+/// belongs to, so tests can sign in as two different people. Never touches a
+/// real network.
+class FakeBackend implements HttpClientAdapter {
+  final Map<String, FakeUser> usersByEmail;
+
+  /// Every `Authorization` header seen on `/api/auth/signout`.
+  final List<String?> signOutAuthHeaders = [];
+
+  /// The exercise catalogue answered by `GET /api/exercises`.
+  final List<Map<String, dynamic>> exercises = [
+    {'id': 'ex-bench', 'name': 'Bench Press', 'muscle_group': 'chest'},
+    {'id': 'ex-squat', 'name': 'Squat', 'muscle_group': 'quads'},
+  ];
+
+  /// Request bodies seen on `POST /api/routines`, `PUT /api/routines/{id}`
+  /// and ids seen on `DELETE /api/routines/{id}`.
+  final List<Map<String, dynamic>> createBodies = [];
+  final List<Map<String, dynamic>> updateBodies = [];
+  final List<String> deletedIds = [];
+
+  /// When set, `POST /api/routines` waits for this before answering.
+  Completer<void>? holdCreate;
+
+  /// When true, saving a routine answers a FastAPI 422 body (a list of
+  /// problems) instead of saving.
+  bool failRoutineSaveWith422 = false;
+
+  /// When true, `DELETE /api/routines/{id}` answers 500.
+  bool failRoutineDelete = false;
+
+  /// When true, `DELETE /api/routines/{id}` answers 404.
+  bool failRoutineDelete404 = false;
+
+  /// Profile & calorie plan test hooks.
+  bool failProfileGet = false;
+  bool failProfileUpdate = false;
+  int? failCalculatePlanStatus;
+  String? failCalculatePlanDetail;
+  Completer<void>? holdProfileGet;
+  Completer<void>? holdProfileUpdate;
+  Completer<void>? holdCalculatePlan;
+  bool calculatePlanFloorApplied = false;
+  int calculatePlanCallCount = 0;
+  final List<Map<String, dynamic>> profileUpdateBodies = [];
+
+  int _nextRoutine = 1;
+
+  /// `hang`: the sign-out request never answers (until it is cancelled).
+  /// `fail`: it answers 500.
+  bool hangSignOut = false;
+  bool failSignOut = false;
+
+  /// Meal test hooks.
+  bool failMealsGet = false;
+  bool failMealsSave = false;
+  bool failMealDelete = false;
+  bool failRecentMeals = false;
+  bool dropNextMealCreateResponse = false;
+  Completer<void>? holdMealCreate;
+  final Map<String, Completer<void>> holdMealsByDate = {};
+  final List<Map<String, dynamic>> mealCreateBodies = [];
+  final List<Map<String, dynamic>> mealUpdateBodies = [];
+  final List<String> mealsGetDates = [];
+
+  /// Meal estimate test hooks.
+  int mealEstimateStatus = 200;
+  String? mealEstimateErrorDetail;
+  Map<String, dynamic>? mealEstimateResponse;
+  Completer<void>? holdMealEstimate;
+  bool failMealEstimateOffline = false;
+  bool failMealEstimateTimeout = false;
+  bool failMealEstimate401Once = false;
+  final List<Map<String, dynamic>> mealEstimateBodies = [];
+  int _nextMeal = 1;
+  int _mealClockTick = 0;
+
+  /// Cardio & steps test hooks.
+  bool failCardioSessionsGet = false;
+  bool failCardioSave = false;
+  bool failCardioDelete = false;
+  bool failStepsGet = false;
+  bool failStepsSave = false;
+  bool dropNextCardioCreateResponse = false;
+  Completer<void>? holdCardioSessionsGet;
+  Completer<void>? holdStepsGet;
+  Completer<void>? holdCardioCreate;
+  Completer<void>? holdStepsSave;
+  final List<Map<String, dynamic>> cardioCreateBodies = [];
+  final List<String> cardioDeletedIds = [];
+  final List<Map<String, dynamic>> stepsSaveBodies = [];
+  final List<int> cardioSessionsDaysQueries = [];
+  final List<int> cardioStepsDaysQueries = [];
+  int _nextCardio = 1;
+  int _nextSteps = 1;
+  int _cardioClockTick = 0;
+  DateTime? serverTodayOverride;
+
+  /// AI reviews test hooks.
+  bool failReviewsGet = false;
+  Completer<void>? holdReviewsGet;
+  final List<int> reviewsDaysQueries = [];
+  Completer<void>? holdReviewCreate;
+  int? reviewCreateStatus;
+  String? reviewCreateErrorDetail;
+  bool failReviewCreateOffline = false;
+  bool failReviewCreateTimeout = false;
+  String Function(String type, String date, bool redo)? reviewTextBuilder;
+  final List<Map<String, dynamic>> reviewCreateBodies = [];
+  int _nextReview = 1;
+  int _reviewClockTick = 0;
+
+  FakeBackend(List<FakeUser> users)
+    : usersByEmail = {for (final u in users) u.email: u};
+
+  FakeUser? _userFor(RequestOptions options) {
+    final header = options.headers['Authorization']?.toString();
+    if (header == null || !header.startsWith('Bearer ')) return null;
+    final token = header.substring(7);
+    for (final u in usersByEmail.values) {
+      if (u.accessToken == token) return u;
+    }
+    return null;
+  }
+
+  ResponseBody _json(Object? body, [int status = 200]) {
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      status,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final path = options.path;
+    if (path == '/api/auth/signup') {
+      final data = options.data as Map;
+      final email = data['email'].toString();
+      final user = usersByEmail.putIfAbsent(
+        email,
+        () => FakeUser(
+          email: email,
+          accessToken: 'tok-$email',
+          profile: {'onboarding_completed': false},
+        ),
+      );
+      return _json({
+        'user_id': 'uid-$email',
+        'email': email,
+        'access_token': user.accessToken,
+        'refresh_token': 'refresh-${user.accessToken}',
+        'confirmation_required': false,
+      });
+    }
+    if (path == '/api/auth/signin') {
+      final data = options.data as Map;
+      final user = usersByEmail[data['email']];
+      if (user == null) return _json({'detail': 'Invalid'}, 401);
+      return _json({
+        'access_token': user.accessToken,
+        'refresh_token': 'refresh-${user.accessToken}',
+      });
+    }
+    if (path == '/api/auth/refresh') {
+      final data = options.data as Map;
+      final refresh = data['refresh_token']?.toString() ?? '';
+      for (final u in usersByEmail.values) {
+        if (refresh == 'refresh-${u.accessToken}') {
+          return _json({
+            'access_token': u.accessToken,
+            'refresh_token': refresh,
+          });
+        }
+      }
+      return _json({'detail': 'Invalid refresh token'}, 401);
+    }
+    if (path == '/api/auth/signout') {
+      signOutAuthHeaders.add(options.headers['Authorization']?.toString());
+      if (hangSignOut) {
+        await cancelFuture;
+        throw DioException.requestCancelled(
+          requestOptions: options,
+          reason: 'cancelled',
+        );
+      }
+      if (failSignOut) return _json({'detail': 'boom'}, 500);
+      return ResponseBody.fromString('', 204);
+    }
+    final user = _userFor(options);
+    if (user == null) return _json({'detail': 'Unauthorized'}, 401);
+    switch (path) {
+      case '/api/profiles/me':
+        if (options.method == 'PUT') return _updateProfile(user, options);
+        return _getProfile(user);
+      case '/api/profiles/me/calculate-plan':
+        if (options.method == 'POST') return _calculatePlan(user);
+        return _json({'detail': 'Method not allowed'}, 405);
+      case '/api/routines':
+        if (options.method == 'POST') return _saveRoutine(user, options);
+        return _json({'data': user.routines});
+      case '/api/exercises':
+        final q = (options.queryParameters['q'] ?? '').toString().toLowerCase();
+        return _json({
+          'data': [
+            for (final e in exercises)
+              if ((e['name'] as String).toLowerCase().contains(q)) e,
+          ],
+        });
+      case '/api/workouts/active':
+        return _json({'data': user.activeSession});
+      case '/api/workouts/calendar':
+        return _json({'dates': <String>[]});
+      case '/api/workouts/recovery':
+        return _json({'data': user.recovery});
+      case '/api/meals':
+        if (options.method == 'POST') return _createMeal(user, options);
+        return _getMeals(user, options);
+      case '/api/meals/recent':
+        return _getRecentMeals(user, options);
+      case '/api/meals/summary':
+        return _getMealSummary(user, options);
+      case '/api/meals/estimate':
+        return _estimateMeal(options);
+      case '/api/cardio/sessions':
+        if (options.method == 'POST') {
+          return _createCardioSession(user, options);
+        }
+        return _getCardioSessions(user, options);
+      case '/api/cardio/steps':
+        if (options.method == 'POST') return _saveSteps(user, options);
+        return _getSteps(user, options);
+      case '/api/reviews':
+        if (options.method == 'POST') return _createReview(user, options);
+        return _getReviews(user, options);
+    }
+    if (path.startsWith('/api/cardio/sessions/')) {
+      final id = path.substring('/api/cardio/sessions/'.length);
+      if (options.method == 'DELETE') return _deleteCardioSession(user, id);
+    }
+    if (path.startsWith('/api/meals/')) {
+      final id = path.substring('/api/meals/'.length);
+      if (options.method == 'PUT') return _updateMeal(user, id, options);
+      if (options.method == 'DELETE') return _deleteMeal(user, id);
+    }
+    if (path.startsWith('/api/routines/')) {
+      final id = path.substring('/api/routines/'.length);
+      if (options.method == 'DELETE') {
+        if (failRoutineDelete) return _json({'detail': 'boom'}, 500);
+        if (failRoutineDelete404) {
+          return _json({'detail': 'Routine not found'}, 404);
+        }
+        final idx = user.routines.indexWhere((r) => r['id'] == id);
+        if (idx < 0) return _json({'detail': 'Routine not found'}, 404);
+        deletedIds.add(id);
+        user.routines.removeAt(idx);
+        return ResponseBody.fromString('', 204);
+      }
+      if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
+    }
+    if (path.endsWith('/previous')) return _json({'data': null});
+    return _json({'detail': 'Not found'}, 404);
+  }
+
+  Future<ResponseBody> _getProfile(FakeUser user) async {
+    final hold = holdProfileGet;
+    if (hold != null) await hold.future;
+    if (failProfileGet) return _json({'detail': 'boom'}, 500);
+    return _json(Map<String, dynamic>.from(user.profile));
+  }
+
+  Future<ResponseBody> _updateProfile(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    profileUpdateBodies.add(body);
+    final hold = holdProfileUpdate;
+    if (hold != null) await hold.future;
+    if (failProfileUpdate) return _json({'detail': 'boom'}, 500);
+    for (final entry in body.entries) {
+      user.profile[entry.key] = entry.value;
+    }
+    if (body.containsKey('goal') && body['goal'] == null) {
+      for (final key in const [
+        'maintenance_calories',
+        'daily_calorie_target',
+        'daily_protein_target_g',
+        'daily_carbs_target_g',
+        'daily_fat_target_g',
+      ]) {
+        user.profile[key] = null;
+      }
+    }
+    return _json(Map<String, dynamic>.from(user.profile));
+  }
+
+  Future<ResponseBody> _calculatePlan(FakeUser user) async {
+    calculatePlanCallCount++;
+    final hold = holdCalculatePlan;
+    if (hold != null) await hold.future;
+    if (failCalculatePlanStatus != null) {
+      return _json({
+        'detail': failCalculatePlanDetail ?? 'Plan error',
+      }, failCalculatePlanStatus!);
+    }
+    const required = [
+      ('gender', 'gender'),
+      ('age', 'age'),
+      ('height_cm', 'height'),
+      ('weight_kg', 'weight'),
+      ('activity_level', 'activity level'),
+      ('goal', 'goal'),
+    ];
+    final missing = [
+      for (final item in required)
+        if (user.profile[item.$1] == null) item.$2,
+    ];
+    if (missing.isNotEmpty) {
+      final joined = missing.length == 1
+          ? missing.first
+          : missing.length == 2
+          ? '${missing[0]} and ${missing[1]}'
+          : '${missing.sublist(0, missing.length - 1).join(', ')} and ${missing.last}';
+      return _json({
+        'detail': 'Add your $joined to work out your daily targets.',
+      }, 400);
+    }
+
+    final weightKg = (user.profile['weight_kg'] as num).toDouble();
+    final goal = user.profile['goal'] as String;
+    final gender = user.profile['gender'] as String;
+    final floor = gender == 'female' ? 1200 : 1500;
+    const maintenance = 2310;
+    final targetCals = calculatePlanFloorApplied
+        ? floor
+        : goal == 'hypertrophy'
+        ? maintenance + 300
+        : goal == 'maintenance'
+        ? maintenance
+        : maintenance - 500;
+    final protein = (weightKg * 2.0).toInt();
+    final fatCals = (targetCals * 0.25).toInt();
+    final fat = fatCals ~/ 9;
+    final carbs = ((targetCals - protein * 4 - fatCals) ~/ 4).clamp(0, 9999);
+
+    user.profile['maintenance_calories'] = maintenance;
+    user.profile['daily_calorie_target'] = targetCals;
+    user.profile['daily_protein_target_g'] = protein;
+    user.profile['daily_carbs_target_g'] = carbs;
+    user.profile['daily_fat_target_g'] = fat;
+
+    return _json({...user.profile, 'floor_applied': calculatePlanFloorApplied});
+  }
+
+  Map<String, dynamic> _catalogue(String exerciseId) {
+    final found = exercises.where((c) => c['id'] == exerciseId);
+    final c = found.isEmpty
+        ? {'name': 'Exercise', 'muscle_group': 'chest'}
+        : found.first;
+    return {'name': c['name'], 'muscle_group': c['muscle_group']};
+  }
+
+  Future<ResponseBody> _saveRoutine(
+    FakeUser user,
+    RequestOptions options, {
+    String? id,
+  }) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    if (failRoutineSaveWith422) {
+      return _json({
+        'detail': [
+          {
+            'type': 'less_than_equal',
+            'loc': ['body', 'exercises', 0, 'target_sets'],
+            'msg': 'Input should be less than or equal to 20',
+          },
+        ],
+      }, 422);
+    }
+    if (id == null) {
+      createBodies.add(body);
+      final hold = holdCreate;
+      if (hold != null) await hold.future;
+    } else {
+      updateBodies.add(body);
+    }
+    final routineId = id ?? 'r-new-${_nextRoutine++}';
+    final routine = {
+      'id': routineId,
+      'name': body['name'],
+      'notes': body['notes'],
+      'exercises': [
+        for (final e in (body['exercises'] as List? ?? const []))
+          {
+            ..._catalogue((e as Map)['exercise_id'] as String),
+            'id': 're-$routineId-${e['sort_order']}',
+            ...Map<String, dynamic>.from(e),
+          },
+      ],
+    };
+    if (id == null) {
+      user.routines.add(routine);
+    } else {
+      final i = user.routines.indexWhere((r) => r['id'] == id);
+      if (i >= 0) user.routines[i] = routine;
+    }
+    return _json(routine, id == null ? 201 : 200);
+  }
+
+  static double _round1(num v) => double.parse(v.toDouble().toStringAsFixed(1));
+  static double _round2(num v) => double.parse(v.toDouble().toStringAsFixed(2));
+
+  String _todayWire() {
+    final now = DateTime.now();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<ResponseBody> _createMeal(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    mealCreateBodies.add(body);
+    final hold = holdMealCreate;
+    if (hold != null) await hold.future;
+    if (failMealsSave) return _json({'detail': 'boom'}, 500);
+
+    final id = body['id'] as String? ?? 'm-new-${_nextMeal++}';
+    for (final u in usersByEmail.values) {
+      final match = u.meals.where((m) => m['id'] == id);
+      if (match.isNotEmpty) {
+        if (u != user) {
+          return _json({'detail': 'A meal with this id already exists.'}, 409);
+        }
+        return _json(match.first, 200);
+      }
+    }
+
+    final tick = ++_mealClockTick;
+    final stamp = DateTime.utc(2026, 12, 14, 12, 0, tick).toIso8601String();
+    final row = <String, dynamic>{
+      'id': id,
+      'user_id': user.email,
+      'name': (body['name'] as String).trim(),
+      'calories': (body['calories'] as num).toInt(),
+      'protein_g': _round1(body['protein_g'] as num),
+      'carbs_g': _round1(body['carbs_g'] as num),
+      'fat_g': _round1(body['fat_g'] as num),
+      'fiber_g': body['fiber_g'] == null
+          ? null
+          : _round1(body['fiber_g'] as num),
+      'meal_type': body['meal_type'],
+      'date': body['date'],
+      'source': body['source'] ?? 'manual',
+      'logged_at': body['logged_at'] ?? stamp,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.meals.add(row);
+
+    if (dropNextMealCreateResponse) {
+      dropNextMealCreateResponse = false;
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated lost response',
+      );
+    }
+
+    return _json(row, 201);
+  }
+
+  Future<ResponseBody> _getMeals(FakeUser user, RequestOptions options) async {
+    final date = (options.queryParameters['date'] ?? _todayWire()).toString();
+    mealsGetDates.add(date);
+    final hold = holdMealsByDate[date];
+    if (hold != null) await hold.future;
+    if (failMealsGet) return _json({'detail': 'boom'}, 500);
+
+    final rows = user.meals.where((m) => m['date'] == date).toList()
+      ..sort((a, b) {
+        final la = (a['logged_at'] ?? a['created_at'] ?? '') as String;
+        final lb = (b['logged_at'] ?? b['created_at'] ?? '') as String;
+        final cmp = la.compareTo(lb);
+        if (cmp != 0) return cmp;
+        return ((a['created_at'] ?? '') as String).compareTo(
+          (b['created_at'] ?? '') as String,
+        );
+      });
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _getRecentMeals(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    if (failRecentMeals) return _json({'detail': 'boom'}, 500);
+    final limit =
+        int.tryParse((options.queryParameters['limit'] ?? '8').toString()) ?? 8;
+    final sorted = List<Map<String, dynamic>>.from(user.meals)
+      ..sort((a, b) {
+        final la = (a['logged_at'] ?? a['created_at'] ?? '') as String;
+        final lb = (b['logged_at'] ?? b['created_at'] ?? '') as String;
+        final cmp = lb.compareTo(la);
+        if (cmp != 0) return cmp;
+        return ((b['created_at'] ?? '') as String).compareTo(
+          (a['created_at'] ?? '') as String,
+        );
+      });
+    final seen = <String>{};
+    final recent = <Map<String, dynamic>>[];
+    for (final row in sorted) {
+      final key = (row['name'] as String? ?? '')
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'\s+'), ' ');
+      if (seen.add(key)) {
+        recent.add(row);
+        if (recent.length == limit) break;
+      }
+    }
+    return _json(recent);
+  }
+
+  Future<ResponseBody> _getMealSummary(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final date = (options.queryParameters['date'] ?? _todayWire()).toString();
+    final hold = holdMealsByDate[date];
+    if (hold != null) await hold.future;
+    if (failMealsGet) return _json({'detail': 'boom'}, 500);
+
+    final dayMeals = user.meals.where((m) => m['date'] == date);
+    var calories = 0;
+    var protein = 0.0;
+    var carbs = 0.0;
+    var fat = 0.0;
+    var fiber = 0.0;
+    for (final m in dayMeals) {
+      calories += (m['calories'] as num?)?.toInt() ?? 0;
+      protein += (m['protein_g'] as num?)?.toDouble() ?? 0.0;
+      carbs += (m['carbs_g'] as num?)?.toDouble() ?? 0.0;
+      fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
+      fiber += (m['fiber_g'] as num?)?.toDouble() ?? 0.0;
+    }
+    final effectiveTargets =
+        user.targets ??
+        (user.profile['daily_calorie_target'] != null
+            ? {
+                'daily_calorie_target': user.profile['daily_calorie_target'],
+                'daily_protein_target_g':
+                    user.profile['daily_protein_target_g'],
+                'daily_carbs_target_g': user.profile['daily_carbs_target_g'],
+                'daily_fat_target_g': user.profile['daily_fat_target_g'],
+              }
+            : null);
+    return _json({
+      'date': date,
+      'targets': effectiveTargets,
+      'consumed': {
+        'calories': calories,
+        'protein_g': _round1(protein),
+        'carbs_g': _round1(carbs),
+        'fat_g': _round1(fat),
+        'fiber_g': _round1(fiber),
+      },
+    });
+  }
+
+  Future<ResponseBody> _updateMeal(
+    FakeUser user,
+    String id,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    mealUpdateBodies.add(body);
+    if (failMealsSave) return _json({'detail': 'boom'}, 500);
+
+    final idx = user.meals.indexWhere((m) => m['id'] == id);
+    if (idx < 0) return _json({'detail': 'Meal not found'}, 404);
+
+    final row = Map<String, dynamic>.from(user.meals[idx]);
+    if (body.containsKey('name')) {
+      row['name'] = (body['name'] as String).trim();
+    }
+    if (body.containsKey('calories')) {
+      row['calories'] = (body['calories'] as num).toInt();
+    }
+    for (final k in const ['protein_g', 'carbs_g', 'fat_g', 'fiber_g']) {
+      if (body.containsKey(k)) {
+        final val = body[k];
+        row[k] = val == null ? null : _round1(val as num);
+      }
+    }
+    if (body.containsKey('meal_type')) {
+      row['meal_type'] = body['meal_type'];
+    }
+    if (body.containsKey('date')) {
+      row['date'] = body['date'];
+    }
+    row['updated_at'] = DateTime.utc(
+      2026,
+      12,
+      14,
+      12,
+      1,
+      ++_mealClockTick,
+    ).toIso8601String();
+    user.meals[idx] = row;
+    return _json(row);
+  }
+
+  Future<ResponseBody> _deleteMeal(FakeUser user, String id) async {
+    if (failMealDelete) return _json({'detail': 'boom'}, 500);
+    final idx = user.meals.indexWhere((m) => m['id'] == id);
+    if (idx < 0) return _json({'detail': 'Meal not found'}, 404);
+    user.meals.removeAt(idx);
+    return _json({'message': 'Meal successfully deleted'});
+  }
+
+  Future<ResponseBody> _estimateMeal(RequestOptions options) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    mealEstimateBodies.add(body);
+    if (failMealEstimate401Once) {
+      failMealEstimate401Once = false;
+      return _json({'detail': 'Expired token'}, 401);
+    }
+    final hold = holdMealEstimate;
+    if (hold != null) await hold.future;
+    if (failMealEstimateOffline) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Simulated offline',
+      );
+    }
+    if (failMealEstimateTimeout) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated timeout',
+      );
+    }
+    if (mealEstimateStatus != 200) {
+      return _json({
+        'detail': mealEstimateErrorDetail ?? 'Estimate error',
+      }, mealEstimateStatus);
+    }
+    final hasImage = body['image_base64'] != null;
+    return _json(
+      mealEstimateResponse ??
+          {
+            'dishes': [
+              {
+                'name': 'Grilled chicken',
+                'calories': 320,
+                'protein_g': 45.0,
+                'carbs_g': 0.0,
+                'fat_g': 14.0,
+              },
+              {
+                'name': 'Brown rice',
+                'calories': 215,
+                'protein_g': 5.0,
+                'carbs_g': 45.0,
+                'fat_g': 2.0,
+              },
+            ],
+            'total': {
+              'calories': 535,
+              'protein_g': 50.0,
+              'carbs_g': 45.0,
+              'fat_g': 16.0,
+            },
+            'confidence': 'medium',
+            'source': hasImage ? 'photo' : 'text',
+          },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+
+  String _windowStartWire(int days) {
+    final now = serverTodayOverride ?? DateTime.now();
+    final start = DateTime(now.year, now.month, now.day - (days - 1));
+    final y = start.year.toString().padLeft(4, '0');
+    final m = start.month.toString().padLeft(2, '0');
+    final d = start.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<ResponseBody> _createCardioSession(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    cardioCreateBodies.add(body);
+    final hold = holdCardioCreate;
+    if (hold != null) await hold.future;
+    if (failCardioSave) return _json({'detail': 'boom'}, 500);
+
+    final id = body['id'] as String? ?? 'cs-new-${_nextCardio++}';
+    for (final u in usersByEmail.values) {
+      final match = u.cardioSessions.where((s) => s['id'] == id);
+      if (match.isNotEmpty) {
+        if (u != user) {
+          return _json({
+            'detail': 'A cardio session with this id already exists.',
+          }, 409);
+        }
+        return _json(match.first, 200);
+      }
+    }
+
+    final tick = ++_cardioClockTick;
+    final stamp = DateTime.utc(2026, 12, 14, 12, 0, tick).toIso8601String();
+    final row = <String, dynamic>{
+      'id': id,
+      'user_id': user.email,
+      'activity_type': body['activity_type'],
+      'intensity': body['intensity'],
+      'duration_minutes': (body['duration_minutes'] as num).toInt(),
+      'calories_burned': body['calories_burned'] == null
+          ? null
+          : (body['calories_burned'] as num).toInt(),
+      'distance_km': body['distance_km'] == null
+          ? null
+          : _round2(body['distance_km'] as num),
+      'date': body['date'],
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.cardioSessions.add(row);
+
+    if (dropNextCardioCreateResponse) {
+      dropNextCardioCreateResponse = false;
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated lost response',
+      );
+    }
+
+    return _json(row, 201);
+  }
+
+  Future<ResponseBody> _getCardioSessions(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    cardioSessionsDaysQueries.add(days);
+    final hold = holdCardioSessionsGet;
+    if (hold != null) await hold.future;
+    if (failCardioSessionsGet) return _json({'detail': 'boom'}, 500);
+
+    final start = _windowStartWire(days);
+    final rows =
+        user.cardioSessions
+            .where((s) => (s['date'] as String).compareTo(start) >= 0)
+            .toList()
+          ..sort((a, b) {
+            final cmp = (b['date'] as String).compareTo(a['date'] as String);
+            if (cmp != 0) return cmp;
+            return ((b['created_at'] ?? '') as String).compareTo(
+              (a['created_at'] ?? '') as String,
+            );
+          });
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _deleteCardioSession(FakeUser user, String id) async {
+    cardioDeletedIds.add(id);
+    if (failCardioDelete) return _json({'detail': 'boom'}, 500);
+    final idx = user.cardioSessions.indexWhere((s) => s['id'] == id);
+    if (idx < 0) return _json({'detail': 'Cardio session not found'}, 404);
+    user.cardioSessions.removeAt(idx);
+    return _json({'message': 'Cardio session deleted'});
+  }
+
+  Future<ResponseBody> _saveSteps(FakeUser user, RequestOptions options) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    stepsSaveBodies.add(body);
+    final hold = holdStepsSave;
+    if (hold != null) await hold.future;
+    if (failStepsSave) return _json({'detail': 'boom'}, 500);
+
+    final date = body['date'] as String;
+    final stepCount = (body['step_count'] as num).toInt();
+    final tick = ++_cardioClockTick;
+    final stamp = DateTime.utc(2026, 12, 14, 12, 0, tick).toIso8601String();
+    final existingIdx = user.steps.indexWhere((s) => s['date'] == date);
+    if (existingIdx >= 0) {
+      final updated = Map<String, dynamic>.from(user.steps[existingIdx]);
+      updated['step_count'] = stepCount;
+      updated['updated_at'] = stamp;
+      user.steps[existingIdx] = updated;
+      return _json(updated, 200);
+    }
+    final row = <String, dynamic>{
+      'id': 'st-new-${_nextSteps++}',
+      'user_id': user.email,
+      'step_count': stepCount,
+      'date': date,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.steps.add(row);
+    return _json(row, 200);
+  }
+
+  Future<ResponseBody> _getSteps(FakeUser user, RequestOptions options) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    cardioStepsDaysQueries.add(days);
+    final hold = holdStepsGet;
+    if (hold != null) await hold.future;
+    if (failStepsGet) return _json({'detail': 'boom'}, 500);
+
+    final start = _windowStartWire(days);
+    final rows =
+        user.steps
+            .where((s) => (s['date'] as String).compareTo(start) >= 0)
+            .toList()
+          ..sort(
+            (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+          );
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _getReviews(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '7').toString()) ?? 7;
+    reviewsDaysQueries.add(days);
+    final start = _windowStartWire(days);
+    final rows =
+        user.reviews
+            .where((r) => (r['date'] as String).compareTo(start) >= 0)
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList()
+          ..sort((a, b) {
+            final cmp = (b['date'] as String).compareTo(a['date'] as String);
+            if (cmp != 0) return cmp;
+            return ((b['updated_at'] ?? '') as String).compareTo(
+              (a['updated_at'] ?? '') as String,
+            );
+          });
+    final hold = holdReviewsGet;
+    if (hold != null) await hold.future;
+    if (failReviewsGet) return _json({'detail': 'boom'}, 500);
+    return _json(rows);
+  }
+
+  Future<ResponseBody> _createReview(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    reviewCreateBodies.add(body);
+    final type = body['review_type'] as String;
+    final date = body['date'] as String;
+    final redo = body['redo'] as bool? ?? false;
+
+    final hold = holdReviewCreate;
+    if (hold != null) await hold.future;
+    if (failReviewCreateOffline) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.connectionError,
+        message: 'Simulated offline',
+      );
+    }
+    if (failReviewCreateTimeout) {
+      throw DioException(
+        requestOptions: options,
+        type: DioExceptionType.receiveTimeout,
+        message: 'Simulated timeout',
+      );
+    }
+
+    final existingIdx = user.reviews.indexWhere(
+      (r) => r['review_type'] == type && r['date'] == date,
+    );
+    if (existingIdx >= 0 && !redo) {
+      return _json(user.reviews[existingIdx], 200);
+    }
+    if (reviewCreateStatus != null) {
+      return _json({
+        'detail': reviewCreateErrorDetail ?? 'Review error',
+      }, reviewCreateStatus!);
+    }
+
+    final baseDay = serverTodayOverride ?? DateTime.utc(2026, 12, 14);
+    final tick = ++_reviewClockTick;
+    final stamp = DateTime.utc(
+      baseDay.year,
+      baseDay.month,
+      baseDay.day,
+      12,
+      0,
+      tick,
+    ).toIso8601String();
+
+    final text =
+        reviewTextBuilder?.call(type, date, redo) ??
+        'You logged solid work on $date.\n\n'
+            'What went well\n'
+            '• You stayed consistent with your plan.\n\n'
+            'Try next\n'
+            '• Keep logging every session.';
+
+    if (existingIdx >= 0) {
+      final updated = Map<String, dynamic>.from(user.reviews[existingIdx]);
+      updated['review_text'] = text;
+      updated['updated_at'] = stamp;
+      user.reviews[existingIdx] = updated;
+      return _json(updated, 200);
+    }
+
+    final row = <String, dynamic>{
+      'id': 'rev-${_nextReview++}',
+      'review_type': type,
+      'date': date,
+      'review_text': text,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.reviews.add(row);
+    return _json(row, 201);
+  }
+}

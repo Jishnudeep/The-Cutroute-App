@@ -1,30 +1,44 @@
-from pydantic import BaseModel
-from datetime import datetime
+from pydantic import BaseModel, Field
+from backend.schemas.common import Name, Notes, SetWeightKg
 
-class ExerciseCreate(BaseModel):
+
+class RoutineExerciseIn(BaseModel):
+    exercise_id: str
+    sort_order: int
+    target_sets: int = Field(ge=1, le=20)
+    target_reps_min: int | None = Field(default=None, ge=0, le=100)
+    target_reps_max: int | None = Field(default=None, ge=0, le=100)
+    start_weight_kg: SetWeightKg | None = None
+
+
+class RoutineExerciseOut(BaseModel):
+    id: str
+    exercise_id: str
     name: str
-    muscle_group: str | None = None
-    equipment: str | None = None
-    target_sets: int | None = None
+    muscle_group: str
+    sort_order: int
+    target_sets: int
     target_reps_min: int | None = None
     target_reps_max: int | None = None
-    sort_order: int = 0
+    start_weight_kg: float | None = None
 
-class ExerciseResponse(ExerciseCreate):
-    id: str
-    user_id: str
-    routine_id: str
-    created_at: datetime
-    updated_at: datetime
 
 class RoutineCreate(BaseModel):
+    name: Name
+    notes: Notes | None = None
+    exercises: list[RoutineExerciseIn] = []
+
+
+class RoutineUpdate(BaseModel):
+    name: Name | None = None
+    notes: Notes | None = None
+    is_archived: bool | None = None
+    exercises: list[RoutineExerciseIn] | None = None
+
+
+class RoutineOut(BaseModel):
+    id: str
     name: str
     notes: str | None = None
-
-class RoutineResponse(RoutineCreate):
-    id: str
-    user_id: str
-    is_archived: bool
-    created_at: datetime
-    updated_at: datetime
-    exercises: list[ExerciseResponse] = []
+    is_archived: bool = False
+    exercises: list[RoutineExerciseOut] = []

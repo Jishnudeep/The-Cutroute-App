@@ -1,70 +1,117 @@
-from fastapi import APIRouter, Depends, HTTPException
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from supabase import AsyncClient
 from backend.dependencies import get_current_user, get_supabase_client
-from backend.schemas.cardio import CardioSessionCreate, CardioSessionResponse, StepLogCreate, StepLogResponse
-from datetime import datetime, timedelta, timezone
+from backend.schemas.cardio import (
+    CardioSessionCreate,
+    CardioSessionResponse,
+    StepLogCreate,
+    StepLogResponse,
+)
+from backend.services.dates import window_start_date
+from backend.services.idempotency import idempotent_insert_by_id
 
 router = APIRouter(prefix="/api/cardio", tags=["cardio"])
 
+
 @router.post("/sessions", response_model=CardioSessionResponse)
 async def log_cardio(
-    payload: CardioSessionCreate, 
+    payload: CardioSessionCreate,
+    response: Response,
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    data = payload.model_dump()
-    data["user_id"] = user_id
-    data["date"] = str(data["date"])
-    res = await supabase_client.table("cardio_sessions").insert(data).execute()
-    if not res.data:
-        raise HTTPException(status_code=400, detail="Failed to log cardio session")
-    return res.data[0]
+    data = {
+        "user_id": user_id,
+        "type": payload.activity_type.value,
+        "activity_type": payload.activity_type.value,
+        "intensity": payload.intensity.value,
+        "duration_minutes": payload.duration_minutes,
+        "calories_burned": payload.calories_burned,
+        "distance_km": payload.distance_km,
+        "date": str(payload.date),
+    }
+    row, status_code = await idempotent_insert_by_id(
+        supabase_client,
+        "cardio_sessions",
+        user_id,
+        payload.id,
+        data,
+        conflict_detail="A cardio session with this id already exists.",
+        failure_detail="Failed to log cardio session",
+    )
+    response.status_code = status_code
+    return row
+
 
 @router.get("/sessions", response_model=list[CardioSessionResponse])
 async def get_cardio_sessions(
-    days: int = 7, 
+    days: int = Query(default=7, ge=1, le=90),
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    # H6: Naive datetime.now() to timezone-aware UTC
-    start_date = (datetime.now(tz=timezone.utc) - timedelta(days=days)).date()
-    res = await supabase_client.table("cardio_sessions").select("*").eq("user_id", user_id).gte("date", str(start_date)).order("date", desc=True).execute()
-    return res.data
+    start_date = await window_start_date(supabase_client, user_id, days)
+    res = await (
+        supabase_client.table("cardio_sessions")
+        .select("*")
+        .eq("user_id", user_id)
+        .gte("date", start_date)
+        .order("date", desc=True)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    return res.data or []
+
 
 @router.delete("/sessions/{id}")
 async def delete_cardio_session(
-    id: str, 
+    id: UUID,
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    await supabase_client.table("cardio_sessions").delete().eq("id", id).eq("user_id", user_id).execute()
+    res = await (
+        supabase_client.table("cardio_sessions")
+        .delete()
+        .eq("id", str(id))
+        .eq("user_id", user_id)
+        .execute()
+    )
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Cardio session not found")
     return {"message": "Cardio session deleted"}
+
 
 @router.post("/steps", response_model=StepLogResponse)
 async def log_steps(
-    payload: StepLogCreate, 
+    payload: StepLogCreate,
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
     data = {"user_id": user_id, "step_count": payload.step_count, "date": str(payload.date)}
-    # steps table has UNIQUE(user_id, date) so we upsert it
     res = await supabase_client.table("steps").upsert(data, on_conflict="user_id,date").execute()
     if not res.data:
         raise HTTPException(status_code=400, detail="Failed to log steps")
     return res.data[0]
 
+
 @router.get("/steps", response_model=list[StepLogResponse])
 async def get_steps(
-    days: int = 7, 
+    days: int = Query(default=7, ge=1, le=90),
     current_user: dict = Depends(get_current_user),
-    supabase_client: AsyncClient = Depends(get_supabase_client)
+    supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    # H6: Naive datetime.now() to timezone-aware UTC
-    start_date = (datetime.now(tz=timezone.utc) - timedelta(days=days)).date()
-    res = await supabase_client.table("steps").select("*").eq("user_id", user_id).gte("date", str(start_date)).order("date", desc=True).execute()
-    return res.data
+    start_date = await window_start_date(supabase_client, user_id, days)
+    res = await (
+        supabase_client.table("steps")
+        .select("*")
+        .eq("user_id", user_id)
+        .gte("date", start_date)
+        .order("date", desc=True)
+        .execute()
+    )
+    return res.data or []

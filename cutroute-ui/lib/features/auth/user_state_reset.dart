@@ -1,0 +1,33 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../screens/muscle_recovery_screen.dart';
+import '../../screens/workouts_routines_screen.dart';
+import '../cardio/cardio_providers.dart';
+import '../nutrition/nutrition_providers.dart';
+import '../profile/profile_repository.dart';
+import '../reviews/review_providers.dart';
+import '../routines/routine_editor_controller.dart';
+import '../routines/routine_list_controller.dart';
+import '../workouts/active_workout_controller.dart';
+
+/// Throws away everything one person's session left in memory, so the next
+/// person on this device starts from a clean slate: the routine list and the
+/// routine editor draft, the workout in progress (and its rest timer), the
+/// resume card, the calendar, recovery and the saved profile.
+///
+/// Every provider that holds data for the signed-in user belongs in this list.
+/// Stateless ones (repositories, the API client) do not.
+void resetUserScopedProviders(Ref ref) {
+  ref.invalidate(activeWorkoutControllerProvider);
+  ref.invalidate(restTimerProvider);
+  ref.invalidate(activeWorkoutSessionProvider);
+  ref.invalidate(routineListControllerProvider);
+  ref.invalidate(routineEditorControllerProvider);
+  ref.invalidate(workoutCalendarProvider);
+  ref.invalidate(muscleRecoveryProvider);
+  ref.invalidate(profileProvider);
+  ref.invalidate(profilePlanControllerProvider);
+  ref.invalidate(selectedNutritionDateProvider);
+  ref.invalidate(nutritionDayControllerProvider);
+  ref.invalidate(cardioControllerProvider);
+  ref.invalidate(reviewsControllerProvider);
+}
