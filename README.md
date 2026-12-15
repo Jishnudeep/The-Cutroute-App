@@ -6,7 +6,7 @@ CutRoute is a fitness and nutrition tracking app built with Flutter and FastAPI.
 
 - **Home**: Shows your saved current weight and target weight (or a link to add your details) and how many days you trained this month.
 - **Workouts**: Build and edit routines from the exercise catalog or add custom exercises, start or resume a workout, log sets with a rest timer, rate workout effort (1 to 10) with optional private notes, view a monthly workout calendar, and view a muscle recovery estimate across 16 muscle groups.
-- **Nutrition**: Log meals by day, track daily calories, protein, carbs, fat, and fiber against your daily targets (when set), repeat recent meals, and optionally estimate calories and macros from a photo or short description.
+- **Nutrition**: Log meals by day (with optional fiber), track daily calories, protein, carbs, and fat against your daily targets (when set), repeat recent meals, and optionally estimate calories and macros from a photo or short description.
 - **Cardio**: Log cardio sessions (walking, running, cycling, swimming, or other; intensity, duration, optional distance and calories burned), type daily steps by hand, and view a 7-day summary alongside recent sessions.
 - **AI Reviews**: Ask by hand for a written review of today's workout, today's meals, or the last 7 days (up to 10 reviews per day by default; there is no automatic schedule), read reviews from the last 7 days, and redo a review if needed.
 - **Profile, Your details, and Daily targets**: View your signed-in email, open **Your details** to edit body details, goal, target weight, and activity level, view or recalculate daily calorie and macro targets under **Daily targets**, and sign out.
@@ -14,7 +14,8 @@ CutRoute is a fitness and nutrition tracking app built with Flutter and FastAPI.
 ## AI features and privacy
 
 - Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. Leaving `GEMINI_API_KEY` blank disables both cleanly.
-- When you ask for a meal estimate or an AI review, CutRoute sends the meal photo/description or your logged data for that day or week (workouts, meals, cardio, steps, weight, goal, and daily targets) to Google's Gemini service after you confirm a one-time notice.
+- When you ask for a photo meal estimate or an AI review, CutRoute sends the meal photo or your logged data for that day or week (workouts, meals, cardio, steps, weight, goal, and daily targets) to Google's Gemini service after you confirm a one-time notice. Those notices come back after signing out.
+- A typed meal description has no notice to confirm: the meal form only says "Your description is sent to Google for the estimate."
 - Private workout notes (`private_note`) are never sent to Google.
 
 ## Tech Stack
