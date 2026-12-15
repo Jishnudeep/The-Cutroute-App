@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
+import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/reviews/review_models.dart';
 
 String _readCommonPy() {
@@ -73,6 +74,39 @@ void main() {
       expect(
         ReviewType.values.map((e) => e.wire).toList(),
         _extractPythonStrEnum(commonPy, 'ReviewType'),
+      );
+      expect(
+        Gender.values.map((e) => e.wire).toList(),
+        _extractPythonStrEnum(commonPy, 'Gender'),
+      );
+      expect(
+        ProfileGoal.values.map((e) => e.wire).toList(),
+        _extractPythonStrEnum(commonPy, 'Goal'),
+      );
+      expect(
+        ProfileActivityLevel.values.map((e) => e.wire).toList(),
+        _extractPythonStrEnum(commonPy, 'ActivityLevel'),
+      );
+    });
+
+    test('profile numeric limits match', () {
+      expect(ProfileLimits.ageMin, _extractPythonConstant(commonPy, 'AGE_MIN'));
+      expect(ProfileLimits.ageMax, _extractPythonConstant(commonPy, 'AGE_MAX'));
+      expect(
+        ProfileLimits.heightCmMin,
+        _extractPythonConstant(commonPy, 'HEIGHT_CM_MIN'),
+      );
+      expect(
+        ProfileLimits.heightCmMax,
+        _extractPythonConstant(commonPy, 'HEIGHT_CM_MAX'),
+      );
+      expect(
+        ProfileLimits.weightKgMin,
+        _extractPythonConstant(commonPy, 'WEIGHT_KG_MIN'),
+      );
+      expect(
+        ProfileLimits.weightKgMax,
+        _extractPythonConstant(commonPy, 'WEIGHT_KG_MAX'),
       );
     });
 

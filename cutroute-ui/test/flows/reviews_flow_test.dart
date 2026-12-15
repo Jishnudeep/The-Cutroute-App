@@ -727,6 +727,90 @@ void main() {
   );
 
   testWidgets(
+    'two-user isolation: signing out clears A reviews from list while B load is held and after B load fails',
+    (tester) async {
+      final holdBList = Completer<void>();
+      await pumpReviewsApp(
+        tester,
+        startWithConsent: true,
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            reviews: [
+              _reviewJson(
+                id: 'rev-a-1',
+                type: 'daily_workout',
+                date: '2026-12-14',
+                text: 'USER_A_LIST_REVIEW',
+              ),
+            ],
+          ),
+          FakeUser(
+            email: 'b@example.com',
+            accessToken: 'tok-b',
+            reviews: [
+              _reviewJson(
+                id: 'rev-b-1',
+                type: 'daily_meal',
+                date: '2026-12-14',
+                text: 'User B own meal review.',
+              ),
+            ],
+          ),
+        ],
+      );
+
+      expect(find.text('USER_A_LIST_REVIEW'), findsOneWidget);
+
+      // User A signs out.
+      await tester.tap(find.text('Workouts'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Profile and settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+
+      // Hold and fail User B's initial reviews load.
+      backend.holdReviewsGet = holdBList;
+      backend.failReviewsGet = true;
+
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
+      await tester.enterText(find.byType(TextField).at(1), 'password123');
+      await tester.ensureVisible(find.text('Sign In'));
+      await tester.tap(find.text('Sign In'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('AI Reviews'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // While User B's list is still loading, none of User A's reviews appear.
+      expect(find.text('USER_A_LIST_REVIEW'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      // After User B's list load fails, none of User A's reviews appear.
+      holdBList.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('USER_A_LIST_REVIEW'), findsNothing);
+      expect(find.byType(ErrorBanner), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+
+      // Retrying succeeds and shows User B's review.
+      backend.holdReviewsGet = null;
+      backend.failReviewsGet = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('User B own meal review.'), findsOneWidget);
+      expect(find.text('USER_A_LIST_REVIEW'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Redo checks Google consent before confirm dialog; Not now sends nothing; Continue then Redo sends once; Try again checks missing consent',
     (tester) async {
       await pumpReviewsApp(

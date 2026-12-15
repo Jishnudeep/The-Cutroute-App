@@ -249,3 +249,15 @@ def test_estimate_caps_require_at_least_one(tmp_path, monkeypatch, field, val):
         config.get_settings(env_file=tmp_path / "missing.env")
 
     assert field in str(exc_info.value)
+
+
+def test_env_example_lists_all_settings_fields():
+    env_example = Path(__file__).resolve().parents[1] / ".env.example"
+    defined_keys = set()
+    for raw_line in env_example.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        defined_keys.add(line.split("=", 1)[0].strip())
+
+    assert set(config.Settings.model_fields.keys()) == defined_keys

@@ -1,64 +1,85 @@
-# CutRoute - AI-Powered Fitness & Nutrition Tracker
+# CutRoute
 
-CutRoute is a modern, aesthetic, and AI-driven fitness application designed to help users track their strength training, nutrition, and cardio progression with ease.
+CutRoute is a fitness and nutrition tracking app built with Flutter and FastAPI.
 
-## 🚀 Key Features
+## What the app does
 
-- **Modern Dashboard**: Comprehensive analytics for strength, nutrition, and cardio.
-- **Workout Tracking**: Log routines, exercises, and sets with historical performance context.
-- **Workout Feedback & Muscle Recovery**: Log perceived exertion (RPE) and track real-time muscle recovery timelines using an interactive anatomical silhouette.
-- **Calorie & Macro Tracking**: Log meals by day, track daily calorie and macro totals against your targets, repeat recent meals, and optionally estimate calories and macros from a photo or short description (via Google Gemini).
-- **Cardio & Steps Tracking**: Log cardio sessions (activity, intensity, duration, optional distance and calories burned), record daily steps, and view a 7-day summary alongside recent sessions.
-- **AI Day Reviews**: Personalized feedback on workout performance and nutritional consistency.
-- **Weekly Progress Reports**: Automated summaries of your week-over-week gains and habits.
+- **Home**: Shows your saved current weight and target weight (or a link to add your details) and how many days you trained this month.
+- **Workouts**: Build and edit routines from the exercise catalog or add custom exercises, start or resume a workout, log sets with a rest timer, rate workout effort (1 to 10) with optional private notes, view a monthly workout calendar, and view a muscle recovery estimate across 16 muscle groups.
+- **Nutrition**: Log meals by day, track daily calories, protein, carbs, fat, and fiber against your daily targets (when set), repeat recent meals, and optionally estimate calories and macros from a photo or short description.
+- **Cardio**: Log cardio sessions (walking, running, cycling, swimming, or other; intensity, duration, optional distance and calories burned), type daily steps by hand, and view a 7-day summary alongside recent sessions.
+- **AI Reviews**: Ask by hand for a written review of today's workout, today's meals, or the last 7 days (up to 10 reviews per day by default; there is no automatic schedule), read reviews from the last 7 days, and redo a review if needed.
+- **Profile, Your details, and Daily targets**: View your signed-in email, open **Your details** to edit body details, goal, target weight, and activity level, view or recalculate daily calorie and macro targets under **Daily targets**, and sign out.
 
-## 🛠 Tech Stack
+## AI features and privacy
 
-- **Frontend**: Flutter / Dart (UI designed using Google's Stitch)
-- **Backend**: Python / FastAPI / Supabase (using `uv` package manager)
-- **Design**: Minimalist & Premium UI with Glassmorphism and Modern Typography.
+- Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. Leaving `GEMINI_API_KEY` blank disables both cleanly.
+- When you ask for a meal estimate or an AI review, CutRoute sends the meal photo/description or your logged data for that day or week (workouts, meals, cardio, steps, weight, goal, and daily targets) to Google's Gemini service after you confirm a one-time notice.
+- Private workout notes (`private_note`) are never sent to Google.
 
-## 📁 Project Structure
+## Tech Stack
 
-- `cutroute-ui/`: The main Flutter mobile application.
-- `backend/`: The FastAPI + Supabase backend API.
-- `stitch_assets/`: Design reference layouts and mockup pages.
+- **Frontend**: Flutter / Dart
+- **Backend**: Python 3.12+ / FastAPI / Supabase (managed with `uv`)
 
-## 🏁 Getting Started
+## Project Structure
+
+- `cutroute-ui/`: Flutter mobile application.
+- `backend/`: FastAPI and Supabase backend API.
+- `docs/`: Specifications, plans, deployment notes, and progress log.
+
+## Getting Started
 
 ### Prerequisites
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install)
-- [Dart SDK](https://dart.dev/get-started)
-- [Python 3.9+](https://www.python.org/downloads/) (for backend)
-
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/Jishnudeep/The-Cutroute-App.git
-   ```
-2. Navigate to the UI directory:
-   ```bash
-   cd cutroute-ui
-   ```
-3. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-4. Run the app:
-   ```bash
-   flutter run
-   ```
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) and [Dart SDK](https://dart.dev/get-started) (3.11+)
+- [Python 3.12+](https://www.python.org/downloads/) and [`uv`](https://docs.astral.sh/uv/)
 
 ### Backend Environment
 
-Copy `backend/.env.example` to `backend/.env` and set your Supabase credentials. To enable meal estimates from a photo or short description, the owner adds `GEMINI_API_KEY` to `backend/.env` (leaving it blank disables estimates cleanly). Optional estimate settings in `backend/.env`:
+Copy `backend/.env.example` to `backend/.env` and set your Supabase credentials (`SUPABASE_URL`, `SUPABASE_KEY`, and at least one of `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`).
 
-- `GEMINI_MODEL` (default `gemini-3.5-flash-lite`)
-- `ESTIMATE_DAILY_CAP` (default `30` per user per local day)
-- `ESTIMATE_PER_MINUTE` (default `6` per user per minute)
+Optional backend settings in `backend/.env`:
 
-## 📄 License
+- `GEMINI_API_KEY`: Enables meal estimates and AI reviews (sent to Google Gemini).
+- `GEMINI_MODEL`: Gemini model name (default `gemini-3.5-flash-lite`).
+- `ESTIMATE_DAILY_CAP`: Per-user meal estimate limit per local day (default `30`).
+- `ESTIMATE_PER_MINUTE`: Per-user meal estimate limit per minute (default `6`).
+- `REVIEW_DAILY_CAP`: Per-user AI review limit per local day (default `10`).
+- `CORS_ALLOW_ORIGINS`: Comma-separated list of extra allowed origins.
+
+### Running the Backend
+
+From the repository root:
+
+```bash
+uv run --project backend uvicorn backend.main:app --reload
+```
+
+### Running the Flutter App
+
+From `cutroute-ui/`:
+
+```bash
+flutter pub get
+flutter run
+```
+
+### Running Tests
+
+From the repository root (backend tests):
+
+```bash
+uv run --project backend pytest backend/tests -q
+```
+
+From `cutroute-ui/` (static analysis and Flutter tests):
+
+```bash
+flutter analyze
+flutter test
+```
+
+## License
 
 This project is licensed under the MIT License.
