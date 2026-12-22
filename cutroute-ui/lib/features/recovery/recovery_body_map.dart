@@ -155,12 +155,14 @@ Path _parseSvgPath(String d) {
 class _RenderedShape {
   final MuscleGroup group;
   final bool isFront;
+  final bool isRightHalf;
   final Path viewBoxPath; // in 318x330 viewBox coordinates
   final Rect viewBoxBounds;
 
   _RenderedShape({
     required this.group,
     required this.isFront,
+    required this.isRightHalf,
     required this.viewBoxPath,
   }) : viewBoxBounds = viewBoxPath.getBounds();
 }
@@ -201,6 +203,7 @@ List<_RenderedShape> _buildMuscleViewShapes() {
           _RenderedShape(
             group: def.group,
             isFront: isFront,
+            isRightHalf: mirror > 0,
             viewBoxPath: transformed,
           ),
         );
@@ -408,43 +411,62 @@ class _BodyMapPainter extends CustomPainter {
     canvas.restore();
   }
 
+  List<Rect> _semanticViewRects(_RenderedShape shape) {
+    final b = shape.viewBoxBounds;
+    // Back traps and back meet along a diagonal seam; trim/split their boxes
+    // so neither covers the other's center while keeping each muscle's own
+    // center inside its screen reader region.
+    if (!shape.isFront && shape.group == MuscleGroup.traps) {
+      final splitY = 44.0 * _halfScale;
+      final innerWidth = 9.5 * _halfScale;
+      final upper = Rect.fromLTRB(b.left, b.top, b.right, splitY);
+      final lower = shape.isRightHalf
+          ? Rect.fromLTRB(b.left, splitY, b.left + innerWidth, b.bottom)
+          : Rect.fromLTRB(b.right - innerWidth, splitY, b.right, b.bottom);
+      return [upper, lower];
+    }
+    if (!shape.isFront && shape.group == MuscleGroup.back) {
+      final innerX = 12.0 * _halfScale;
+      return [
+        shape.isRightHalf
+            ? Rect.fromLTRB(_backCenterX + innerX, b.top, b.right, b.bottom)
+            : Rect.fromLTRB(b.left, b.top, _backCenterX - innerX, b.bottom),
+      ];
+    }
+    return [b];
+  }
+
   @override
   List<CustomPainterSemantics> Function(Size)? get semanticsBuilder {
     return (Size size) {
       final scale = size.width / kBodyMapViewWidth;
-      final boundsByMuscle = <MuscleGroup, Rect>{};
-      for (final shape in _muscleViewShapes) {
-        final scaled = Rect.fromLTRB(
-          shape.viewBoxBounds.left * scale,
-          shape.viewBoxBounds.top * scale,
-          shape.viewBoxBounds.right * scale,
-          shape.viewBoxBounds.bottom * scale,
-        );
-        final prev = boundsByMuscle[shape.group];
-        boundsByMuscle[shape.group] = prev == null
-            ? scaled
-            : prev.expandToInclude(scaled);
-      }
-
       return [
-        for (final g in MuscleGroup.values)
-          () {
-            final state = byGroup[g];
-            final estimated = state != null && hasRecoveryEstimate(state);
-            final label = estimated
-                ? '${g.label}, ${state.recoveryPct.round()} percent recovered'
-                : '${g.label}, no estimate yet';
-            return CustomPainterSemantics(
-              rect: boundsByMuscle[g] ?? Rect.zero,
-              properties: SemanticsProperties(
-                button: true,
-                selected: selected == g,
-                label: label,
-                textDirection: TextDirection.ltr,
-                onTap: () => onSelect(g),
-              ),
-            );
-          }(),
+        for (final shape in _muscleViewShapes)
+          for (final viewRect in _semanticViewRects(shape))
+            () {
+              final g = shape.group;
+              final state = byGroup[g];
+              final estimated = state != null && hasRecoveryEstimate(state);
+              final label = estimated
+                  ? '${g.label}, ${state.recoveryPct.round()} percent recovered'
+                  : '${g.label}, no estimate yet';
+              final rect = Rect.fromLTRB(
+                viewRect.left * scale,
+                viewRect.top * scale,
+                viewRect.right * scale,
+                viewRect.bottom * scale,
+              );
+              return CustomPainterSemantics(
+                rect: rect,
+                properties: SemanticsProperties(
+                  button: true,
+                  selected: selected == g,
+                  label: label,
+                  textDirection: TextDirection.ltr,
+                  onTap: () => onSelect(g),
+                ),
+              );
+            }(),
       ];
     };
   }

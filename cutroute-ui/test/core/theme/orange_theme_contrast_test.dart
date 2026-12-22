@@ -151,4 +151,88 @@ void main() {
       expect(sheetPrimary, OrangeColors.accent);
     });
   });
+
+  group('Orange theme typography letter spacing', () {
+    test('every OrangeTypography style sets explicit letterSpacing', () {
+      final zeroSpaced = <String, TextStyle>{
+        'screenTitle': OrangeTypography.screenTitle,
+        'heroStat': OrangeTypography.heroStat,
+        'heroBody': OrangeTypography.heroBody,
+        'heroStatLabel': OrangeTypography.heroStatLabel,
+        'cardTitle': OrangeTypography.cardTitle,
+        'cardSubtitle': OrangeTypography.cardSubtitle,
+        'rowTitle': OrangeTypography.rowTitle,
+        'rowSubtitle': OrangeTypography.rowSubtitle,
+        'rowValue': OrangeTypography.rowValue,
+        'body': OrangeTypography.body,
+        'bodyMuted': OrangeTypography.bodyMuted,
+        'chip': OrangeTypography.chip,
+        'badge': OrangeTypography.badge,
+        'chartAxis': OrangeTypography.chartAxis,
+        'chartLatest': OrangeTypography.chartLatest,
+      };
+      for (final entry in zeroSpaced.entries) {
+        expect(
+          entry.value.letterSpacing,
+          0.0,
+          reason: '${entry.key} must set letterSpacing: 0',
+        );
+      }
+      expect(OrangeTypography.heroNumber.letterSpacing, -0.88);
+    });
+
+    test(
+      'OrangeTheme textTheme, buttons, chips, and inputs use letterSpacing 0',
+      () {
+        final theme = OrangeTheme.data;
+        final tt = theme.textTheme;
+        final slots = <String, TextStyle?>{
+          'displayMedium': tt.displayMedium,
+          'displaySmall': tt.displaySmall,
+          'headlineLarge': tt.headlineLarge,
+          'headlineMedium': tt.headlineMedium,
+          'headlineSmall': tt.headlineSmall,
+          'titleLarge': tt.titleLarge,
+          'titleMedium': tt.titleMedium,
+          'titleSmall': tt.titleSmall,
+          'bodyLarge': tt.bodyLarge,
+          'bodyMedium': tt.bodyMedium,
+          'bodySmall': tt.bodySmall,
+          'labelLarge': tt.labelLarge,
+          'labelMedium': tt.labelMedium,
+          'labelSmall': tt.labelSmall,
+        };
+        for (final entry in slots.entries) {
+          expect(
+            entry.value?.letterSpacing,
+            0.0,
+            reason: 'textTheme.${entry.key} must have letterSpacing: 0',
+          );
+        }
+        expect(
+          theme.textButtonTheme.style?.textStyle?.resolve({})?.letterSpacing,
+          0.0,
+        );
+        expect(
+          theme.elevatedButtonTheme.style?.textStyle
+              ?.resolve({})
+              ?.letterSpacing,
+          0.0,
+        );
+        expect(
+          theme.outlinedButtonTheme.style?.textStyle
+              ?.resolve({})
+              ?.letterSpacing,
+          0.0,
+        );
+        expect(
+          theme.filledButtonTheme.style?.textStyle?.resolve({})?.letterSpacing,
+          0.0,
+        );
+        expect(theme.chipTheme.labelStyle?.letterSpacing, 0.0);
+        expect(theme.inputDecorationTheme.labelStyle?.letterSpacing, 0.0);
+        expect(theme.inputDecorationTheme.hintStyle?.letterSpacing, 0.0);
+      },
+    );
+  });
 }

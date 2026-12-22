@@ -680,7 +680,7 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        expect(find.text('62.5 × 8'), findsNWidgets(3));
+        expect(find.textContaining('62.5 × 8'), findsNWidgets(3));
         expectFullyInViewport(tester, find.text('Bench Press 1'));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(0));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(1));

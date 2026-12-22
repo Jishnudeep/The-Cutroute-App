@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -746,8 +747,8 @@ void main() {
             await tester.pumpAndSettle();
             expectNoOverflow(tester);
 
-            if (scale < 1.6) {
-              // Headings must not be clipped vertically.
+            if (find.text('Last time').evaluate().isNotEmpty) {
+              // Headings must stay on a single line and not be clipped.
               for (final heading in const ['Set', 'Last time']) {
                 final finder = find.text(heading);
                 expect(finder, findsOneWidget);
@@ -764,6 +765,16 @@ void main() {
                   reason:
                       'Heading "$heading" clipped at ${size.$1} @ ${scale}x',
                 );
+                final para = tester.renderObject(finder) as RenderParagraph;
+                final boxes = para.getBoxesForSelection(
+                  TextSelection(baseOffset: 0, extentOffset: heading.length),
+                );
+                expect(
+                  boxes.map((b) => b.top.round()).toSet().length,
+                  1,
+                  reason:
+                      'Heading "$heading" wrapped onto multiple lines at ${size.$1} @ ${scale}x',
+                );
               }
               final todayHeader = find.text('Today').first;
               final todayWidget = tester.widget<Text>(todayHeader);
@@ -776,6 +787,17 @@ void main() {
                 tester.getSize(todayHeader).height,
                 greaterThanOrEqualTo(todayTp.height - 0.5),
                 reason: 'Heading "Today" clipped at ${size.$1} @ ${scale}x',
+              );
+              final todayPara =
+                  tester.renderObject(todayHeader) as RenderParagraph;
+              final todayBoxes = todayPara.getBoxesForSelection(
+                const TextSelection(baseOffset: 0, extentOffset: 5),
+              );
+              expect(
+                todayBoxes.map((b) => b.top.round()).toSet().length,
+                1,
+                reason:
+                    'Heading "Today" wrapped onto multiple lines at ${size.$1} @ ${scale}x',
               );
 
               // Columns in every row must not overlap and must keep >= 4 dp gap.
@@ -921,5 +943,55 @@ void main() {
         );
       }
     }
+
+    testWidgets(
+      'set table headings stay on one line even with wider ambient letter spacing',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+              makeSession(),
+            );
+
+        await pumpAtScale(
+          tester,
+          const DefaultTextStyle(
+            style: TextStyle(letterSpacing: 0.25),
+            child: ActiveWorkoutScreen(),
+          ),
+          width: 390,
+          height: 844,
+          textScale: 1.0,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        for (final heading in const ['Set', 'Last time', 'Today']) {
+          final finder = find.text(heading).first;
+          final para = tester.renderObject(finder) as RenderParagraph;
+          final boxes = para.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: heading.length),
+          );
+          expect(
+            boxes.map((b) => b.top.round()).toSet().length,
+            1,
+            reason:
+                'Heading "$heading" wrapped onto multiple lines with ambient letterSpacing: 0.25',
+          );
+        }
+      },
+    );
   });
 }

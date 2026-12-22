@@ -857,19 +857,23 @@ class _SetTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = textScaler.scale(1.0);
-    final stacked = textScale >= 1.6;
     final rowMinHeight = compact ? 30.0 : 40.0;
+    final defaultStyle = DefaultTextStyle.of(context).style;
     final headerStyle = GoogleFonts.inter(
       fontSize: 13,
       fontWeight: FontWeight.w400,
+      letterSpacing: 0,
       color: OrangeColors.textSecondary,
     );
     final numStyle = GoogleFonts.inter(
       fontSize: 15,
       fontWeight: FontWeight.w400,
+      letterSpacing: 0,
       color: OrangeColors.textSecondary,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final effectiveHeaderStyle = defaultStyle.merge(headerStyle);
+    final effectiveNumStyle = defaultStyle.merge(numStyle);
 
     const horizontalPad = 10.0;
     const colGap = 8.0;
@@ -882,14 +886,40 @@ class _SetTable extends StatelessWidget {
           2000.0,
         );
 
-        var setColWidth = stacked
-            ? 14.0
-            : _measureTextWidth('Set', headerStyle, textScaler);
+        final setHeadingWidth = _measureTextWidth(
+          'Set',
+          effectiveHeaderStyle,
+          textScaler,
+        );
+        final lastHeadingWidth = _measureTextWidth(
+          'Last time',
+          effectiveHeaderStyle,
+          textScaler,
+        );
+        final todayHeadingWidth = _measureTextWidth(
+          'Today',
+          effectiveHeaderStyle,
+          textScaler,
+        );
+        final minHeadingRowWidth =
+            setHeadingWidth +
+            lastHeadingWidth +
+            todayHeadingWidth +
+            checkColWidth +
+            colGap * 3 +
+            12.0;
+        final stacked = textScale >= 1.6 || minHeadingRowWidth > innerWidth;
+
+        var setColWidth = stacked ? 14.0 : setHeadingWidth;
         for (final row in rows) {
-          final w = _measureTextWidth('${row.setNumber}', numStyle, textScaler);
+          final w = _measureTextWidth(
+            '${row.setNumber}',
+            effectiveNumStyle,
+            textScaler,
+          );
           if (w > setColWidth) setColWidth = w;
         }
-        setColWidth = (setColWidth + 2.0).ceilToDouble();
+        setColWidth = (setColWidth + 4.0).ceilToDouble();
 
         if (stacked) {
           return Column(
@@ -911,24 +941,36 @@ class _SetTable extends StatelessWidget {
           );
         }
 
-        var lastColWidth = _measureTextWidth(
-          'Last time',
-          headerStyle,
-          textScaler,
-        );
+        var lastColWidth = lastHeadingWidth;
         for (final row in rows) {
-          final w = _measureTextWidth(row.lastTimeLabel, numStyle, textScaler);
+          final w = _measureTextWidth(
+            row.lastTimeLabel,
+            effectiveNumStyle,
+            textScaler,
+          );
           if (w > lastColWidth) lastColWidth = w;
         }
-        // Keep room for Today and the check icon so columns never squeeze to zero.
-        final maxLastCol =
-            (innerWidth - setColWidth - checkColWidth - colGap * 3).clamp(
-              0.0,
-              innerWidth * 0.44,
-            );
-        lastColWidth = (lastColWidth + 2.0).ceilToDouble();
-        if (lastColWidth > maxLastCol && maxLastCol > 0) {
-          lastColWidth = maxLastCol;
+        // Keep room for Today and the check icon, while never squeezing the
+        // "Last time" heading onto two lines.
+        final availableForLast =
+            (innerWidth -
+                    setColWidth -
+                    todayHeadingWidth -
+                    checkColWidth -
+                    colGap * 3 -
+                    4.0)
+                .clamp(0.0, innerWidth);
+        final minLastCol = (lastHeadingWidth + 4.0).ceilToDouble();
+        final preferredMaxLast = (innerWidth * 0.44).clamp(
+          minLastCol,
+          availableForLast > minLastCol ? availableForLast : minLastCol,
+        );
+        lastColWidth = (lastColWidth + 4.0).ceilToDouble();
+        if (lastColWidth > preferredMaxLast) {
+          lastColWidth = preferredMaxLast;
+        }
+        if (lastColWidth < minLastCol) {
+          lastColWidth = minLastCol;
         }
 
         return Column(

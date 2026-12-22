@@ -289,8 +289,8 @@ class _PastWorkoutHeroCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            summary.isAllBodyweight
+          OrangeHeroNumber(
+            text: summary.isAllBodyweight
                 ? pluralize(summary.totalReps, 'rep')
                 : '${formatVolume(summary.totalVolumeKg)} kg',
             style: OrangeTypography.heroNumber,

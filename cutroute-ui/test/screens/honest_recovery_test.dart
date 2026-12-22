@@ -248,7 +248,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Recovery estimate'), findsOneWidget);
+      expect(find.text('Recovery'), findsOneWidget);
     });
   });
 

@@ -383,8 +383,8 @@ class _LeadHeroCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            summary.isBodyweight
+          OrangeHeroNumber(
+            text: summary.isBodyweight
                 ? pluralize(summary.mostRepsInSet, 'rep')
                 : '${formatVolume(summary.bestEst1rmWholeKg.toDouble())} kg',
             style: OrangeTypography.heroNumber,

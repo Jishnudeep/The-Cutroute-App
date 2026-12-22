@@ -31,6 +31,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w700,
     color: OrangeColors.text,
     height: 1.15,
+    letterSpacing: 0,
   );
 
   static TextStyle heroNumber = GoogleFonts.bricolageGrotesque(
@@ -46,6 +47,7 @@ class OrangeTypography {
     fontSize: 18,
     fontWeight: FontWeight.w700,
     color: OrangeColors.onAccent,
+    letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
@@ -54,6 +56,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.onAccent,
     height: 1.35,
+    letterSpacing: 0,
   );
 
   static TextStyle heroStatLabel = GoogleFonts.inter(
@@ -61,6 +64,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.onAccent,
     height: 1.3,
+    letterSpacing: 0,
   );
 
   static TextStyle cardTitle = GoogleFonts.inter(
@@ -68,6 +72,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w600,
     color: OrangeColors.text,
     height: 1.3,
+    letterSpacing: 0,
   );
 
   static TextStyle cardSubtitle = GoogleFonts.inter(
@@ -75,6 +80,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.textSecondary,
     height: 1.35,
+    letterSpacing: 0,
   );
 
   static TextStyle rowTitle = GoogleFonts.inter(
@@ -82,6 +88,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w600,
     color: OrangeColors.text,
     height: 1.35,
+    letterSpacing: 0,
   );
 
   static TextStyle rowSubtitle = GoogleFonts.inter(
@@ -89,12 +96,14 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.textSecondary,
     height: 1.35,
+    letterSpacing: 0,
   );
 
   static TextStyle rowValue = GoogleFonts.inter(
     fontSize: 15,
     fontWeight: FontWeight.w600,
     color: OrangeColors.text,
+    letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
@@ -103,6 +112,7 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.text,
     height: 1.45,
+    letterSpacing: 0,
   );
 
   static TextStyle bodyMuted = GoogleFonts.inter(
@@ -110,12 +120,14 @@ class OrangeTypography {
     fontWeight: FontWeight.w400,
     color: OrangeColors.textSecondary,
     height: 1.4,
+    letterSpacing: 0,
   );
 
   static TextStyle chip = GoogleFonts.inter(
     fontSize: 14,
     fontWeight: FontWeight.w500,
     color: OrangeColors.textSecondary,
+    letterSpacing: 0,
   );
 
   static TextStyle badge = GoogleFonts.inter(
@@ -123,12 +135,14 @@ class OrangeTypography {
     fontWeight: FontWeight.w600,
     color: OrangeColors.text,
     height: 1.1,
+    letterSpacing: 0,
   );
 
   static TextStyle chartAxis = GoogleFonts.inter(
     fontSize: 12,
     fontWeight: FontWeight.w400,
     color: OrangeColors.textSecondary,
+    letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
@@ -136,19 +150,26 @@ class OrangeTypography {
     fontSize: 12,
     fontWeight: FontWeight.w600,
     color: OrangeColors.text,
+    letterSpacing: 0,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 
   static TextTheme getTextTheme() {
     return TextTheme(
       displayLarge: heroNumber,
+      displayMedium: screenTitle.copyWith(fontSize: 32),
+      displaySmall: screenTitle.copyWith(fontSize: 28),
+      headlineLarge: screenTitle.copyWith(fontSize: 28),
       headlineMedium: screenTitle,
+      headlineSmall: screenTitle.copyWith(fontSize: 20),
       titleLarge: screenTitle,
       titleMedium: cardTitle,
+      titleSmall: rowTitle,
       bodyLarge: body,
       bodyMedium: bodyMuted,
       bodySmall: cardSubtitle,
       labelLarge: chip,
+      labelMedium: cardSubtitle,
       labelSmall: chartAxis,
     );
   }
@@ -218,6 +239,53 @@ class OrangeTheme {
         style: TextButton.styleFrom(
           foregroundColor: OrangeColors.accent,
           minimumSize: const Size(48, 48),
+          textStyle: GoogleFonts.inter(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
+        ),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          textStyle: GoogleFonts.inter(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0,
+          ),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        labelStyle: OrangeTypography.chip,
+        secondaryLabelStyle: OrangeTypography.chip.copyWith(
+          color: OrangeColors.onAccent,
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        labelStyle: OrangeTypography.bodyMuted,
+        floatingLabelStyle: OrangeTypography.cardSubtitle,
+        hintStyle: OrangeTypography.bodyMuted,
+        helperStyle: OrangeTypography.cardSubtitle,
+        errorStyle: OrangeTypography.cardSubtitle.copyWith(
+          color: OrangeColors.error,
         ),
       ),
     );

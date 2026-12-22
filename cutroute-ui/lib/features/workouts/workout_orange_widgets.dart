@@ -3,6 +3,139 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/theme/orange_theme.dart';
 
+/// Computes the largest font size (down to [minFontSize]) at which every
+/// string in [segments] fits on one line within [maxWidth].
+double _fitFontSize({
+  required List<String> segments,
+  required TextStyle style,
+  required TextScaler textScaler,
+  required double maxWidth,
+  double minFontSize = 12.0,
+}) {
+  final baseSize = style.fontSize ?? 14.0;
+  final baseLetterSpacing = style.letterSpacing;
+  if (maxWidth <= 0 || !maxWidth.isFinite || segments.isEmpty) return baseSize;
+
+  TextStyle atSize(double size) {
+    final scaledSpacing = baseLetterSpacing == null || baseSize == 0
+        ? baseLetterSpacing
+        : baseLetterSpacing * (size / baseSize);
+    return style.copyWith(fontSize: size, letterSpacing: scaledSpacing);
+  }
+
+  bool fits(double size) {
+    final candidate = atSize(size);
+    for (final s in segments) {
+      if (s.isEmpty) continue;
+      final tp = TextPainter(
+        text: TextSpan(text: s, style: candidate),
+        textDirection: TextDirection.ltr,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      if (tp.width > maxWidth + 0.01) return false;
+    }
+    return true;
+  }
+
+  if (fits(baseSize)) return baseSize;
+  if (baseSize <= minFontSize || !fits(minFontSize)) return minFontSize;
+
+  var lo = minFontSize;
+  var hi = baseSize;
+  while (hi - lo > 0.25) {
+    final mid = (lo + hi) / 2;
+    if (fits(mid)) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+/// Renders a big hero number and its unit on one line, shrinking only as far as
+/// needed so values like "12,480 kg" never split across lines at large text scales.
+class OrangeHeroNumber extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+
+  const OrangeHeroNumber({super.key, required this.text, this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    final rawStyle = style ?? OrangeTypography.heroNumber;
+    final effectiveStyle = DefaultTextStyle.of(context).style.merge(rawStyle);
+    final baseSize = rawStyle.fontSize ?? 44.0;
+    final baseLetterSpacing = rawStyle.letterSpacing;
+    final textScaler = MediaQuery.textScalerOf(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fontSize = _fitFontSize(
+          segments: [text],
+          style: effectiveStyle,
+          textScaler: textScaler,
+          maxWidth: constraints.maxWidth,
+        );
+        final scaledSpacing = baseLetterSpacing == null || baseSize == 0
+            ? baseLetterSpacing
+            : baseLetterSpacing * (fontSize / baseSize);
+        return Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          style: rawStyle.copyWith(
+            fontSize: fontSize,
+            letterSpacing: scaledSpacing,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Renders a headline that wraps between words and never breaks inside a word:
+/// shrinks only until the longest word fits on one line, and no further.
+class OrangeWordFitHeadline extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  final TextAlign? textAlign;
+
+  const OrangeWordFitHeadline({
+    super.key,
+    required this.text,
+    required this.style,
+    this.textAlign,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveStyle = DefaultTextStyle.of(context).style.merge(style);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final words = text
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final fontSize = _fitFontSize(
+          segments: words,
+          style: effectiveStyle,
+          textScaler: textScaler,
+          maxWidth: constraints.maxWidth,
+        );
+        return Text(
+          text,
+          textAlign: textAlign,
+          style: style.copyWith(fontSize: fontSize),
+        );
+      },
+    );
+  }
+}
+
 /// Shared header row for the redesigned orange screens: 48 dp back button and
 /// Bricolage Grotesque heading.
 class OrangeScreenHeader extends StatelessWidget {
@@ -36,7 +169,10 @@ class OrangeScreenHeader extends StatelessWidget {
           Expanded(
             child: Semantics(
               header: true,
-              child: Text(title, style: OrangeTypography.screenTitle),
+              child: OrangeWordFitHeadline(
+                text: title,
+                style: OrangeTypography.screenTitle,
+              ),
             ),
           ),
         ],

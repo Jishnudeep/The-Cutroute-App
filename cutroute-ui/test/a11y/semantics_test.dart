@@ -663,13 +663,16 @@ void main() {
 
       expect(
         find.semantics.byLabel('Chest, 35 percent recovered'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
       expect(
         find.semantics.byLabel('Lats, 90 percent recovered'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
-      expect(find.semantics.byLabel('Quads, no estimate yet'), findsOneWidget);
+      expect(
+        find.semantics.byLabel('Quads, no estimate yet'),
+        findsNWidgets(2),
+      );
       handle.dispose();
     });
 

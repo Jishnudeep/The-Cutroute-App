@@ -1,6 +1,7 @@
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/lifts/lift_models.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
@@ -253,4 +254,142 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets(
+    'hero number stays on one line for long values at 360x640 @ 2.0x and keeps full size at 390x844 @ 1.0x',
+    (tester) async {
+      final heavyDetail = WorkoutDetail(
+        id: 'w-heavy',
+        routineName: 'Heavy day',
+        startTime: DateTime(2026, 12, 15, 17, 40),
+        endTime: DateTime(2026, 12, 15, 18, 42),
+        status: 'completed',
+        localDate: '2026-12-15',
+        durationMinutes: 62,
+        sets: const [
+          WorkoutDetailSet(
+            id: '1',
+            exerciseId: 'ex-1',
+            exerciseName: 'Leg press',
+            setNumber: 1,
+            reps: 10,
+            weightKg: 1248,
+          ),
+        ],
+      );
+
+      // PastWorkoutScreen at 360x640 @ 2.0x
+      await pumpAtScale(
+        tester,
+        const PastWorkoutScreen(workoutId: 'w-heavy'),
+        width: 360,
+        height: 640,
+        textScale: 2.0,
+        overrides: [
+          workoutsClockProvider.overrideWithValue(() => today),
+          workoutRepositoryProvider.overrideWithValue(
+            _FakeWorkoutRepo(heavyDetail),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
+
+      final pastHeroFinder = find.text('12,480 kg').first;
+      final pastParagraph =
+          tester.renderObject(pastHeroFinder) as RenderParagraph;
+      final pastBoxes = pastParagraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 9),
+      );
+      final pastLineTops = pastBoxes.map((b) => b.top.round()).toSet();
+      expect(
+        pastLineTops.length,
+        1,
+        reason: '"12,480 kg" must stay on one line at 360x640 @ 2.0x',
+      );
+
+      // LiftDetailScreen at 360x640 @ 2.0x
+      await tester.pumpWidget(const SizedBox());
+      final heavyLiftPoints = [
+        LiftHistoryPoint(
+          sessionId: 's-heavy',
+          localDateWire: '2026-12-15',
+          localDate: DateTime(2026, 12, 15),
+          topWeightKg: 10000,
+          topReps: 8,
+          est1rmKg: 12480,
+          volumeKg: 12480,
+          isPr: true,
+          sets: const [LiftSet(setNumber: 1, reps: 8, weightKg: 1560)],
+        ),
+      ];
+      await pumpAtScale(
+        tester,
+        const LiftDetailScreen(exerciseId: 'ex-1', exerciseName: 'Leg press'),
+        width: 360,
+        height: 640,
+        textScale: 2.0,
+        overrides: [
+          liftsClockProvider.overrideWithValue(() => today),
+          liftRepositoryProvider.overrideWithValue(
+            _FakeLiftRepo(heavyLiftPoints),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
+
+      final liftHeroFinder = find.text('12,480 kg').first;
+      final liftParagraph =
+          tester.renderObject(liftHeroFinder) as RenderParagraph;
+      final liftBoxes = liftParagraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 9),
+      );
+      final liftLineTops = liftBoxes.map((b) => b.top.round()).toSet();
+      expect(
+        liftLineTops.length,
+        1,
+        reason:
+            'Lift detail "12,480 kg" must stay on one line at 360x640 @ 2.0x',
+      );
+
+      // At 390x844 @ 1.0x, a value that fits keeps the full 44 sp font size.
+      final lightDetail = WorkoutDetail(
+        id: 'w-light',
+        routineName: 'Light day',
+        startTime: DateTime(2026, 12, 15, 17, 40),
+        endTime: DateTime(2026, 12, 15, 18, 42),
+        status: 'completed',
+        localDate: '2026-12-15',
+        durationMinutes: 62,
+        sets: const [
+          WorkoutDetailSet(
+            id: '1',
+            exerciseId: 'ex-1',
+            exerciseName: 'Bench',
+            setNumber: 1,
+            reps: 1,
+            weightKg: 90,
+          ),
+        ],
+      );
+      await tester.pumpWidget(const SizedBox());
+      await pumpAtScale(
+        tester,
+        const PastWorkoutScreen(workoutId: 'w-light'),
+        width: 390,
+        height: 844,
+        textScale: 1.0,
+        overrides: [
+          workoutsClockProvider.overrideWithValue(() => today),
+          workoutRepositoryProvider.overrideWithValue(
+            _FakeWorkoutRepo(lightDetail),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+      final fullHeroText = tester.widget<Text>(find.text('90 kg').first);
+      expect(fullHeroText.style?.fontSize, 44);
+    },
+  );
 }

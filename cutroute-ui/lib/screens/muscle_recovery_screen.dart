@@ -466,12 +466,13 @@ class _RecoveryLeadCard extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(
-              advice.title,
+            child: OrangeWordFitHeadline(
+              text: advice.title,
               style: GoogleFonts.bricolageGrotesque(
                 fontSize: 32,
                 fontWeight: FontWeight.w800,
                 height: 1.08,
+                letterSpacing: 0,
                 color: OrangeColors.onAccent,
               ),
             ),
@@ -517,6 +518,7 @@ class _RecoveryLeadCard extends StatelessWidget {
                       style: GoogleFonts.inter(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
+                        letterSpacing: 0,
                         color: OrangeColors.text,
                       ),
                     ),
@@ -675,14 +677,31 @@ class _StillRecoveringRow extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: 12,
-            runSpacing: 2,
-            children: [
-              Text(trainedLine, style: OrangeTypography.rowSubtitle),
-              Text(readyLine, style: OrangeTypography.rowSubtitle),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      trainedLine,
+                      style: OrangeTypography.rowSubtitle,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.5,
+                    ),
+                    child: Text(
+                      readyLine,
+                      style: OrangeTypography.rowSubtitle,
+                      textAlign: TextAlign.right,
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),

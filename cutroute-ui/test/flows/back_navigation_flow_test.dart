@@ -168,7 +168,7 @@ void main() {
     testWidgets('Workouts to recovery and back', (tester) async {
       when(() => workoutRepo.recovery()).thenAnswer((_) async => []);
       await pumpSignedIn(tester);
-      await tester.tap(find.text('Recovery estimate'));
+      await tester.tap(find.text('Recovery'));
       await tester.pumpAndSettle();
 
       await systemBack(tester);
