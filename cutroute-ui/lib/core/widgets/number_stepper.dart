@@ -28,6 +28,10 @@ class NumberStepper extends StatelessWidget {
   /// Tighter vertical padding for short screens while keeping >= 48 dp targets.
   final bool compact;
 
+  /// When true, renders the standard stepper layout using orange-look dark
+  /// warm tokens (e.g. inside sheets opened from Progress).
+  final bool orangeCard;
+
   const NumberStepper({
     super.key,
     required this.label,
@@ -43,6 +47,7 @@ class NumberStepper extends StatelessWidget {
     this.spokenUnit,
     this.onOrangePanel = false,
     this.compact = false,
+    this.orangeCard = false,
   });
 
   bool get _isDecimal => value is double || step is double;
@@ -71,7 +76,7 @@ class NumberStepper extends StatelessWidget {
   }
 
   void _showEditDialog(BuildContext context) {
-    if (onOrangePanel) {
+    if (onOrangePanel || orangeCard) {
       showOrangeDialog<void>(
         context: context,
         builder: (ctx) => _EditNumberDialog(
@@ -363,26 +368,47 @@ class NumberStepper extends StatelessWidget {
   }
 
   Widget _buildStandard(BuildContext context) {
+    final bgColor = orangeCard
+        ? OrangeColors.raised
+        : AppColors.surfaceContainerHigh;
+    final borderColor = orangeCard
+        ? OrangeColors.outline
+        : AppColors.outlineVariant.withValues(alpha: 0.5);
+    final labelColor = orangeCard
+        ? OrangeColors.textSecondary
+        : AppColors.onSurfaceVariant;
+    final fgColor = orangeCard ? OrangeColors.text : AppColors.onSurface;
+    final valueStyle = orangeCard
+        ? OrangeTypography.screenTitle.copyWith(
+            fontSize: 28,
+            color: OrangeColors.text,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          )
+        : AppTypography.metric.copyWith(
+            fontSize: 26,
+            fontWeight: FontWeight.bold,
+          );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          label.toUpperCase(),
-          style: AppTypography.overline.copyWith(
-            color: AppColors.onSurfaceVariant,
-            letterSpacing: 1.2,
+        if (!orangeCard) ...[
+          Text(
+            label.toUpperCase(),
+            style: AppTypography.overline.copyWith(
+              color: labelColor,
+              letterSpacing: 1.2,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
+          const SizedBox(height: 6),
+        ],
         Container(
           constraints: const BoxConstraints(maxWidth: 320),
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           decoration: BoxDecoration(
-            color: AppColors.surfaceContainerHigh,
+            color: bgColor,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: AppColors.outlineVariant.withValues(alpha: 0.5),
-            ),
+            border: Border.all(color: borderColor),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -394,7 +420,7 @@ class NumberStepper extends StatelessWidget {
                 child: IconButton(
                   key: minusKey,
                   icon: const Icon(Icons.remove, size: 22),
-                  color: AppColors.onSurface,
+                  color: fgColor,
                   tooltip: 'Decrease $label',
                   onPressed: value > min
                       ? () => onChanged((value - step).clamp(min, max))
@@ -413,19 +439,18 @@ class NumberStepper extends StatelessWidget {
                       children: [
                         Text(
                           _displayValue,
-                          style: AppTypography.metric.copyWith(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                          ),
+                          style: valueStyle,
                           textAlign: TextAlign.center,
                         ),
                         if (unit.isNotEmpty)
                           Text(
                             unit,
-                            style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                              fontSize: 12,
-                            ),
+                            style: orangeCard
+                                ? OrangeTypography.cardSubtitle
+                                : AppTypography.labelSmall.copyWith(
+                                    color: labelColor,
+                                    fontSize: 12,
+                                  ),
                           ),
                       ],
                     ),
@@ -439,7 +464,7 @@ class NumberStepper extends StatelessWidget {
                 child: IconButton(
                   key: plusKey,
                   icon: const Icon(Icons.add, size: 22),
-                  color: AppColors.onSurface,
+                  color: fgColor,
                   tooltip: 'Increase $label',
                   onPressed: value < max
                       ? () => onChanged((value + step).clamp(min, max))

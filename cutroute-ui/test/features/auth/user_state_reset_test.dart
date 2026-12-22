@@ -9,6 +9,7 @@ import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/features/recovery/recovery_providers.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
+import 'package:cutroute/features/weight/weight_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import '../../test_utils/fake_backend.dart';
 
@@ -48,6 +49,16 @@ void main() {
             'sets': const <Map<String, dynamic>>[],
           },
         ],
+        weightLogs: [
+          {
+            'id': 'wa-1',
+            'user_id': 'a@test.com',
+            'weight_kg': 82.4,
+            'date': '2026-12-22',
+            'created_at': '2026-12-22T08:00:00',
+            'updated_at': '2026-12-22T08:00:00',
+          },
+        ],
       );
       final userB = FakeUser(
         email: 'b@test.com',
@@ -79,6 +90,16 @@ void main() {
             'local_date': '2026-12-15',
             'duration_minutes': 45,
             'sets': const <Map<String, dynamic>>[],
+          },
+        ],
+        weightLogs: [
+          {
+            'id': 'wb-1',
+            'user_id': 'b@test.com',
+            'weight_kg': 64.0,
+            'date': '2026-12-22',
+            'created_at': '2026-12-22T09:00:00',
+            'updated_at': '2026-12-22T09:00:00',
           },
         ],
       );
@@ -118,9 +139,16 @@ void main() {
         recoveryHistoryProvider,
         (_, _) {},
       );
+      final weightTrendSub = container.listen(weightTrendProvider, (_, _) {});
+      final latestWeightSub = container.listen(
+        latestWeightLogProvider,
+        (_, _) {},
+      );
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
       addTearDown(recoveryHistSub.close);
+      addTearDown(weightTrendSub.close);
+      addTearDown(latestWeightSub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -129,9 +157,15 @@ void main() {
         workoutDetailProvider('w-shared').future,
       );
       final aRecHist = await container.read(recoveryHistoryProvider.future);
+      final aTrend = await container.read(weightTrendProvider.future);
+      final aLatestWeight = await container.read(
+        latestWeightLogProvider.future,
+      );
       expect(aHistory.single.est1rmKg, 175.0);
       expect(aDetail.routineName, 'Alice Push');
       expect(aRecHist.single.routineName, 'Alice Push');
+      expect(aTrend.trendKg, 82.4);
+      expect(aLatestWeight?.weightKg, 82.4);
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
@@ -144,9 +178,15 @@ void main() {
         workoutDetailProvider('w-shared').future,
       );
       final bRecHist = await container.read(recoveryHistoryProvider.future);
+      final bTrend = await container.read(weightTrendProvider.future);
+      final bLatestWeight = await container.read(
+        latestWeightLogProvider.future,
+      );
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
       expect(bRecHist.single.routineName, 'Bob Legs');
+      expect(bTrend.trendKg, 64.0);
+      expect(bLatestWeight?.weightKg, 64.0);
     },
   );
 }

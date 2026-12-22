@@ -697,3 +697,334 @@ class _DateAxisRow extends StatelessWidget {
     );
   }
 }
+
+class WeightChartDatum {
+  final DateTime date;
+  final double weightKg;
+  final double trendKg;
+
+  const WeightChartDatum({
+    required this.date,
+    required this.weightKg,
+    required this.trendKg,
+  });
+}
+
+/// Real calendar-day offset between [origin] and [date] (DST-safe).
+double weightChartDayOffset(DateTime origin, DateTime date) {
+  final a = DateTime.utc(origin.year, origin.month, origin.day);
+  final b = DateTime.utc(date.year, date.month, date.day);
+  return b.difference(a).inDays.toDouble();
+}
+
+String _formatWeightTargetLabel(double kg) {
+  final rounded = double.parse(kg.toStringAsFixed(1));
+  if (rounded == rounded.roundToDouble()) return rounded.round().toString();
+  return rounded.toStringAsFixed(1);
+}
+
+/// Weight trend chart: real-time x axis (gaps take real width), grey raw
+/// weigh-in dots, orange smoothed trend line with a bigger dot and value label
+/// on the latest point, and an optional dashed target line.
+class WeightTrendChart extends StatelessWidget {
+  final List<WeightChartDatum> points;
+  final double? targetWeightKg;
+  final bool showTargetLine;
+  final String semanticLabel;
+  final double height;
+
+  const WeightTrendChart({
+    super.key,
+    required this.points,
+    required this.targetWeightKg,
+    required this.showTargetLine,
+    required this.semanticLabel,
+    this.height = 190,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (points.isEmpty) return const SizedBox.shrink();
+
+    final firstDate = points.first.date;
+    final lastDate = points.last.date;
+    final totalSpanDays = weightChartDayOffset(firstDate, lastDate);
+    final midDate = DateTime(
+      firstDate.year,
+      firstDate.month,
+      firstDate.day + (totalSpanDays / 2).round(),
+    );
+
+    final scaleValues = <double>[
+      for (final p in points) ...[p.weightKg, p.trendKg],
+      if (showTargetLine && targetWeightKg != null) targetWeightKg!,
+    ];
+    final scale = computeNiceLineScale(scaleValues);
+
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
+    final reservedLeft = (38.0 * textScale.clamp(1.0, 1.8)).clamp(34.0, 74.0);
+    final reservedBottom = (24.0 * textScale.clamp(1.0, 1.8)).clamp(24.0, 44.0);
+    final effectiveHeight =
+        height + (textScale > 1.2 ? (textScale - 1.0) * 28 : 0);
+
+    final rawSpots = <FlSpot>[
+      for (final p in points)
+        FlSpot(
+          points.length == 1 ? 1.0 : weightChartDayOffset(firstDate, p.date),
+          p.weightKg,
+        ),
+    ];
+    final trendSpots = <FlSpot>[
+      for (final p in points)
+        FlSpot(
+          points.length == 1 ? 1.0 : weightChartDayOffset(firstDate, p.date),
+          p.trendKg,
+        ),
+    ];
+
+    final maxX = points.length == 1
+        ? 2.0
+        : (totalSpanDays <= 0 ? 1.0 : totalSpanDays);
+    final xPad = maxX * 0.02;
+    final chartMinX = -xPad;
+    final chartMaxX = maxX + xPad;
+
+    final latestSpot = trendSpots.last;
+    final latestLabel = latestSpot.y.toStringAsFixed(1);
+    final effectiveLabelStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(OrangeTypography.chartLatest);
+    final latestSize = _measureText(
+      latestLabel,
+      effectiveLabelStyle,
+      textScaler,
+    );
+    final topPad = latestSize.height + 8.0;
+    final totalHeight = topPad + effectiveHeight;
+    final ySpan = scale.max - scale.min;
+    final latestXFrac = (latestSpot.x - chartMinX) / (chartMaxX - chartMinX);
+    final latestYFrac = ySpan <= 0 ? 0.0 : (scale.max - latestSpot.y) / ySpan;
+
+    final targetLabel = (showTargetLine && targetWeightKg != null)
+        ? 'Target ${_formatWeightTargetLabel(targetWeightKg!)} kg'
+        : null;
+    final effectiveTargetStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(OrangeTypography.chartAxis);
+    final targetSize = targetLabel == null
+        ? Size.zero
+        : _measureText(targetLabel, effectiveTargetStyle, textScaler);
+    final targetYFrac = (showTargetLine && targetWeightKg != null && ySpan > 0)
+        ? (scale.max - targetWeightKg!) / ySpan
+        : 0.0;
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: semanticLabel,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final totalWidth = constraints.maxWidth;
+          final plotWidth = math.max(1.0, totalWidth - reservedLeft);
+          final pointX = reservedLeft + latestXFrac * plotWidth;
+          final pointY = topPad + latestYFrac * effectiveHeight;
+          final labelLeft = (pointX - latestSize.width / 2)
+              .clamp(0.0, math.max(0.0, totalWidth - latestSize.width))
+              .toDouble();
+          final labelTop = (pointY - 11.0 - latestSize.height)
+              .clamp(0.0, math.max(0.0, totalHeight - latestSize.height))
+              .toDouble();
+
+          final targetLineY = topPad + targetYFrac * effectiveHeight;
+          final targetLabelTop = (targetLineY - targetSize.height - 4.0)
+              .clamp(topPad, math.max(topPad, totalHeight - targetSize.height))
+              .toDouble();
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                key: const Key('weight-chart-plot'),
+                height: totalHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: topPad,
+                      height: effectiveHeight,
+                      child: LineChart(
+                        LineChartData(
+                          minX: chartMinX,
+                          maxX: chartMaxX,
+                          minY: scale.min,
+                          maxY: scale.max,
+                          clipData: const FlClipData.none(),
+                          lineTouchData: const LineTouchData(enabled: false),
+                          borderData: FlBorderData(show: false),
+                          extraLinesData: ExtraLinesData(
+                            extraLinesOnTop: false,
+                            horizontalLines: [
+                              HorizontalLine(
+                                y: scale.min,
+                                color: OrangeColors.divider,
+                                strokeWidth: 1,
+                              ),
+                              HorizontalLine(
+                                y: scale.max,
+                                color: OrangeColors.divider,
+                                strokeWidth: 1,
+                              ),
+                              if (showTargetLine && targetWeightKg != null)
+                                HorizontalLine(
+                                  y: targetWeightKg!,
+                                  color: OrangeColors.textSecondary,
+                                  strokeWidth: 1.5,
+                                  dashArray: [6, 4],
+                                ),
+                            ],
+                          ),
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            horizontalInterval: scale.interval,
+                            getDrawingHorizontalLine: (_) => const FlLine(
+                              color: OrangeColors.divider,
+                              strokeWidth: 1,
+                            ),
+                          ),
+                          titlesData: FlTitlesData(
+                            topTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            rightTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            leftTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: reservedLeft,
+                                interval: scale.interval,
+                                getTitlesWidget: (value, meta) {
+                                  if (!_isOnStep(value, scale)) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  final label = value == value.roundToDouble()
+                                      ? value.round().toString()
+                                      : value.toStringAsFixed(1);
+                                  return SideTitleWidget(
+                                    meta: meta,
+                                    space: 8,
+                                    child: Text(
+                                      label,
+                                      style: OrangeTypography.chartAxis,
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            bottomTitles: const AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: false,
+                                reservedSize: 0,
+                              ),
+                            ),
+                          ),
+                          lineBarsData: [
+                            // Raw weigh-in dots (no connecting line)
+                            LineChartBarData(
+                              spots: rawSpots,
+                              barWidth: 0,
+                              color: Colors.transparent,
+                              dotData: FlDotData(
+                                show: true,
+                                getDotPainter: (_, _, _, _) =>
+                                    FlDotCirclePainter(
+                                      radius: points.length > 40 ? 2.0 : 2.8,
+                                      color: OrangeColors.outline,
+                                      strokeWidth: 0,
+                                    ),
+                              ),
+                              belowBarData: BarAreaData(show: false),
+                            ),
+                            // Smoothed trend line with latest dot emphasised
+                            LineChartBarData(
+                              spots: trendSpots,
+                              isCurved: false,
+                              color: OrangeColors.accent,
+                              barWidth: 2.0,
+                              isStrokeCapRound: true,
+                              dotData: FlDotData(
+                                show: true,
+                                checkToShowDot: (spot, _) =>
+                                    spot.x == latestSpot.x &&
+                                    spot.y == latestSpot.y,
+                                getDotPainter: (_, _, _, _) =>
+                                    FlDotCirclePainter(
+                                      radius: 5.0,
+                                      color: OrangeColors.accent,
+                                      strokeWidth: 2.0,
+                                      strokeColor: OrangeColors.card,
+                                    ),
+                              ),
+                              belowBarData: BarAreaData(show: false),
+                            ),
+                          ],
+                        ),
+                        duration: Duration.zero,
+                      ),
+                    ),
+                    if (targetLabel != null)
+                      Positioned(
+                        left: reservedLeft + 4,
+                        top: targetLabelTop,
+                        child: Text(
+                          targetLabel,
+                          key: const Key('weight-chart-target-label'),
+                          style: effectiveTargetStyle,
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                    Positioned(
+                      left: labelLeft,
+                      top: labelTop,
+                      child: Text(
+                        latestLabel,
+                        key: const Key('weight-chart-latest-label'),
+                        style: effectiveLabelStyle,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: reservedBottom,
+                child: Padding(
+                  padding: EdgeInsets.only(left: reservedLeft),
+                  child: _DateAxisRow(
+                    first: formatMetricChartDate(firstDate),
+                    middle: totalSpanDays >= 2
+                        ? formatMetricChartDate(midDate)
+                        : null,
+                    last: totalSpanDays >= 1
+                        ? formatMetricChartDate(lastDate)
+                        : null,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

@@ -22,6 +22,7 @@ import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
 import '../../screens/past_workout_screen.dart';
 import '../../screens/profile_screen.dart';
+import '../../screens/progress_screen.dart';
 import '../../screens/review_detail_screen.dart';
 import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
@@ -203,6 +204,10 @@ List<RouteBase> get appRoutes => [
     },
     builder: (context, state) =>
         ReviewDetailScreen(review: state.extra as Review),
+  ),
+  GoRoute(
+    path: '/progress',
+    builder: (context, state) => const ProgressScreen(),
   ),
 ];
 
