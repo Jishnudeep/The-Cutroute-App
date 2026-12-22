@@ -931,7 +931,7 @@ void main() {
     );
 
     testWidgets(
-      'AiReviewsHubScreen exposes row names, Last 7 days heading, and live notice',
+      'AiReviewsHubScreen exposes row names, Last 30 days heading, and live notice',
       (tester) async {
         final handle = tester.ensureSemantics();
         final reviewRepo = _MockReviewRepository();
@@ -946,8 +946,11 @@ void main() {
           updatedAt: DateTime.utc(2026, 12, 13, 18),
         );
         when(
-          () => reviewRepo.list(days: 7),
+          () => reviewRepo.list(days: 30),
         ).thenAnswer((_) async => [sampleReview]);
+        when(() => reviewRepo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
         when(
           () => reviewRepo.create(
             type: ReviewType.dailyWorkout,
@@ -1014,7 +1017,7 @@ void main() {
         expect(
           find.semantics.byPredicate((n) {
             final d = n.getSemanticsData();
-            return d.flagsCollection.isHeader && d.label == 'Last 7 days';
+            return d.flagsCollection.isHeader && d.label == 'Last 30 days';
           }),
           findsOneWidget,
         );
@@ -1096,8 +1099,11 @@ void main() {
           updatedAt: DateTime.utc(2026, 12, 13, 18),
         );
         when(
-          () => reviewRepo.list(days: 7),
+          () => reviewRepo.list(days: 30),
         ).thenAnswer((_) async => [sampleReview]);
+        when(() => reviewRepo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
 
         await pumpAtScale(
           tester,

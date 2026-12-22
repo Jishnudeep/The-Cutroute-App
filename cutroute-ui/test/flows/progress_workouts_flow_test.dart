@@ -145,7 +145,10 @@ Future<ProviderContainer> _pumpProgressOnWorkouts(
   );
   await tester.pumpAndSettle();
 
-  final workoutsTab = find.text('Workouts');
+  final workoutsTab = find.descendant(
+    of: find.byType(SegmentedButton<ProgressTab>),
+    matching: find.text('Workouts'),
+  );
   await tester.ensureVisible(workoutsTab);
   await tester.pumpAndSettle();
   await tester.tap(workoutsTab);

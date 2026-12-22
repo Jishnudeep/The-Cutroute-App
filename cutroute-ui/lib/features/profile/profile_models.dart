@@ -8,6 +8,8 @@ class ProfileLimits {
   static const double heightCmMax = 230.0;
   static const double weightKgMin = 35.0;
   static const double weightKgMax = 300.0;
+  static const int stepGoalMin = 1;
+  static const int stepGoalMax = 100000;
 
   const ProfileLimits._();
 }

@@ -13,6 +13,7 @@ class FakeUser {
   final List<Map<String, dynamic>> cardioSessions;
   final List<Map<String, dynamic>> steps;
   final List<Map<String, dynamic>> reviews;
+  int? reviewQuotaRemaining;
   final List<Map<String, dynamic>> workoutSessions;
   final List<Map<String, dynamic>> weightLogs;
   Map<String, dynamic>? weightTrendOverride;
@@ -36,6 +37,7 @@ class FakeUser {
     List<Map<String, dynamic>>? cardioSessions,
     List<Map<String, dynamic>>? steps,
     List<Map<String, dynamic>>? reviews,
+    this.reviewQuotaRemaining,
     List<Map<String, dynamic>>? workoutSessions,
     List<Map<String, dynamic>>? weightLogs,
     this.weightTrendOverride,
@@ -164,6 +166,10 @@ class FakeBackend implements HttpClientAdapter {
 
   /// AI reviews test hooks.
   bool failReviewsGet = false;
+  bool failReviewQuota = false;
+  int reviewDailyLimit = 10;
+  int reviewQuotaCallCount = 0;
+  Completer<void>? holdReviewQuota;
   Completer<void>? holdReviewsGet;
   final List<int> reviewsDaysQueries = [];
   Completer<void>? holdReviewCreate;
@@ -448,6 +454,8 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/cardio/steps':
         if (options.method == 'POST') return _saveSteps(user, options);
         return _getSteps(user, options);
+      case '/api/reviews/quota':
+        return _getReviewQuota(user);
       case '/api/reviews':
         if (options.method == 'POST') return _createReview(user, options);
         return _getReviews(user, options);
@@ -1167,6 +1175,17 @@ class FakeBackend implements HttpClientAdapter {
             (a, b) => (b['date'] as String).compareTo(a['date'] as String),
           );
     return _json(rows);
+  }
+
+  Future<ResponseBody> _getReviewQuota(FakeUser user) async {
+    reviewQuotaCallCount++;
+    final hold = holdReviewQuota;
+    if (hold != null) await hold.future;
+    if (failReviewQuota) return _json({'detail': 'boom'}, 500);
+    return _json({
+      'daily_limit': reviewDailyLimit,
+      'remaining': user.reviewQuotaRemaining ?? reviewDailyLimit,
+    });
   }
 
   Future<ResponseBody> _getReviews(

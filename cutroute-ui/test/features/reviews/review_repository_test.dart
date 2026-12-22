@@ -15,8 +15,8 @@ void main() {
     repo = DefaultReviewRepository(client: client);
   });
 
-  test('list(days: 7) calls GET /api/reviews and parses items', () async {
-    when(() => client.getJson('/api/reviews', query: {'days': 7})).thenAnswer(
+  test('list(days: 30) calls GET /api/reviews and parses items', () async {
+    when(() => client.getJson('/api/reviews', query: {'days': 30})).thenAnswer(
       (_) async => {
         'data': [
           {
@@ -31,12 +31,22 @@ void main() {
       },
     );
 
-    final reviews = await repo.list(days: 7);
+    final reviews = await repo.list();
     expect(reviews, hasLength(1));
     expect(reviews.first.id, 'rev-1');
     expect(reviews.first.reviewType, ReviewType.dailyWorkout);
     expect(reviews.first.date, '2026-12-14');
     expect(reviews.first.reviewText, 'Good work.');
+  });
+
+  test('quota() calls GET /api/reviews/quota and parses limits', () async {
+    when(
+      () => client.getJson('/api/reviews/quota'),
+    ).thenAnswer((_) async => {'daily_limit': 10, 'remaining': 7});
+
+    final quota = await repo.quota();
+    expect(quota.dailyLimit, 10);
+    expect(quota.remaining, 7);
   });
 
   test(

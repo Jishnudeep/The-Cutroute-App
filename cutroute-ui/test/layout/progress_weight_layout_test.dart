@@ -130,7 +130,9 @@ void main() {
         expect(barRight, lessThanOrEqualTo(width - 20.0 + 0.1));
 
         for (final tab in ProgressTab.values) {
-          final textBox = tester.renderObject<RenderBox>(find.text(tab.label));
+          final textBox = tester.renderObject<RenderBox>(
+            find.descendant(of: barFinder, matching: find.text(tab.label)),
+          );
           final left = textBox.localToGlobal(Offset.zero).dx;
           final right = left + textBox.size.width;
           expect(left, greaterThanOrEqualTo(barTopLeft.dx));

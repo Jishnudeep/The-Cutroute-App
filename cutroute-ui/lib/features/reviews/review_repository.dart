@@ -3,7 +3,8 @@ import '../../core/api/api_client.dart';
 import 'review_models.dart';
 
 abstract class ReviewRepository {
-  Future<List<Review>> list({int days = 7});
+  Future<List<Review>> list({int days = 30});
+  Future<ReviewQuota> quota();
   Future<Review> create({
     required ReviewType type,
     required String date,
@@ -19,12 +20,18 @@ class DefaultReviewRepository implements ReviewRepository {
   DefaultReviewRepository({required ApiClient client}) : _client = client;
 
   @override
-  Future<List<Review>> list({int days = 7}) async {
+  Future<List<Review>> list({int days = 30}) async {
     final res = await _client.getJson('/api/reviews', query: {'days': days});
     final data = res['data'] as List? ?? const [];
     return data
         .map((item) => Review.fromJson(Map<String, dynamic>.from(item as Map)))
         .toList();
+  }
+
+  @override
+  Future<ReviewQuota> quota() async {
+    final res = await _client.getJson('/api/reviews/quota');
+    return ReviewQuota.fromJson(res);
   }
 
   @override

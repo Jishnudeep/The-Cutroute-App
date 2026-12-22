@@ -6,6 +6,7 @@ import 'colors.dart';
 /// and dialogs/sheets opened from them).
 class OrangeColors {
   static const Color background = Color(0xFF15130F);
+  static const Color navBar = Color(0xFF1D1A15);
   static const Color card = Color(0xFF2C2821);
   static const Color raised = Color(0xFF3A342B);
   static const Color text = Color(0xFFF4EFE6);

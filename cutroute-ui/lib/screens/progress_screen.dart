@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../core/theme/orange_theme.dart';
+import '../core/widgets/kinetic_bottom_nav.dart';
 import '../features/workouts/workout_orange_widgets.dart';
 import 'progress_food_view.dart';
 import 'progress_lifts_view.dart';
@@ -27,11 +29,24 @@ class ProgressScreen extends StatefulWidget {
 class _ProgressScreenState extends State<ProgressScreen> {
   ProgressTab _selected = ProgressTab.weight;
   final Set<ProgressTab> _visited = {ProgressTab.weight};
+  bool _openingReviews = false;
 
   void _selectTab(ProgressTab tab) {
     setState(() {
       _selected = tab;
       _visited.add(tab);
+    });
+  }
+
+  void _openAiReviews() {
+    if (_openingReviews) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    _openingReviews = true;
+    router.push('/ai-reviews');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openingReviews = false;
     });
   }
 
@@ -46,13 +61,32 @@ class _ProgressScreenState extends State<ProgressScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                child: Semantics(
-                  header: true,
-                  child: OrangeWordFitHeadline(
-                    text: 'Progress',
-                    style: OrangeTypography.screenTitle,
-                  ),
+                padding: const EdgeInsets.fromLTRB(20, 14, 8, 0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: OrangeWordFitHeadline(
+                          text: 'Progress',
+                          style: OrangeTypography.screenTitle,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _openAiReviews,
+                      tooltip: 'AI reviews',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      icon: const Icon(
+                        Icons.auto_awesome_outlined,
+                        color: OrangeColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),
@@ -85,6 +119,10 @@ class _ProgressScreenState extends State<ProgressScreen> {
               ),
             ],
           ),
+        ),
+        bottomNavigationBar: const KineticBottomNav(
+          currentIndex: 4,
+          orangeStyle: true,
         ),
       ),
     );

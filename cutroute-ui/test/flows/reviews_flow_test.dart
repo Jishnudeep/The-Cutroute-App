@@ -105,18 +105,18 @@ void main() {
   }
 
   testWidgets(
-    'tapping AI Reviews tab from Home opens AiReviewsHubScreen with tab 4 and no mock text',
+    'opening AI Reviews from Progress pushes AiReviewsHubScreen with no bottom bar and no mock text',
     (tester) async {
       await pumpReviewsApp(tester, initialRoute: '/dashboard');
 
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
 
       expect(find.byType(AiReviewsHubScreen), findsOneWidget);
-      final bar = tester.widget<BottomNavigationBar>(
-        find.byType(BottomNavigationBar),
-      );
-      expect(bar.currentIndex, 4);
+      expect(find.byType(BottomNavigationBar), findsNothing);
+      expect(find.byTooltip('Back'), findsOneWidget);
 
       for (final banned in const [
         'Coming soon',
@@ -139,7 +139,7 @@ void main() {
     (tester) async {
       await pumpReviewsApp(tester);
 
-      expect(backend.reviewsDaysQueries, [7]);
+      expect(backend.reviewsDaysQueries, [30]);
       expect(
         find.text(
           'No reviews yet. Log a workout or a meal first, then ask for a review here.',
@@ -364,10 +364,10 @@ void main() {
       );
       expect(find.text('Try again'), findsNothing);
 
-      // Tab entry clears the 429/422 notice too.
-      await tester.tap(find.text('Workouts'));
+      // Leaving and re-entering clears the 429/422 notice too.
+      container.read(routerProvider).go('/progress');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -435,9 +435,9 @@ void main() {
 
       // Failed refresh keeps the old list and shows ErrorBanner with Try again.
       backend.failReviewsGet = true;
-      await tester.tap(find.text('Workouts'));
+      container.read(routerProvider).go('/progress');
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
       expect(find.text('Meal review'), findsOneWidget);
       expect(find.byType(ErrorBanner), findsOneWidget);
@@ -456,7 +456,9 @@ void main() {
       );
       backend.failReviewsGet = true;
 
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
 
       // Empty state must NOT show on failed load.
@@ -607,7 +609,7 @@ void main() {
       );
 
       // Switch to Workouts tab while request is in flight.
-      await tester.tap(find.text('Workouts'));
+      container.read(routerProvider).go('/workouts');
       await tester.pumpAndSettle();
       expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
 
@@ -618,7 +620,9 @@ void main() {
       expect(find.byType(ReviewDetailScreen), findsNothing);
 
       // Return to AI Reviews -> review is in the list and row says Ready.
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
       expect(find.byType(AiReviewsHubScreen), findsOneWidget);
       expect(find.text('Workout review'), findsOneWidget);
@@ -698,7 +702,7 @@ void main() {
       expect(backend.reviewCreateBodies, hasLength(1));
 
       // User A signs out while request is held.
-      await tester.tap(find.text('Workouts'));
+      container.read(routerProvider).go('/workouts');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Profile and settings'));
       await tester.pumpAndSettle();
@@ -713,7 +717,9 @@ void main() {
       await tester.ensureVisible(find.text('Sign In'));
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
 
       // Resolve User A's held request now!
@@ -764,7 +770,7 @@ void main() {
       expect(find.text('USER_A_LIST_REVIEW'), findsOneWidget);
 
       // User A signs out.
-      await tester.tap(find.text('Workouts'));
+      container.read(routerProvider).go('/workouts');
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Profile and settings'));
       await tester.pumpAndSettle();
@@ -783,7 +789,9 @@ void main() {
       await tester.tap(find.text('Sign In'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
 
@@ -927,7 +935,9 @@ void main() {
 
       // Start initial load held with stale snapshot [rev-old].
       backend.holdReviewsGet = holdInitialLoad;
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
       expect(container.read(reviewsControllerProvider).isLoading, isTrue);
@@ -988,11 +998,11 @@ void main() {
         ],
       );
 
-      // Switch to Workouts and back with a held refresh so refresh has stale snapshot.
-      await tester.tap(find.text('Workouts'));
+      // Switch to Progress and back with a held refresh so refresh has stale snapshot.
+      container.read(routerProvider).go('/progress');
       await tester.pumpAndSettle();
       backend.holdReviewsGet = holdRefresh;
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
       expect(container.read(reviewsControllerProvider).isRefreshing, isTrue);
@@ -1040,7 +1050,9 @@ void main() {
         initialRoute: '/workouts',
       );
       backend.failReviewsGet = true;
-      await tester.tap(find.text('AI Reviews'));
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('AI reviews'));
       await tester.pumpAndSettle();
 
       expect(find.byType(ErrorBanner), findsOneWidget);

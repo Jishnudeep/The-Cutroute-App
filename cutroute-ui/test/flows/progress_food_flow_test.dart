@@ -455,8 +455,16 @@ void main() {
       await _openFoodTab(tester);
 
       expect(backend.dailyMealsDaysQueries.length, 1);
-      expect(find.text('last 7 days'), findsNWidgets(2));
-      expect(find.text('earlier'), findsNWidgets(2));
+      final calCard = find.byKey(const Key('food-calories-chart'));
+      final proCard = find.byKey(const Key('food-protein-chart'));
+      expect(
+        find.descendant(of: calCard, matching: find.text('last 7 days')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: calCard, matching: find.text('earlier')),
+        findsOneWidget,
+      );
 
       // Verify target above every bar (2600 > 2200) is strictly inside chart
       final calChart4w = tester.widget<BarChart>(
@@ -507,8 +515,14 @@ void main() {
       await tester.tap(find.byKey(const Key('food-range-12w')));
       await tester.pumpAndSettle();
       expect(backend.dailyMealsDaysQueries.length, 1);
-      expect(find.text('last full week'), findsNWidgets(2));
-      expect(find.text('other weeks'), findsNWidgets(2));
+      expect(
+        find.descendant(of: calCard, matching: find.text('last full week')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: calCard, matching: find.text('other weeks')),
+        findsOneWidget,
+      );
 
       final calChart12w = tester.widget<BarChart>(
         find.descendant(
@@ -524,7 +538,28 @@ void main() {
         OrangeColors.accent,
       );
 
-      // Switch to 1 year -> still 1 request, 52 bars
+      final foodScroll = find.descendant(
+        of: find.byType(ProgressFoodView),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(proCard, 250, scrollable: foodScroll);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: proCard, matching: find.text('last full week')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: proCard, matching: find.text('other weeks')),
+        findsOneWidget,
+      );
+
+      // Scroll back up to tap 1 year chip -> still 1 request, 52 bars
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('food-range-1y')),
+        -250,
+        scrollable: foodScroll,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('food-range-1y')));
       await tester.pumpAndSettle();
       expect(backend.dailyMealsDaysQueries.length, 1);
@@ -906,6 +941,17 @@ void main() {
         calSem.label,
         'Calories, 4 weeks, 2 days logged, average 2,100 kcal, latest 2,200 kcal, target 2,100 kcal.',
       );
+
+      final foodScroll = find.descendant(
+        of: find.byType(ProgressFoodView),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('food-protein-chart')),
+        250,
+        scrollable: foodScroll,
+      );
+      await tester.pumpAndSettle();
 
       final proSem = tester.getSemantics(
         find.descendant(

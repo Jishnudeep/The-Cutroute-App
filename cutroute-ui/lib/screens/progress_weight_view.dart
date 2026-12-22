@@ -22,6 +22,7 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
   WeightRange _range = WeightRange.days90;
   bool _showAllWeighIns = false;
   bool _openingAddTarget = false;
+  bool _openingReviews = false;
 
   Future<void> _refresh() async {
     ref.invalidate(weightTrendProvider);
@@ -35,6 +36,18 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
 
   void _openLogWeightSheet() {
     showLogWeightSheet(context);
+  }
+
+  void _openAiReviews() {
+    if (_openingReviews) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    _openingReviews = true;
+    router.push('/ai-reviews');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openingReviews = false;
+    });
   }
 
   Future<void> _openAddTarget() async {
@@ -78,7 +91,11 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-              children: [_EmptyWeightCard(onLogWeight: _openLogWeightSheet)],
+              children: [
+                _EmptyWeightCard(onLogWeight: _openLogWeightSheet),
+                const SizedBox(height: 12),
+                _ReviewWeekButton(onTap: _openAiReviews),
+              ],
             ),
           );
         }
@@ -109,6 +126,8 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
                     today: today,
                     onAddTarget: _openAddTarget,
                   ),
+                  const SizedBox(height: 12),
+                  _ReviewWeekButton(onTap: _openAiReviews),
                   const SizedBox(height: 12),
                   _WeightTrendChartCard(
                     trend: trend,
@@ -175,6 +194,50 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
         SizedBox(height: 12),
         OrangeSkeletonCard(height: 168),
       ],
+    );
+  }
+}
+
+class _ReviewWeekButton extends StatelessWidget {
+  final VoidCallback onTap;
+
+  const _ReviewWeekButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OrangeColors.text,
+        backgroundColor: OrangeColors.card,
+        side: const BorderSide(color: OrangeColors.outline, width: 1),
+        minimumSize: const Size(double.infinity, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+      onPressed: onTap,
+      child: Row(
+        children: [
+          const Icon(
+            Icons.auto_awesome_outlined,
+            size: 20,
+            color: OrangeColors.accent,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Review my week',
+              style: OrangeTypography.rowTitle.copyWith(
+                color: OrangeColors.text,
+              ),
+            ),
+          ),
+          const Icon(
+            Icons.chevron_right,
+            size: 20,
+            color: OrangeColors.textSecondary,
+          ),
+        ],
+      ),
     );
   }
 }

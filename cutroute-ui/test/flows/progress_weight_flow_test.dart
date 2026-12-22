@@ -140,7 +140,7 @@ void main() {
     await tester.pumpWidget(_buildProgressApp(container));
     await tester.pumpAndSettle();
 
-    expect(find.text('Progress'), findsOneWidget);
+    expect(find.text('Progress'), findsWidgets);
     expect(find.text('No weigh-ins yet'), findsOneWidget);
     expect(find.text('Log your weight to see your trend.'), findsOneWidget);
     expect(find.text('30 days'), findsNothing);

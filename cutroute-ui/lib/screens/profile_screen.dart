@@ -4,10 +4,12 @@ import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
+import '../core/utils/date_formatting.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/auth/auth_controller.dart';
+import '../features/cardio/cardio_validation.dart';
 import '../features/profile/daily_targets_card.dart';
 import '../features/profile/profile_models.dart';
 import '../features/profile/profile_repository.dart';
@@ -102,6 +104,10 @@ class ProfileScreen extends ConsumerWidget {
                             onRecalculate: () => ref
                                 .read(profilePlanControllerProvider.notifier)
                                 .calculatePlan(),
+                            onEditStepGoal: () => _showStepGoalDialog(
+                              context,
+                              initialGoal: displayProfile.stepGoal,
+                            ),
                           ),
                           const SizedBox(height: 16),
                           KineticButton(
@@ -134,17 +140,23 @@ class _DailyTargetsSection extends StatelessWidget {
   final Profile profile;
   final ProfilePlanState planState;
   final VoidCallback onRecalculate;
+  final VoidCallback onEditStepGoal;
 
   const _DailyTargetsSection({
     required this.profile,
     required this.planState,
     required this.onRecalculate,
+    required this.onEditStepGoal,
   });
 
   @override
   Widget build(BuildContext context) {
     final missing = profile.missingPlanDetails;
     final canRecalculate = profile.goal != null && missing.isEmpty;
+    final stepGoal = profile.stepGoal;
+    final stepGoalText = stepGoal != null
+        ? '${formatCommaInt(stepGoal)} ${stepGoal == 1 ? 'step' : 'steps'}'
+        : 'No step goal';
 
     return KineticCard(
       padding: const EdgeInsets.all(20),
@@ -181,6 +193,42 @@ class _DailyTargetsSection extends StatelessWidget {
                 color: AppColors.onSurfaceVariant,
               ),
             ),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: AppColors.outline.withValues(alpha: 0.35)),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Step goal',
+                      style: AppTypography.titleMedium.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      stepGoalText,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: AppColors.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Edit step goal',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                color: AppColors.primary,
+                onPressed: onEditStepGoal,
+              ),
+            ],
+          ),
           if (planState.error != null) ...[
             const SizedBox(height: 16),
             ErrorBanner(
@@ -196,6 +244,174 @@ class _DailyTargetsSection extends StatelessWidget {
               onPressed: onRecalculate,
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> _showStepGoalDialog(
+  BuildContext context, {
+  required int? initialGoal,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => _StepGoalDialog(initialGoal: initialGoal),
+  );
+}
+
+class _StepGoalDialog extends ConsumerStatefulWidget {
+  final int? initialGoal;
+
+  const _StepGoalDialog({required this.initialGoal});
+
+  @override
+  ConsumerState<_StepGoalDialog> createState() => _StepGoalDialogState();
+}
+
+class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
+  late final TextEditingController _controller;
+  String? _validationError;
+  Object? _saveError;
+  bool _isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialGoal != null
+          ? formatCommaInt(widget.initialGoal!)
+          : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveGoal(int? value) async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _saveError = null;
+      _validationError = null;
+    });
+    try {
+      await ref.read(profileRepositoryProvider).update({'step_goal': value});
+      ref.invalidate(profileProvider);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (e) {
+      debugPrint('Failed to save step goal: ${e.runtimeType}');
+      if (!mounted) return;
+      setState(() {
+        _isSaving = false;
+        _saveError = e;
+      });
+    }
+  }
+
+  void _onSave() {
+    final parsed = parseStepsInput(_controller.text);
+    if (parsed == null ||
+        parsed < ProfileLimits.stepGoalMin ||
+        parsed > ProfileLimits.stepGoalMax) {
+      setState(() {
+        _validationError = 'Enter a step goal from 1 to 100,000.';
+        _saveError = null;
+      });
+      return;
+    }
+    _saveGoal(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSaving,
+      child: AlertDialog(
+        backgroundColor: AppColors.surfaceContainerHigh,
+        scrollable: true,
+        title: const Text('Step goal'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _controller,
+              enabled: !_isSaving,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _onSave(),
+              decoration: const InputDecoration(
+                labelText: 'Daily steps',
+                hintText: 'For example, 10,000',
+              ),
+              onChanged: (_) {
+                if (_validationError != null) {
+                  setState(() => _validationError = null);
+                }
+              },
+            ),
+            if (_validationError != null) ...[
+              const SizedBox(height: 8),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _validationError!,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: AppColors.error,
+                  ),
+                ),
+              ),
+            ],
+            if (_saveError != null) ...[
+              const SizedBox(height: 12),
+              ErrorBanner(userMessageFor(_saveError!)),
+            ],
+          ],
+        ),
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
+        actions: [
+          if (widget.initialGoal != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: AppColors.onSurfaceVariant,
+              ),
+              onPressed: _isSaving ? null : () => _saveGoal(null),
+              child: const Text('Remove goal'),
+            ),
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: AppColors.primary,
+            ),
+            onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
+            ),
+            onPressed: _isSaving ? null : _onSave,
+            child: _isSaving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: AppColors.onPrimary,
+                    ),
+                  )
+                : const Text('Save'),
+          ),
         ],
       ),
     );

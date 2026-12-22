@@ -1,5 +1,6 @@
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
@@ -491,6 +492,41 @@ void main() {
         );
         expect(
           contrastRatio(effectiveUnselected, navSurface),
+          greaterThanOrEqualTo(4.5),
+        );
+      },
+    );
+
+    testWidgets(
+      'KineticBottomNav orangeStyle meets >=4.5:1 text and >=3.0:1 pill icon contrast',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OrangeTheme.data,
+            home: const Scaffold(
+              bottomNavigationBar: KineticBottomNav(
+                currentIndex: 4,
+                orangeStyle: true,
+              ),
+            ),
+          ),
+        );
+
+        final navBar = tester.widget<BottomNavigationBar>(
+          find.byType(BottomNavigationBar),
+        );
+        expect(navBar.selectedItemColor, OrangeColors.text);
+        expect(navBar.unselectedItemColor, OrangeColors.textSecondary);
+        expect(
+          contrastRatio(OrangeColors.text, OrangeColors.navBar),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(OrangeColors.textSecondary, OrangeColors.navBar),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(OrangeColors.accent, OrangeColors.raised),
           greaterThanOrEqualTo(4.5),
         );
       },

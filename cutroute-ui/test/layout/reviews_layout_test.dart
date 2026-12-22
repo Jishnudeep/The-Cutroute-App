@@ -40,7 +40,10 @@ void main() {
         tester,
       ) async {
         final repo = _MockReviewRepository();
-        when(() => repo.list(days: 7)).thenAnswer(
+        when(() => repo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
+        when(() => repo.list(days: 30)).thenAnswer(
           (_) async => [
             longReview,
             Review(
@@ -104,7 +107,10 @@ void main() {
 
       testWidgets('empty state holds at ${scale}x text', (tester) async {
         final repo = _MockReviewRepository();
-        when(() => repo.list(days: 7)).thenAnswer((_) async => []);
+        when(() => repo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
+        when(() => repo.list(days: 30)).thenAnswer((_) async => []);
 
         await pumpAtScale(
           tester,
@@ -126,7 +132,10 @@ void main() {
         tester,
       ) async {
         final repo = _MockReviewRepository();
-        when(() => repo.list(days: 7)).thenAnswer((_) async => []);
+        when(() => repo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
+        when(() => repo.list(days: 30)).thenAnswer((_) async => []);
 
         await pumpAtScale(
           tester,
@@ -159,7 +168,10 @@ void main() {
     for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets('long review holds at ${scale}x text', (tester) async {
         final repo = _MockReviewRepository();
-        when(() => repo.list(days: 7)).thenAnswer((_) async => [longReview]);
+        when(() => repo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
+        when(() => repo.list(days: 30)).thenAnswer((_) async => [longReview]);
 
         await pumpAtScale(
           tester,

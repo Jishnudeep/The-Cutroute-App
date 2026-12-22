@@ -42,3 +42,17 @@ class Review {
     );
   }
 }
+
+class ReviewQuota {
+  final int dailyLimit;
+  final int remaining;
+
+  const ReviewQuota({required this.dailyLimit, required this.remaining});
+
+  factory ReviewQuota.fromJson(Map<String, dynamic> json) {
+    return ReviewQuota(
+      dailyLimit: (json['daily_limit'] as num).toInt(),
+      remaining: (json['remaining'] as num).toInt(),
+    );
+  }
+}

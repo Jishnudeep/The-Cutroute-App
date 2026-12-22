@@ -497,6 +497,19 @@ class _TotalsSection extends StatelessWidget {
               ],
             ),
           ),
+        if (formatFiberSummaryLine(consumed) case final fiberLine?) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              fiberLine,
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

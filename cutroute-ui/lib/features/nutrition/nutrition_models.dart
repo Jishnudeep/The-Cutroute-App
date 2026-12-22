@@ -305,6 +305,8 @@ class MealConsumed {
   final double carbsG;
   final double fatG;
   final double fiberG;
+  final int? mealCount;
+  final int? fiberMealCount;
 
   const MealConsumed({
     required this.calories,
@@ -312,6 +314,8 @@ class MealConsumed {
     required this.carbsG,
     required this.fatG,
     required this.fiberG,
+    this.mealCount,
+    this.fiberMealCount,
   });
 
   factory MealConsumed.fromJson(Map<String, dynamic> json) {
@@ -321,6 +325,8 @@ class MealConsumed {
       carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0.0,
       fatG: (json['fat_g'] as num?)?.toDouble() ?? 0.0,
       fiberG: (json['fiber_g'] as num?)?.toDouble() ?? 0.0,
+      mealCount: (json['meal_count'] as num?)?.toInt(),
+      fiberMealCount: (json['fiber_meal_count'] as num?)?.toInt(),
     );
   }
 }
