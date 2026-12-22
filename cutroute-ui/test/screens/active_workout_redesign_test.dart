@@ -14,6 +14,7 @@ import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
+import 'package:cutroute/features/workouts/rest_timer.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
@@ -405,10 +406,16 @@ void main() {
     testWidgets(
       'Graphs opens lift detail and returning keeps exercise, set, weight, reps, and running rest timer',
       (tester) async {
+        var clock = today;
         final container = ProviderContainer(
           overrides: [
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
-            liftsClockProvider.overrideWithValue(() => today),
+            liftsClockProvider.overrideWithValue(() => clock),
+            restTimerProvider.overrideWith((ref) {
+              final timer = RestTimer(now: () => clock, onHaptic: () {});
+              ref.onDispose(timer.dispose);
+              return timer;
+            }),
             liftRepositoryProvider.overrideWithValue(
               _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
             ),
@@ -464,11 +471,13 @@ void main() {
             .value!
             .rest
             .remainingSeconds;
+        expect(beforeRest, 60);
 
         await tester.tap(find.text('Graphs'));
         await tester.pumpAndSettle();
         expect(find.byType(LiftDetailScreen), findsOneWidget);
 
+        clock = clock.add(const Duration(seconds: 2));
         await tester.pump(const Duration(seconds: 2));
         await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
@@ -483,7 +492,8 @@ void main() {
             .value!
             .rest
             .remainingSeconds;
-        expect(afterRest, lessThan(beforeRest));
+        expect(afterRest, 58);
+        expect(find.text('0:58'), findsOneWidget);
 
         container.read(activeWorkoutControllerProvider.notifier).skipRest();
         await tester.pumpWidget(const SizedBox());

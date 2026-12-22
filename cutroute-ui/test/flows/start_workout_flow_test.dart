@@ -14,6 +14,7 @@ import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import '../test_utils/fake_lift_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
@@ -109,7 +110,7 @@ void main() {
 
     late GoRouter router;
 
-    Widget buildApp({String initialLocation = '/workouts'}) {
+    Widget buildApp({String initialLocation = '/workouts', DateTime? now}) {
       router = GoRouter(
         initialLocation: initialLocation,
         routes: [
@@ -135,6 +136,7 @@ void main() {
           routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
           liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+          if (now != null) workoutsClockProvider.overrideWithValue(() => now),
         ],
         child: MaterialApp.router(routerConfig: router),
       );
@@ -1118,9 +1120,8 @@ void main() {
     testWidgets(
       'finishing a workout marks today on the Workouts calendar after leaving feedback',
       (tester) async {
-        final today = DateTime.now();
-        final localDate =
-            '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+        final today = DateTime(2026, 12, 15, 18, 0);
+        const localDate = '2026-12-15';
         final session = WorkoutSession(
           id: 'sess-cal',
           routineId: 'r-push',
@@ -1161,7 +1162,7 @@ void main() {
           return finishResult;
         });
 
-        await tester.pumpWidget(buildApp());
+        await tester.pumpWidget(buildApp(now: today));
         await tester.pumpAndSettle();
 
         expect(
