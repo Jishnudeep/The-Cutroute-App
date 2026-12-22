@@ -95,6 +95,7 @@ async def get_routines(
         .select("*")
         .eq("user_id", user_id)
         .eq("is_archived", False)
+        .order("created_at")
         .execute()
     )
     routines = r_res.data or []

@@ -202,3 +202,34 @@ async def test_delete_routine_missing_another_user_and_second_delete_return_404(
     r_second = await client.delete(f"/api/routines/{routine_id}")
     assert r_second.status_code == 404
     assert r_second.json()["detail"] == "Routine not found"
+
+
+@pytest.mark.asyncio
+async def test_get_routines_ordered_by_created_at_oldest_first(client, fake_db):
+    fake_db.table("routines").insert([
+        {
+            "id": "r-newest",
+            "user_id": "user-a",
+            "name": "Legs",
+            "is_archived": False,
+            "created_at": "2026-01-03T10:00:00+00:00",
+        },
+        {
+            "id": "r-oldest",
+            "user_id": "user-a",
+            "name": "Push",
+            "is_archived": False,
+            "created_at": "2026-01-01T10:00:00+00:00",
+        },
+        {
+            "id": "r-middle",
+            "user_id": "user-a",
+            "name": "Pull",
+            "is_archived": False,
+            "created_at": "2026-01-02T10:00:00+00:00",
+        },
+    ])
+
+    res = await client.get("/api/routines")
+    assert res.status_code == 200
+    assert [r["id"] for r in res.json()] == ["r-oldest", "r-middle", "r-newest"]

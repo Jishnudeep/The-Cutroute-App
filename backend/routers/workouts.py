@@ -13,6 +13,7 @@ from backend.schemas.workouts import (
     MuscleRecoveryStateOut,
     SetIn,
     SetOut,
+    WorkoutDetailOut,
     WorkoutSessionOut,
     WorkoutStart,
 )
@@ -23,25 +24,16 @@ from backend.services.recovery_service import (
     calculate_recovery,
     get_rpe_descriptor,
 )
+from backend.services.workout_service import (
+    compute_duration_minutes,
+    fetch_routine_names,
+    get_workout_detail,
+    parse_datetime,
+)
 
 logger = logging.getLogger("cutroute.workouts")
 
 router = APIRouter(prefix="/api/workouts", tags=["workouts"])
-
-
-def parse_datetime(dt_str: str) -> datetime:
-    """Parse datetime string to a timezone-aware UTC datetime."""
-    clean_str = dt_str.replace("Z", "+00:00")
-    try:
-        dt = datetime.fromisoformat(clean_str)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        else:
-            dt = dt.astimezone(timezone.utc)
-        return dt
-    except Exception as e:
-        logger.error("Failed to parse datetime '%s': %s", dt_str, str(e))
-        raise ValueError(f"Invalid datetime format: {dt_str}") from e
 
 
 @router.post("/start", response_model=WorkoutSessionOut)
@@ -377,6 +369,7 @@ async def get_workout_calendar(
         supabase_client.table("workout_sessions")
         .select("local_date")
         .eq("user_id", user_id)
+        .eq("status", "completed")
         .gte("local_date", first_date.isoformat())
         .lte("local_date", last_date.isoformat())
         .execute()
@@ -403,11 +396,15 @@ async def get_workout_history(
         .execute()
     )
     data = res.data or []
+    routine_names = await fetch_routine_names(
+        supabase_client, user_id, [item.get("routine_id") for item in data]
+    )
     for item in data:
-        st = parse_datetime(str(item["start_time"]))
-        if item.get("end_time"):
-            et = parse_datetime(str(item["end_time"]))
-            item["duration_minutes"] = max(0, round((et - st).total_seconds() / 60))
+        rid = item.get("routine_id")
+        item["routine_name"] = routine_names.get(str(rid)) if rid else None
+        item["duration_minutes"] = compute_duration_minutes(
+            item["start_time"], item.get("end_time")
+        )
         item["sets"] = []
     return data
 
@@ -576,3 +573,15 @@ async def get_muscle_recovery(
             ))
 
     return response_list
+
+
+@router.get("/{id}", response_model=WorkoutDetailOut)
+async def get_workout(
+    id: str,
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    detail = await get_workout_detail(supabase_client, current_user["user_id"], id)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workout not found")
+    return detail

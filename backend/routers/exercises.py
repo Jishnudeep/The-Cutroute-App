@@ -4,7 +4,14 @@ from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.exercises import ExerciseCreate, ExerciseOut, ExerciseUpdate
 from backend.schemas.workouts import PreviousOut, PreviousSetOut
 from backend.services.exercise_names import name_key
-from backend.services.workout_stats import HistoryPoint, estimate_1rm, mark_prs, session_volume
+from backend.services.workout_service import MAX_QUERY_ROWS, parse_datetime, sort_sets_logged
+from backend.services.workout_stats import (
+    HistoryPoint,
+    HistorySetOut,
+    estimate_1rm,
+    mark_prs,
+    session_volume,
+)
 
 router = APIRouter(prefix="/api/exercises", tags=["exercises"])
 
@@ -85,6 +92,7 @@ async def get_exercise_previous(
         .select("*")
         .eq("user_id", user_id)
         .eq("exercise_id", exercise_id)
+        .order("logged_at", desc=True)
         .execute()
     )
     if not sets_res.data:
@@ -108,8 +116,9 @@ async def get_exercise_previous(
         return None
 
     newest_sess = sess_res.data[0]
-    matched_sets = [s for s in sets_res.data if s.get("session_id") == newest_sess["id"]]
-    matched_sets.sort(key=lambda s: s.get("set_number", 0))
+    matched_sets = sort_sets_logged(
+        [s for s in sets_res.data if s.get("session_id") == newest_sess["id"]]
+    )
 
     return PreviousOut(
         local_date=str(newest_sess["local_date"]),
@@ -127,7 +136,7 @@ async def get_exercise_previous(
 @router.get("/{exercise_id}/history", response_model=list[HistoryPoint])
 async def get_exercise_history(
     exercise_id: str,
-    limit: int = Query(20, ge=1, le=100),
+    limit: int = Query(20, ge=1, le=500),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
@@ -141,13 +150,16 @@ async def get_exercise_history(
         .select("*")
         .eq("user_id", user_id)
         .eq("exercise_id", exercise_id)
+        .order("logged_at", desc=True)
         .execute()
     )
-    if not sets_res.data:
+    rows = sets_res.data or []
+    if not rows:
         return []
+    cap_hit = len(rows) >= MAX_QUERY_ROWS
 
     sets_by_sess: dict[str, list[dict]] = {}
-    for s in sets_res.data:
+    for s in rows:
         sid = s.get("session_id")
         if sid:
             sets_by_sess.setdefault(sid, []).append(s)
@@ -159,16 +171,23 @@ async def get_exercise_history(
         .eq("user_id", user_id)
         .eq("status", "completed")
         .in_("id", session_ids)
-        .order("local_date")
+        .order("start_time")
         .execute()
     )
     if not sess_res.data:
         return []
 
+    sessions = sorted(
+        sess_res.data,
+        key=lambda sess: parse_datetime(str(sess["start_time"])).timestamp(),
+    )
+    if cap_hit and sessions:
+        sessions = sessions[1:]
+
     points: list[HistoryPoint] = []
-    for sess in sess_res.data:
+    for sess in sessions:
         sid = sess["id"]
-        sess_sets = sets_by_sess.get(sid, [])
+        sess_sets = sort_sets_logged(sets_by_sess.get(sid, []))
         if not sess_sets:
             continue
         top_weight = max((float(s.get("weight_kg") or 0.0) for s in sess_sets), default=0.0)
@@ -176,12 +195,21 @@ async def get_exercise_history(
         est_1rm = max((estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0)) for s in sess_sets), default=0.0)
         vol = session_volume(sess_sets)
         points.append(HistoryPoint(
+            session_id=str(sid),
             local_date=str(sess["local_date"]),
             top_weight_kg=top_weight,
             top_reps=top_reps,
             est_1rm_kg=est_1rm,
             volume_kg=vol,
             is_pr=False,
+            sets=[
+                HistorySetOut(
+                    set_number=s.get("set_number", 0),
+                    reps=int(s.get("reps") or 0),
+                    weight_kg=float(s.get("weight_kg") or 0.0),
+                )
+                for s in sess_sets
+            ],
         ))
 
     points_with_prs = mark_prs(points)

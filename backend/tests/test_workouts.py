@@ -45,11 +45,12 @@ async def test_calendar_month_filters_by_local_date(client, fake_db):
         "timezone": "Asia/Kolkata",
     })
 
-    # Start workout on 2026-01-31T18:30:00Z -> local_date 2026-02-01
-    await client.post("/api/workouts/start", json={
+    # Start and finish workout on 2026-01-31T18:30:00Z -> local_date 2026-02-01
+    sess = await client.post("/api/workouts/start", json={
         "client_id": "cid-cal-1",
         "start_time": "2026-01-31T18:30:00Z",
     })
+    await client.put(f"/api/workouts/{sess.json()['id']}/finish")
 
     # February calendar includes 2026-02-01
     cal_feb = await client.get("/api/workouts/calendar?month=2026-02")
@@ -336,10 +337,14 @@ async def test_exercise_history_with_prs_and_limits(client, fake_db):
     assert hist_res.status_code == 200
     points = hist_res.json()
     assert len(points) == 3
+    assert points[0]["session_id"] == "sess-h1"
     assert points[0]["local_date"] == "2026-01-01"
-    assert points[0]["is_pr"] is True
+    assert points[0]["is_pr"] is False
+    assert points[0]["sets"] == [{"set_number": 1, "reps": 1, "weight_kg": 100.0}]
+    assert points[1]["session_id"] == "sess-h2"
     assert points[1]["local_date"] == "2026-01-05"
     assert points[1]["is_pr"] is False
+    assert points[2]["session_id"] == "sess-h3"
     assert points[2]["local_date"] == "2026-01-10"
     assert points[2]["is_pr"] is True
     assert points[2]["est_1rm_kg"] == 116.67
@@ -430,9 +435,11 @@ async def test_workout_calendar_uses_stored_local_dates_regardless_of_utc_clock(
     monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 3, 31, 20, 0, 0, tzinfo=timezone.utc))
 
     # Session at 2026-02-28T20:00:00Z -> local_date 2026-03-01
-    await client.post("/api/workouts/start", json={"client_id": "cid-cal-mar", "start_time": "2026-02-28T20:00:00Z"})
+    s_mar = await client.post("/api/workouts/start", json={"client_id": "cid-cal-mar", "start_time": "2026-02-28T20:00:00Z"})
+    await client.put(f"/api/workouts/{s_mar.json()['id']}/finish")
     # Session at 2026-03-31T20:00:00Z -> local_date 2026-04-01
-    await client.post("/api/workouts/start", json={"client_id": "cid-cal-apr", "start_time": "2026-03-31T20:00:00Z"})
+    s_apr = await client.post("/api/workouts/start", json={"client_id": "cid-cal-apr", "start_time": "2026-03-31T20:00:00Z"})
+    await client.put(f"/api/workouts/{s_apr.json()['id']}/finish")
 
     cal_mar = await client.get("/api/workouts/calendar?month=2026-03")
     assert cal_mar.status_code == 200
@@ -763,3 +770,381 @@ async def test_log_set_after_finish_rounded_weight_matches_and_different_weight_
         },
     )
     assert res_diff.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_workout_calendar_counts_completed_sessions_only(client, fake_db):
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "cal-comp",
+            "user_id": "user-a",
+            "start_time": "2026-03-05T10:00:00Z",
+            "end_time": "2026-03-05T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-03-05",
+        },
+        {
+            "id": "cal-cancel",
+            "user_id": "user-a",
+            "start_time": "2026-03-06T10:00:00Z",
+            "status": "cancelled",
+            "local_date": "2026-03-06",
+        },
+        {
+            "id": "cal-prog",
+            "user_id": "user-a",
+            "start_time": "2026-03-07T10:00:00Z",
+            "status": "in_progress",
+            "local_date": "2026-03-07",
+        },
+    ])
+
+    res = await client.get("/api/workouts/calendar?month=2026-03")
+    assert res.status_code == 200
+    assert res.json()["dates"] == ["2026-03-05"]
+
+
+@pytest.mark.asyncio
+async def test_workout_detail_full_shape_and_set_ordering(client, fake_db, caplog):
+    import logging
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    fake_db.table("routines").insert({
+        "id": "rt-push",
+        "user_id": "user-a",
+        "name": "Push Day A",
+    })
+    fake_db.table("exercises").insert([
+        {"id": "ex-bench", "user_id": "user-a", "name": "Bench press", "name_key": "bench press", "muscle_group": "chest"},
+        {"id": "ex-row", "user_id": "user-a", "name": "Barbell row", "name_key": "barbell row", "muscle_group": "back"},
+    ])
+    # Earlier completed session so ex-bench can be a record, ex-row is first time
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "sess-prev",
+            "user_id": "user-a",
+            "routine_id": "rt-push",
+            "start_time": "2026-12-10T10:00:00Z",
+            "end_time": "2026-12-10T10:45:00Z",
+            "status": "completed",
+            "local_date": "2026-12-10",
+        },
+        {
+            "id": "sess-det",
+            "user_id": "user-a",
+            "routine_id": "rt-push",
+            "start_time": "2026-12-15T10:00:00Z",
+            "end_time": "2026-12-15T11:02:00Z",
+            "status": "completed",
+            "local_date": "2026-12-15",
+        },
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {"id": "sp-1", "user_id": "user-a", "session_id": "sess-prev", "exercise_id": "ex-bench", "exercise_name": "Bench press", "set_number": 1, "reps": 8, "weight_kg": 70.0, "completed": True, "logged_at": "2026-12-10T10:10:00Z"},
+        # Inserted out of order; include one row without logged_at (should sort last)
+        {"id": "sd-nola", "user_id": "user-a", "session_id": "sess-det", "exercise_id": "ex-row", "exercise_name": "Barbell row", "set_number": 2, "reps": 10, "weight_kg": 60.0, "completed": True, "logged_at": None},
+        {"id": "sd-2", "user_id": "user-a", "session_id": "sess-det", "exercise_id": "ex-row", "exercise_name": "Barbell row", "set_number": 1, "reps": 10, "weight_kg": 60.0, "completed": True, "logged_at": "2026-12-15T10:20:00Z"},
+        {"id": "sd-1b", "user_id": "user-a", "session_id": "sess-det", "exercise_id": "ex-bench", "exercise_name": "Bench press", "set_number": 2, "reps": 8, "weight_kg": 80.0, "completed": True, "logged_at": "2026-12-15T10:10:00Z"},
+        {"id": "sd-1a", "user_id": "user-a", "session_id": "sess-det", "exercise_id": "ex-bench", "exercise_name": "Bench press", "set_number": 1, "reps": 8, "weight_kg": 80.0, "completed": True, "logged_at": "2026-12-15T10:10:00Z"},
+    ])
+    secret_note = "PRIVATE-SENTINEL-SHOULDER-TWINGE-9876"
+    fake_db.table("workout_feedback").insert({
+        "id": "fb-det",
+        "session_id": "sess-det",
+        "user_id": "user-a",
+        "rpe": 8,
+        "rpe_descriptor": "Very Hard",
+        "private_note": secret_note,
+        "affected_muscle_groups": ["chest", "back"],
+    })
+
+    with caplog.at_level(logging.DEBUG):
+        res = await client.get("/api/workouts/sess-det")
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["id"] == "sess-det"
+    assert body["routine_id"] == "rt-push"
+    assert body["routine_name"] == "Push Day A"
+    assert body["status"] == "completed"
+    assert body["local_date"] == "2026-12-15"
+    assert body["duration_minutes"] == 62
+    assert body["effort"] == 8
+    assert body["effort_label"] == "Very Hard"
+    assert body["private_note"] == secret_note
+    assert body["record_exercise_ids"] == ["ex-bench"]
+    assert [s["id"] for s in body["sets"]] == ["sd-1a", "sd-1b", "sd-2", "sd-nola"]
+    assert secret_note not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_get_workout_detail_no_feedback_and_routine_edge_cases(client, fake_db):
+    fake_db.table("routines").insert({
+        "id": "rt-other",
+        "user_id": "user-b",
+        "name": "Secret User B Routine",
+    })
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "sess-no-rt",
+            "user_id": "user-a",
+            "routine_id": None,
+            "start_time": "2026-12-15T10:00:00Z",
+            "end_time": "2026-12-15T10:30:00Z",
+            "status": "completed",
+            "local_date": "2026-12-15",
+        },
+        {
+            "id": "sess-del-rt",
+            "user_id": "user-a",
+            "routine_id": "rt-deleted",
+            "start_time": "2026-12-16T10:00:00Z",
+            "end_time": "2026-12-16T10:30:00Z",
+            "status": "completed",
+            "local_date": "2026-12-16",
+        },
+        {
+            "id": "sess-other-rt",
+            "user_id": "user-a",
+            "routine_id": "rt-other",
+            "start_time": "2026-12-17T10:00:00Z",
+            "end_time": "2026-12-17T10:30:00Z",
+            "status": "completed",
+            "local_date": "2026-12-17",
+        },
+    ])
+
+    for sid in ("sess-no-rt", "sess-del-rt", "sess-other-rt"):
+        res = await client.get(f"/api/workouts/{sid}")
+        assert res.status_code == 200
+        body = res.json()
+        assert body["routine_name"] is None
+        assert body["effort"] is None
+        assert body["effort_label"] is None
+        assert body["private_note"] is None
+        assert body["record_exercise_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_get_workout_detail_owner_only_and_hides_other_users_rows(client, as_user, fake_db):
+    fake_db.table("workout_sessions").insert({
+        "id": "sess-a-only",
+        "user_id": "user-a",
+        "start_time": "2026-12-15T10:00:00Z",
+        "end_time": "2026-12-15T10:30:00Z",
+        "status": "completed",
+        "local_date": "2026-12-15",
+    })
+    # Another user's set and feedback attached to the same session_id must never appear
+    fake_db.table("workout_sets_logged").insert({
+        "id": "set-b-leak",
+        "user_id": "user-b",
+        "session_id": "sess-a-only",
+        "exercise_id": "ex-b",
+        "exercise_name": "User B Lift",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 100.0,
+    })
+    fake_db.table("workout_feedback").insert({
+        "id": "fb-b-leak",
+        "session_id": "sess-a-only",
+        "user_id": "user-b",
+        "rpe": 9,
+        "rpe_descriptor": "Max Effort",
+        "private_note": "User B private note",
+    })
+
+    as_user("user-a")
+    res_a = await client.get("/api/workouts/sess-a-only")
+    assert res_a.status_code == 200
+    body_a = res_a.json()
+    assert body_a["sets"] == []
+    assert body_a["effort"] is None
+    assert body_a["effort_label"] is None
+    assert body_a["private_note"] is None
+
+    # Unknown id and another user's id return identical 404
+    res_missing = await client.get("/api/workouts/does-not-exist")
+    assert res_missing.status_code == 404
+    assert res_missing.json()["detail"] == "Workout not found"
+
+    as_user("user-b")
+    res_other = await client.get("/api/workouts/sess-a-only")
+    assert res_other.status_code == 404
+    assert res_other.json()["detail"] == "Workout not found"
+
+
+@pytest.mark.asyncio
+async def test_get_workout_detail_record_rules(client, fake_db):
+    def add_session(sid: str, start: str, status: str, sets: list[tuple[str, str, int, float]]):
+        fake_db.table("workout_sessions").insert({
+            "id": sid,
+            "user_id": "user-a",
+            "start_time": start,
+            "end_time": start if status == "completed" else None,
+            "status": status,
+            "local_date": start[:10],
+        })
+        for i, (ex_id, ex_name, reps, wt) in enumerate(sets, start=1):
+            fake_db.table("workout_sets_logged").insert({
+                "id": f"{sid}-{i}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": ex_id,
+                "exercise_name": ex_name,
+                "set_number": i,
+                "reps": reps,
+                "weight_kg": wt,
+                "completed": True,
+                "logged_at": start,
+            })
+
+    # Cancelled session before s1 must be ignored
+    add_session("s-cancel", "2026-12-01T10:00:00Z", "cancelled", [("ex-1", "Bench", 5, 50.0)])
+    # s1: first completed -> no records (even for 0 kg exercise)
+    add_session("s1", "2026-12-02T10:00:00Z", "completed", [("ex-1", "Bench", 5, 100.0), ("ex-bw", "Pull up", 10, 0.0)])
+    # s2: ex-1 beaten (105x5), ex-bw equalled (0kg x 12 -> both 1RM 0.0)
+    add_session("s2", "2026-12-03T10:00:00Z", "completed", [("ex-1", "Bench", 5, 105.0), ("ex-bw", "Pull up", 12, 0.0)])
+    # s3: ex-1 equalled, ex-bw beaten with 5kg added
+    add_session("s3", "2026-12-04T10:00:00Z", "completed", [("ex-1", "Bench", 5, 105.0), ("ex-bw", "Pull up", 10, 5.0)])
+    # s4: ex-1 lower, ex-bw even higher (must not erase s2/s3 records)
+    add_session("s4", "2026-12-05T10:00:00Z", "completed", [("ex-1", "Bench", 5, 90.0), ("ex-bw", "Pull up", 10, 10.0)])
+    # s-prog: in_progress beating everything -> no records
+    add_session("s-prog", "2026-12-06T10:00:00Z", "in_progress", [("ex-1", "Bench", 5, 200.0)])
+
+    assert (await client.get("/api/workouts/s1")).json()["record_exercise_ids"] == []
+    assert (await client.get("/api/workouts/s2")).json()["record_exercise_ids"] == ["ex-1"]
+    assert (await client.get("/api/workouts/s3")).json()["record_exercise_ids"] == ["ex-bw"]
+    assert (await client.get("/api/workouts/s4")).json()["record_exercise_ids"] == ["ex-bw"]
+    assert (await client.get("/api/workouts/s-cancel")).json()["record_exercise_ids"] == []
+    assert (await client.get("/api/workouts/s-prog")).json()["record_exercise_ids"] == []
+
+
+@pytest.mark.asyncio
+async def test_workout_detail_route_does_not_shadow_static_routes(client, fake_db):
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    assert (await client.get("/api/workouts/active")).status_code == 200
+    assert (await client.get("/api/workouts/calendar?month=2026-12")).status_code == 200
+    assert (await client.get("/api/workouts/history")).status_code == 200
+    assert (await client.get("/api/workouts/recovery")).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_workout_history_includes_routine_names_in_single_query(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 12, 15, 12, 0, 0, tzinfo=timezone.utc))
+    fake_db.table("routines").insert([
+        {"id": "rt-1", "user_id": "user-a", "name": "Push"},
+        {"id": "rt-2", "user_id": "user-a", "name": "Pull"},
+        {"id": "rt-other", "user_id": "user-b", "name": "Not Yours"},
+    ])
+    fake_db.table("workout_sessions").insert([
+        {"id": "h1", "user_id": "user-a", "routine_id": "rt-1", "start_time": "2026-12-15T10:00:00Z", "end_time": "2026-12-15T11:00:00Z", "status": "completed", "local_date": "2026-12-15"},
+        {"id": "h2", "user_id": "user-a", "routine_id": "rt-2", "start_time": "2026-12-14T10:00:00Z", "end_time": "2026-12-14T11:00:00Z", "status": "completed", "local_date": "2026-12-14"},
+        {"id": "h3", "user_id": "user-a", "routine_id": "rt-gone", "start_time": "2026-12-13T10:00:00Z", "status": "completed", "local_date": "2026-12-13"},
+        {"id": "h4", "user_id": "user-a", "routine_id": "rt-other", "start_time": "2026-12-12T10:00:00Z", "status": "completed", "local_date": "2026-12-12"},
+        {"id": "h5", "user_id": "user-a", "routine_id": None, "start_time": "2026-12-11T10:00:00Z", "status": "completed", "local_date": "2026-12-11"},
+    ])
+    fake_db.select_history.clear()
+
+    res = await client.get("/api/workouts/history?days=30")
+    assert res.status_code == 200
+    by_id = {r["id"]: r["routine_name"] for r in res.json()}
+    assert by_id == {
+        "h1": "Push",
+        "h2": "Pull",
+        "h3": None,
+        "h4": None,
+        "h5": None,
+    }
+    routine_queries = [q for q in fake_db.select_history if q[0] == "routines"]
+    assert len(routine_queries) == 1
+
+
+@pytest.mark.asyncio
+async def test_exercise_history_same_day_order_set_order_and_limit_500(client, fake_db):
+    fake_db.table("exercises").insert({
+        "id": "ex-sq", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads",
+    })
+    fake_db.table("workout_sessions").insert([
+        {"id": "s-pm", "user_id": "user-a", "start_time": "2026-12-15T18:00:00Z", "status": "completed", "local_date": "2026-12-15"},
+        {"id": "s-am", "user_id": "user-a", "start_time": "2026-12-15T08:00:00Z", "status": "completed", "local_date": "2026-12-15"},
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {"id": "sa-2", "user_id": "user-a", "session_id": "s-am", "exercise_id": "ex-sq", "exercise_name": "Squat", "set_number": 2, "reps": 5, "weight_kg": 100.0, "logged_at": "2026-12-15T08:15:00Z"},
+        {"id": "sa-1", "user_id": "user-a", "session_id": "s-am", "exercise_id": "ex-sq", "exercise_name": "Squat", "set_number": 1, "reps": 5, "weight_kg": 95.0, "logged_at": "2026-12-15T08:10:00Z"},
+        {"id": "sp-1", "user_id": "user-a", "session_id": "s-pm", "exercise_id": "ex-sq", "exercise_name": "Squat", "set_number": 1, "reps": 5, "weight_kg": 110.0, "logged_at": "2026-12-15T18:10:00Z"},
+    ])
+
+    res = await client.get("/api/exercises/ex-sq/history?limit=500")
+    assert res.status_code == 200
+    pts = res.json()
+    assert [p["session_id"] for p in pts] == ["s-am", "s-pm"]
+    assert [p["is_pr"] for p in pts] == [False, True]
+    assert pts[0]["sets"] == [
+        {"set_number": 1, "reps": 5, "weight_kg": 95.0},
+        {"set_number": 2, "reps": 5, "weight_kg": 100.0},
+    ]
+
+    assert (await client.get("/api/exercises/ex-sq/history?limit=501")).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_exercise_history_and_previous_over_1000_sets(client, fake_db):
+    from datetime import timedelta
+
+    fake_db.table("exercises").insert({
+        "id": "ex-many", "user_id": "user-a", "name": "Bench", "name_key": "bench", "muscle_group": "chest",
+    })
+    base = datetime(2025, 1, 1, 10, 0, 0, tzinfo=timezone.utc)
+    sessions = []
+    sets = []
+    # 335 sessions * 3 sets = 1005 sets (> 1000 row cap)
+    for i in range(335):
+        sid = f"many-{i:03d}"
+        dt = base + timedelta(days=i)
+        sessions.append({
+            "id": sid,
+            "user_id": "user-a",
+            "start_time": dt.isoformat(),
+            "end_time": (dt + timedelta(hours=1)).isoformat(),
+            "status": "completed",
+            "local_date": dt.date().isoformat(),
+        })
+        for s_num in range(1, 4):
+            sets.append({
+                "id": f"{sid}-s{s_num}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": "ex-many",
+                "exercise_name": "Bench",
+                "set_number": s_num,
+                "reps": 8,
+                "weight_kg": 50.0 + i * 0.5,
+                "completed": True,
+                "logged_at": (dt + timedelta(minutes=s_num)).isoformat(),
+            })
+    fake_db.table("workout_sessions").insert(sessions)
+    fake_db.table("workout_sets_logged").insert(sets)
+
+    # /history with limit=500 must include the newest session (many-334),
+    # drop the partially-returned oldest session (many-001 only gets 1 set out of 1000 rows),
+    # and every returned session must have all 3 sets.
+    hist_res = await client.get("/api/exercises/ex-many/history?limit=500")
+    assert hist_res.status_code == 200
+    pts = hist_res.json()
+    assert pts[-1]["session_id"] == "many-334"
+    assert pts[0]["session_id"] == "many-002"
+    assert all(len(p["sets"]) == 3 for p in pts)
+
+    # /previous must also return the newest session (many-334)
+    prev_res = await client.get("/api/exercises/ex-many/previous")
+    assert prev_res.status_code == 200
+    prev = prev_res.json()
+    assert prev["local_date"] == (base + timedelta(days=334)).date().isoformat()
+    assert len(prev["sets"]) == 3
+    assert prev["sets"][0]["weight_kg"] == 50.0 + 334 * 0.5
