@@ -8,7 +8,9 @@ import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -545,6 +547,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
         ],
       );
       await container
@@ -594,7 +597,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
@@ -677,7 +680,7 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        expect(find.text('Last time: 3 x 8 at 62.5 kg'), findsOneWidget);
+        expect(find.text('62.5 × 8'), findsNWidgets(3));
         expectFullyInViewport(tester, find.text('Bench Press 1'));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(0));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(1));
@@ -779,9 +782,9 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final minus15 = find.widgetWithText(TextButton, '-15s');
-        final plus15 = find.widgetWithText(TextButton, '+15s');
-        final skipBtn = find.byTooltip('Skip rest');
+        final minus15 = find.widgetWithText(TextButton, '-15 s');
+        final plus15 = find.widgetWithText(TextButton, '+15 s');
+        final skipBtn = find.widgetWithText(TextButton, 'Skip');
         expectMinTapTarget(tester, minus15, 48);
         expectMinTapTarget(tester, plus15, 48);
         expectMinTapTarget(tester, skipBtn, 48);
@@ -1010,7 +1013,12 @@ void main() {
           ),
         );
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(repo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
         await container
@@ -1053,8 +1061,8 @@ void main() {
 
         await tester.tap(find.text('Log set 1'));
         await tester.pumpAndSettle();
-        expectTap(find.widgetWithText(TextButton, '-15s'));
-        expectTap(find.widgetWithText(TextButton, '+15s'));
+        expectTap(find.widgetWithText(TextButton, '-15 s'));
+        expectTap(find.widgetWithText(TextButton, '+15 s'));
         expectTap(find.byTooltip('Skip rest'));
         container.read(activeWorkoutControllerProvider.notifier).skipRest();
         await tester.pumpWidget(const SizedBox());

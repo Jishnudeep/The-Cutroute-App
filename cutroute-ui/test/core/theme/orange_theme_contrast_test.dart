@@ -25,6 +25,11 @@ void main() {
       ),
       ('onAccent on accent', OrangeColors.onAccent, OrangeColors.accent),
       (
+        'text on onAccent (Log set button)',
+        OrangeColors.text,
+        OrangeColors.onAccent,
+      ),
+      (
         'onAccent on text (selected chip)',
         OrangeColors.onAccent,
         OrangeColors.text,

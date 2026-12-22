@@ -3,14 +3,18 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
+import '../core/widgets/metric_charts.dart';
 import '../core/widgets/number_stepper.dart';
+import '../features/lifts/lift_models.dart';
+import '../features/lifts/lift_providers.dart';
 import '../features/workouts/active_workout_controller.dart';
+import '../features/workouts/active_workout_logic.dart';
 import '../features/workouts/workout_models.dart';
 import 'workouts_routines_screen.dart' show workoutCalendarProvider;
 import 'workout_overview_sheet.dart';
@@ -57,6 +61,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 
   void _startElapsedTimer() {
     _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
       final state = ref.read(activeWorkoutControllerProvider).value;
       if (state != null) {
         setState(() {
@@ -67,9 +72,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   String _formatElapsed(Duration d) {
-    final hours = d.inHours;
-    final minutes = d.inMinutes.remainder(60);
-    final seconds = d.inSeconds.remainder(60);
+    final safe = d.isNegative ? Duration.zero : d;
+    final hours = safe.inHours;
+    final minutes = safe.inMinutes.remainder(60);
+    final seconds = safe.inSeconds.remainder(60);
     if (hours > 0) {
       return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
     }
@@ -88,13 +94,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   void _showOverview(ActiveWorkoutState state) {
-    showModalBottomSheet(
+    showOrangeModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      useSafeArea: false,
       builder: (ctx) => WorkoutOverviewSheet(
         exercises: state.exercises,
         currentIndex: state.currentIndex,
+        orangeTheme: true,
         onSelectExercise: (idx) {
           ref.read(activeWorkoutControllerProvider.notifier).jumpTo(idx);
           _scrollToCurrentChip(idx);
@@ -103,19 +110,23 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
+  void _openGraphs(String exerciseId, String exerciseName) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.push('/lifts/$exerciseId', extra: exerciseName);
+    }
+  }
+
   void _showConfirmation(BuildContext context, ActiveWorkoutState state) {
     final totalLogged = state.exercises.fold<int>(
       0,
       (sum, e) => sum + e.logged.length,
     );
 
-    showModalBottomSheet<void>(
+    showOrangeModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainer,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      useSafeArea: false,
       builder: (sheetContext) => _EndWorkoutSheet(
         totalLogged: totalLogged,
         onFinished: (finishResult) {
@@ -143,14 +154,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   /// and can be resumed from Workouts. Ask first so a stray swipe does not
   /// drop you out of the middle of a set.
   Future<void> _confirmLeave() async {
-    final leave = await showDialog<bool>(
+    final leave = await showOrangeDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainer,
-        title: Text('Leave this workout?', style: AppTypography.titleLarge),
+        backgroundColor: OrangeColors.card,
+        scrollable: true,
+        title: Text('Leave this workout?', style: OrangeTypography.screenTitle),
         content: Text(
           'It stays open and you can resume it from Workouts.',
-          style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
+          style: OrangeTypography.body,
         ),
         actionsOverflowDirection: VerticalDirection.down,
         actionsOverflowButtonSpacing: 8,
@@ -159,7 +171,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             autofocus: true,
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: AppColors.primary,
+              foregroundColor: OrangeColors.textSecondary,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Stay'),
@@ -167,8 +179,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.onPrimary,
+              backgroundColor: OrangeColors.accent,
+              foregroundColor: OrangeColors.onAccent,
+              elevation: 0,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Leave'),
@@ -207,301 +220,351 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         : "Couldn't start your workout. Please try again.";
   }
 
-  String _formatWeight(double kg) =>
-      kg == kg.roundToDouble() ? kg.toInt().toString() : kg.toString();
-
-  String _formatPrevious(PreviousSets? prev) {
-    if (prev == null || prev.sets.isEmpty) return 'No previous logs';
-    final sets = prev.sets;
-    final first = sets.first;
-    final sameWeight = sets.every((s) => s.weightKg == first.weightKg);
-    final sameReps = sets.every((s) => s.reps == first.reps);
-    if (sameWeight && sameReps) {
-      return 'Last time: ${sets.length} x ${first.reps} at ${_formatWeight(first.weightKg)} kg';
-    }
-    final maxWeight = sets
-        .map((s) => s.weightKg)
-        .reduce((a, b) => a > b ? a : b);
-    return 'Last time: ${pluralize(sets.length, 'set')} up to ${_formatWeight(maxWeight)} kg';
-  }
-
   @override
   Widget build(BuildContext context) {
     final asyncState = ref.watch(activeWorkoutControllerProvider);
 
-    return asyncState.when(
-      loading: () => Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          backgroundColor: AppColors.background,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: AppColors.onSurface),
-            tooltip: 'Close',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => _leaveScreen(context),
+    return OrangeThemeScope(
+      child: asyncState.when(
+        loading: () => Scaffold(
+          backgroundColor: OrangeColors.background,
+          appBar: AppBar(
+            backgroundColor: OrangeColors.background,
+            elevation: 0,
+            automaticallyImplyLeading: false,
+            leading: IconButton(
+              icon: const Icon(Icons.close, color: OrangeColors.text),
+              tooltip: 'Close',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: () => _leaveScreen(context),
+            ),
+          ),
+          body: const Center(
+            child: CircularProgressIndicator(color: OrangeColors.accent),
           ),
         ),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      ),
-      error: (err, _) => Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
-          backgroundColor: AppColors.background,
-          elevation: 0,
-          automaticallyImplyLeading: false,
-          leading: IconButton(
-            icon: const Icon(Icons.close, color: AppColors.onSurface),
-            tooltip: 'Close',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () => _leaveScreen(context),
+        error: (err, _) => Scaffold(
+          backgroundColor: OrangeColors.background,
+          appBar: AppBar(
+            backgroundColor: OrangeColors.background,
+            elevation: 0,
+            automaticallyImplyLeading: false,
+            leading: IconButton(
+              icon: const Icon(Icons.close, color: OrangeColors.text),
+              tooltip: 'Close',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: () => _leaveScreen(context),
+            ),
           ),
-        ),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Icon(
-                  Icons.error_outline,
-                  size: 48,
-                  color: AppColors.error,
-                ),
-                const SizedBox(height: 16),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _startErrorMessage(err),
-                    textAlign: TextAlign.center,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.error,
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(
+                    Icons.error_outline,
+                    size: 48,
+                    color: OrangeColors.error,
+                  ),
+                  const SizedBox(height: 16),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _startErrorMessage(err),
+                      textAlign: TextAlign.center,
+                      style: OrangeTypography.bodyMuted.copyWith(
+                        color: OrangeColors.error,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
-                    minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 24),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: OrangeColors.accent,
+                      foregroundColor: OrangeColors.onAccent,
+                      minimumSize: const Size.fromHeight(48),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    onPressed: () => ref
+                        .read(activeWorkoutControllerProvider.notifier)
+                        .retry(),
+                    child: const Text('Try again'),
                   ),
-                  onPressed: () => ref
-                      .read(activeWorkoutControllerProvider.notifier)
-                      .retry(),
-                  child: const Text('Try again'),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.onSurface,
-                    minimumSize: const Size.fromHeight(48),
-                    side: const BorderSide(color: AppColors.outlineVariant),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: OrangeColors.text,
+                      minimumSize: const Size.fromHeight(48),
+                      side: const BorderSide(color: OrangeColors.outline),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
+                    onPressed: () => _leaveScreen(context),
+                    child: const Text('Back to workouts'),
                   ),
-                  onPressed: () => _leaveScreen(context),
-                  child: const Text('Back to workouts'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
-      ),
-      data: (state) {
-        if (state == null) {
-          if (!_redirectScheduled) {
-            _redirectScheduled = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) {
-                _leaveScreen(context);
-              }
-            });
+        data: (state) {
+          if (state == null) {
+            if (!_redirectScheduled) {
+              _redirectScheduled = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) {
+                  _leaveScreen(context);
+                }
+              });
+            }
+            return const Scaffold(backgroundColor: OrangeColors.background);
           }
-          return const Scaffold(backgroundColor: AppColors.background);
-        }
-        _redirectScheduled = false;
+          _redirectScheduled = false;
 
-        final currentProg = state.exercises[state.currentIndex];
-        final exercise = currentProg.exercise;
-        final nextEx = state.currentIndex < state.exercises.length - 1
-            ? state.exercises[state.currentIndex + 1].exercise
-            : null;
+          return _buildActiveBody(context, state);
+        },
+      ),
+    );
+  }
 
-        return PopScope<Object?>(
-          canPop: false,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) _confirmLeave();
-          },
-          child: Scaffold(
-            backgroundColor: AppColors.background,
-            appBar: AppBar(
-              backgroundColor: AppColors.background,
-              elevation: 0,
-              // FINISH is the one way out; its sheet offers Keep going and Discard too.
-              automaticallyImplyLeading: false,
-              title: Text(
-                _formatElapsed(_elapsed),
-                style: AppTypography.metricSmall.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
+  Widget _buildActiveBody(BuildContext context, ActiveWorkoutState state) {
+    final currentProg = state.exercises[state.currentIndex];
+    final exercise = currentProg.exercise;
+    final historyAsync = ref.watch(liftHistoryProvider(exercise.exerciseId));
+    final List<LiftHistoryPoint>? history =
+        historyAsync.hasValue && !historyAsync.hasError
+        ? historyAsync.value
+        : null;
+    final today = ref.watch(liftsClockProvider)();
+
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final isShort = screenHeight < 700;
+    final moveSteppersIntoScroll = textScale >= 1.6;
+
+    final rows = buildSetTableRows(
+      progress: currentProg,
+      currentSet: state.currentSet,
+      history: history,
+      currentSessionId: state.session.id,
+    );
+    final volumeSummary = buildVolumeSummary(
+      exerciseName: exercise.name,
+      todaySets: currentProg.logged,
+      history: history,
+      today: today,
+      currentSessionId: state.session.id,
+    );
+    final showVolume = shouldShowVolumeBlock(
+      screenHeight: screenHeight,
+      textScale: textScale,
+      summary: volumeSummary,
+    );
+
+    final weightStepper = NumberStepper(
+      label: 'Weight',
+      value: state.weightKg,
+      unit: 'kg',
+      step: 2.5,
+      min: 0,
+      max: 1000,
+      minusKey: const Key('stepper-weight-minus'),
+      plusKey: const Key('stepper-weight-plus'),
+      spokenUnit: 'kilograms',
+      onOrangePanel: true,
+      compact: isShort,
+      onChanged: (val) {
+        ref
+            .read(activeWorkoutControllerProvider.notifier)
+            .setWeight(val.toDouble());
+      },
+    );
+
+    final repsStepper = NumberStepper(
+      label: 'Reps',
+      value: state.reps,
+      unit: 'reps',
+      step: 1,
+      min: 0,
+      max: 100,
+      minusKey: const Key('stepper-reps-minus'),
+      plusKey: const Key('stepper-reps-plus'),
+      onOrangePanel: true,
+      compact: isShort,
+      onChanged: (val) {
+        ref.read(activeWorkoutControllerProvider.notifier).setReps(val.toInt());
+      },
+    );
+
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+        backgroundColor: OrangeColors.background,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildTopBar(context, state, textScale, isShort),
+              _buildExerciseChipsStrip(state),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.only(top: isShort ? 4 : 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _buildExerciseHeader(exercise, isShort),
+                            SizedBox(height: isShort ? 2 : 10),
+                            _SetTable(rows: rows, compact: isShort),
+                            if (showVolume && volumeSummary != null) ...[
+                              const SizedBox(height: 12),
+                              _VolumeBlock(summary: volumeSummary),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (moveSteppersIntoScroll) ...[
+                        SizedBox(height: isShort ? 4 : 12),
+                        Container(
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            isShort ? 0 : 4,
+                            20,
+                            0,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: OrangeColors.accent,
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(24),
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              weightStepper,
+                              const Divider(
+                                color: OrangeColors.dividerOnAccent,
+                                thickness: 1,
+                                height: 1,
+                              ),
+                              repsStepper,
+                            ],
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
               ),
-              centerTitle: true,
-              actions: [
-                TextButton(
-                  onPressed: () => _showConfirmation(context, state),
-                  child: Text(
-                    'FINISH',
-                    style: AppTypography.labelLarge.copyWith(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-            ),
-            body: Column(
-              children: [
-                // Exercise Numbered Chips Strip
-                _buildExerciseChipsStrip(state),
-                const Divider(color: AppColors.outlineVariant, height: 1),
-
-                // Main Exercise Logging Area
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // Muscle Group & Exercise Name
-                        Text(
-                          exercise.muscleGroup.label.toUpperCase(),
-                          style: AppTypography.overline.copyWith(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          exercise.name,
-                          textAlign: TextAlign.center,
-                          style: AppTypography.titleLarge.copyWith(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-
-                        // Next Exercise Hint
-                        if (nextEx != null)
-                          Text(
-                            'Next: ${nextEx.name}',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          ),
-                        const SizedBox(height: 4),
-
-                        // Last time performance
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceContainerLow,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _formatPrevious(currentProg.previous),
-                            style: AppTypography.labelSmall.copyWith(
-                              color: AppColors.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        // Set Dots
-                        _buildSetDots(currentProg, state.currentSet),
-                        const SizedBox(height: 10),
-
-                        // Steppers for Weight and Reps (stacked for comfortable one-hand reach & responsive text scaling)
-                        NumberStepper(
-                          label: 'Weight',
-                          value: state.weightKg,
-                          unit: 'kg',
-                          step: 2.5,
-                          min: 0,
-                          max: 1000,
-                          minusKey: const Key('stepper-weight-minus'),
-                          plusKey: const Key('stepper-weight-plus'),
-                          spokenUnit: 'kilograms',
-                          onChanged: (val) {
-                            ref
-                                .read(activeWorkoutControllerProvider.notifier)
-                                .setWeight(val.toDouble());
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        NumberStepper(
-                          label: 'Reps',
-                          value: state.reps,
-                          unit: 'reps',
-                          step: 1,
-                          min: 0,
-                          max: 100,
-                          minusKey: const Key('stepper-reps-minus'),
-                          plusKey: const Key('stepper-reps-plus'),
-                          onChanged: (val) {
-                            ref
-                                .read(activeWorkoutControllerProvider.notifier)
-                                .setReps(val.toInt());
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                      ],
-                    ),
-                  ),
-                ),
-
-                // Rest Bar & Log Set Bottom Section
-                _buildBottomActions(state),
-              ],
-            ),
+              _buildOrangePanel(
+                state: state,
+                isShort: isShort,
+                includeSteppers: !moveSteppersIntoScroll,
+                weightStepper: weightStepper,
+                repsStepper: repsStepper,
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar(
+    BuildContext context,
+    ActiveWorkoutState state,
+    double textScale,
+    bool isShort,
+  ) {
+    final elapsedWidget = Text(
+      _formatElapsed(_elapsed),
+      style: GoogleFonts.bricolageGrotesque(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: OrangeColors.text,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      maxLines: 1,
+    );
+
+    final finishButton = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OrangeColors.text,
+        side: const BorderSide(color: OrangeColors.outline, width: 1),
+        shape: const StadiumBorder(),
+        minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: () => _showConfirmation(context, state),
+      child: Text(
+        'Finish',
+        style: GoogleFonts.inter(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: OrangeColors.text,
+        ),
+      ),
+    );
+
+    if (textScale >= 1.5) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, isShort ? 2 : 8, 20, isShort ? 2 : 4),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(child: elapsedWidget),
+            const SizedBox(width: 12),
+            finishButton,
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, isShort ? 2 : 8, 20, isShort ? 2 : 4),
+      child: SizedBox(
+        height: 48,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Center(child: elapsedWidget),
+            Align(alignment: Alignment.centerRight, child: finishButton),
+          ],
+        ),
+      ),
     );
   }
 
   Widget _buildExerciseChipsStrip(ActiveWorkoutState state) {
-    return Container(
-      height: 56,
-      color: AppColors.surfaceContainerLowest,
+    return SizedBox(
+      height: 50,
       child: ListView.builder(
         controller: _chipScrollController,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 1),
         itemCount: state.exercises.length + 1,
         itemBuilder: (context, index) {
           if (index == state.exercises.length) {
-            // Overview list icon button
             return IconButton(
               icon: const Icon(
                 Icons.format_list_bulleted,
-                color: AppColors.onSurfaceVariant,
+                color: OrangeColors.textSecondary,
+                size: 22,
               ),
               tooltip: 'Overview',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -512,11 +575,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           final prog = state.exercises[index];
           final isCurrent = index == state.currentIndex;
           final isDone = prog.logged.length >= prog.exercise.targetSets;
-
           final setsDone = prog.logged.length;
           final setsTarget = prog.exercise.targetSets;
+
           return Padding(
-            padding: const EdgeInsets.only(right: 4),
+            padding: const EdgeInsets.only(right: 2),
             child: Semantics(
               button: true,
               selected: isCurrent,
@@ -544,41 +607,34 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   height: 48,
                   child: Center(
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: isCurrent
-                            ? AppColors.primary
+                            ? OrangeColors.text
                             : isDone
-                            ? AppColors.surfaceContainerHighest
-                            : AppColors.surfaceContainerLow,
-                        border: isCurrent
+                            ? OrangeColors.raised
+                            : Colors.transparent,
+                        border: isCurrent || isDone
                             ? null
-                            : Border.all(
-                                color: isDone
-                                    ? AppColors.primary.withValues(alpha: 0.5)
-                                    : AppColors.outlineVariant.withValues(
-                                        alpha: 0.3,
-                                      ),
-                              ),
+                            : Border.all(color: OrangeColors.outline, width: 1),
                       ),
                       child: Center(
                         child: isDone && !isCurrent
                             ? const Icon(
                                 Icons.check,
-                                size: 18,
-                                color: AppColors.primary,
+                                size: 20,
+                                color: OrangeColors.textSecondary,
                               )
                             : Text(
                                 '${index + 1}',
-                                style: AppTypography.labelLarge.copyWith(
+                                style: GoogleFonts.inter(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
                                   color: isCurrent
-                                      ? AppColors.onPrimary
-                                      : AppColors.onSurface,
-                                  fontWeight: isCurrent
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
+                                      ? OrangeColors.onAccent
+                                      : OrangeColors.textSecondary,
                                 ),
                               ),
                       ),
@@ -593,151 +649,138 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildSetDots(ExerciseProgress prog, int currentSet) {
-    final target = prog.exercise.targetSets;
-    final shownSet = currentSet.clamp(1, target < 1 ? 1 : target);
-    return Semantics(
-      container: true,
-      label: 'Set $shownSet of $target',
-      excludeSemantics: true,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(target, (idx) {
-          final setNum = idx + 1;
-          final isCompleted = prog.logged.length >= setNum;
-          final isCurrent = setNum == currentSet && !isCompleted;
+  Widget _buildExerciseHeader(dynamic exercise, bool isShort) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final titleColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          exercise.muscleGroup.label,
+          style: GoogleFonts.inter(
+            fontSize: 13,
+            fontWeight: FontWeight.w400,
+            color: OrangeColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 1),
+        Text(
+          exercise.name,
+          style: GoogleFonts.bricolageGrotesque(
+            fontSize: isShort ? 22 : 26,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+            color: OrangeColors.text,
+          ),
+        ),
+      ],
+    );
 
-          return Container(
-            width: 14,
-            height: 14,
-            margin: const EdgeInsets.symmetric(horizontal: 5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: isCompleted
-                  ? AppColors.primary
-                  : isCurrent
-                  ? AppColors.primaryContainer.withValues(alpha: 0.3)
-                  : AppColors.surfaceContainerHighest,
-              border: isCurrent
-                  ? Border.all(color: AppColors.primary, width: 2)
-                  : null,
-            ),
-          );
-        }),
+    final graphsButton = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OrangeColors.text,
+        side: const BorderSide(color: OrangeColors.outline, width: 1),
+        shape: const StadiumBorder(),
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
+      onPressed: () => _openGraphs(exercise.exerciseId, exercise.name),
+      icon: const Icon(
+        Icons.bar_chart_rounded,
+        size: 20,
+        color: OrangeColors.textSecondary,
+      ),
+      label: Text(
+        'Graphs',
+        style: GoogleFonts.inter(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: OrangeColors.text,
+        ),
+      ),
+    );
+
+    if (textScale >= 1.6) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          titleColumn,
+          SizedBox(height: isShort ? 2 : 8),
+          graphsButton,
+        ],
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(child: titleColumn),
+        const SizedBox(width: 12),
+        graphsButton,
+      ],
     );
   }
 
-  Widget _buildBottomActions(ActiveWorkoutState state) {
+  Widget _buildOrangePanel({
+    required ActiveWorkoutState state,
+    required bool isShort,
+    required bool includeSteppers,
+    required Widget weightStepper,
+    required Widget repsStepper,
+  }) {
     final rest = state.rest;
+    final buttonHeight = isShort ? 56.0 : 60.0;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        includeSteppers ? (isShort ? 4 : 8) : (isShort ? 4 : 8),
+        20,
+        isShort ? 6 : 20,
+      ),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        border: const Border(
-          top: BorderSide(color: AppColors.outlineVariant, width: 0.5),
-        ),
+        color: OrangeColors.accent,
+        borderRadius: includeSteppers
+            ? const BorderRadius.vertical(top: Radius.circular(24))
+            : BorderRadius.zero,
       ),
       child: SafeArea(
         top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Rest bar if timer is active
             if (rest.isActive) ...[
-              Container(
-                key: const Key('rest-bar'),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.timer_outlined,
-                            size: 20,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${rest.remainingSeconds}s',
-                            style: AppTypography.metricSmall.copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => ref
-                                .read(activeWorkoutControllerProvider.notifier)
-                                .adjustRestTime(-15),
-                            child: const Text('-15s'),
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => ref
-                                .read(activeWorkoutControllerProvider.notifier)
-                                .adjustRestTime(15),
-                            child: const Text('+15s'),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.skip_next, size: 20),
-                            tooltip: 'Skip rest',
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            style: IconButton.styleFrom(
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            onPressed: () => ref
-                                .read(activeWorkoutControllerProvider.notifier)
-                                .skipRest(),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+              _RestRow(
+                remainingSeconds: rest.remainingSeconds,
+                onMinus15: () => ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .adjustRestTime(-15),
+                onPlus15: () => ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .adjustRestTime(15),
+                onSkip: () => ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .skipRest(),
               ),
+              if (includeSteppers)
+                const Divider(
+                  color: OrangeColors.dividerOnAccent,
+                  thickness: 1,
+                  height: 1,
+                ),
             ],
-
+            if (includeSteppers) ...[
+              weightStepper,
+              const Divider(
+                color: OrangeColors.dividerOnAccent,
+                thickness: 1,
+                height: 1,
+              ),
+              repsStepper,
+            ],
             if (state.error != null) ...[
+              const SizedBox(height: 6),
               ErrorBanner(
                 userMessageFor(state.error!),
                 onRetry: state.isLogging
@@ -746,20 +789,20 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                           .read(activeWorkoutControllerProvider.notifier)
                           .logSet(),
               ),
-              const SizedBox(height: 12),
-            ],
-
-            // 56 dp full-width "Log set N" button
+              const SizedBox(height: 8),
+            ] else
+              SizedBox(height: isShort ? 2 : 4),
             SizedBox(
-              height: 56,
+              height: buttonHeight,
               width: double.infinity,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.onPrimary,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
+                  backgroundColor: OrangeColors.onAccent,
+                  foregroundColor: OrangeColors.text,
+                  disabledBackgroundColor: OrangeColors.onAccent,
+                  disabledForegroundColor: OrangeColors.text,
+                  elevation: 0,
+                  shape: const StadiumBorder(),
                 ),
                 onPressed: state.isLogging
                     ? null
@@ -773,21 +816,333 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         width: 24,
                         height: 24,
                         child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppColors.onPrimary,
+                          strokeWidth: 2.5,
+                          color: OrangeColors.text,
                         ),
                       )
                     : Text(
                         'Log set ${state.currentSet}',
-                        style: AppTypography.titleMedium.copyWith(
-                          color: AppColors.onPrimary,
-                          fontWeight: FontWeight.bold,
+                        style: GoogleFonts.inter(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: OrangeColors.text,
                         ),
                       ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SetTable extends StatelessWidget {
+  final List<SetTableRowData> rows;
+  final bool compact;
+
+  const _SetTable({required this.rows, required this.compact});
+
+  @override
+  Widget build(BuildContext context) {
+    final rowHeight = compact ? 30.0 : 40.0;
+    final headerStyle = GoogleFonts.inter(
+      fontSize: 13,
+      fontWeight: FontWeight.w400,
+      color: OrangeColors.textSecondary,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: SizedBox(
+            height: compact ? 18 : 26,
+            child: Row(
+              children: [
+                SizedBox(width: 40, child: Text('Set', style: headerStyle)),
+                SizedBox(
+                  width: 96,
+                  child: Text('Last time', style: headerStyle),
+                ),
+                Expanded(child: Text('Today', style: headerStyle)),
+                const SizedBox(width: 26),
+              ],
+            ),
+          ),
+        ),
+        for (final row in rows)
+          _SetTableRow(row: row, minHeight: rowHeight, compact: compact),
+      ],
+    );
+  }
+}
+
+class _SetTableRow extends StatelessWidget {
+  final SetTableRowData row;
+  final double minHeight;
+  final bool compact;
+
+  const _SetTableRow({
+    required this.row,
+    required this.minHeight,
+    required this.compact,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final numStyle = GoogleFonts.inter(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      color: row.isCurrent ? OrangeColors.text : OrangeColors.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final todayStyle = GoogleFonts.inter(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      color: OrangeColors.text,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: row.semanticLabel,
+      child: Container(
+        constraints: BoxConstraints(minHeight: minHeight),
+        padding: EdgeInsets.symmetric(
+          horizontal: 10,
+          vertical: compact ? 2 : 4,
+        ),
+        decoration: row.isCurrent
+            ? BoxDecoration(
+                color: OrangeColors.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: OrangeColors.accent, width: 1.5),
+              )
+            : null,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 40,
+              child: Text('${row.setNumber}', style: numStyle),
+            ),
+            SizedBox(
+              width: 96,
+              child: Text(row.lastTimeLabel, style: numStyle),
+            ),
+            Expanded(
+              child: row.todayLabel.isEmpty
+                  ? const SizedBox.shrink()
+                  : Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(row.todayLabel, style: todayStyle),
+                        if (row.isBest)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: OrangeColors.accent,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Text(
+                              'Best',
+                              style: GoogleFonts.inter(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: OrangeColors.text,
+                                height: 1.1,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+            SizedBox(
+              width: 26,
+              child: row.isDone
+                  ? const Icon(
+                      Icons.check_circle_outline,
+                      size: 20,
+                      color: OrangeColors.accent,
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VolumeBlock extends StatelessWidget {
+  final ExerciseVolumeSummary summary;
+
+  const _VolumeBlock({required this.summary});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: summary.semanticLabel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: summary.todayNumberText,
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: OrangeColors.text,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      TextSpan(
+                        text: ' so far today',
+                        style: GoogleFonts.inter(
+                          fontSize: 13,
+                          color: OrangeColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                summary.lastTimeText,
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  color: OrangeColors.textSecondary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          MetricBarChart(
+            points: summary.bars,
+            formatAxisValue: (_) => '',
+            formatLatestLabel: (_) => '',
+            semanticLabel: summary.semanticLabel,
+            showAxes: false,
+            height: 68,
+          ),
+          Container(height: 1, color: OrangeColors.divider),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(summary.firstDateLabel, style: OrangeTypography.chartAxis),
+              Text('Today', style: OrangeTypography.chartAxis),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RestRow extends StatelessWidget {
+  final int remainingSeconds;
+  final VoidCallback onMinus15;
+  final VoidCallback onPlus15;
+  final VoidCallback onSkip;
+
+  const _RestRow({
+    required this.remainingSeconds,
+    required this.onMinus15,
+    required this.onPlus15,
+    required this.onSkip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final btnStyle = TextButton.styleFrom(
+      foregroundColor: OrangeColors.onAccent,
+      minimumSize: const Size(48, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: GoogleFonts.inter(fontSize: 14, fontWeight: FontWeight.w600),
+    );
+
+    return SizedBox(
+      key: const Key('rest-bar'),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 2,
+        runSpacing: 0,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.timer_outlined,
+                size: 20,
+                color: OrangeColors.onAccent,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                formatRestTime(remainingSeconds),
+                style: GoogleFonts.inter(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: OrangeColors.onAccent,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'rest',
+                style: GoogleFonts.inter(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  color: OrangeColors.onAccent,
+                ),
+              ),
+            ],
+          ),
+          Wrap(
+            spacing: 0,
+            runSpacing: 0,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                style: btnStyle,
+                onPressed: onMinus15,
+                child: const Text('-15 s'),
+              ),
+              TextButton(
+                style: btnStyle,
+                onPressed: onPlus15,
+                child: const Text('+15 s'),
+              ),
+              TextButton(
+                style: btnStyle,
+                onPressed: onSkip,
+                child: const Tooltip(message: 'Skip rest', child: Text('Skip')),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -910,22 +1265,23 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 20),
                     decoration: BoxDecoration(
-                      color: AppColors.outlineVariant,
+                      color: OrangeColors.outline,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
-                Text(
-                  'End Workout?',
-                  style: AppTypography.titleLarge,
-                  textAlign: TextAlign.center,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'End Workout?',
+                    style: OrangeTypography.screenTitle,
+                    textAlign: TextAlign.center,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   loggedLabel,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
+                  style: OrangeTypography.bodyMuted,
                   textAlign: TextAlign.center,
                 ),
                 if (_errorMessage != null) ...[
@@ -935,9 +1291,10 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                 const SizedBox(height: 24),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
+                    backgroundColor: OrangeColors.accent,
+                    foregroundColor: OrangeColors.onAccent,
                     minimumSize: const Size.fromHeight(48),
+                    elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -951,14 +1308,17 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                             const SizedBox(
                               width: 20,
                               height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: OrangeColors.onAccent,
+                              ),
                             ),
                             const SizedBox(width: 12),
                             Flexible(
                               child: Text(
                                 'Finishing...',
-                                style: AppTypography.labelLarge.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                style: GoogleFonts.inter(
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -966,9 +1326,10 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                         )
                       : Text(
                           'Finish workout',
-                          style: AppTypography.labelLarge.copyWith(
-                            color: AppColors.onPrimary,
-                            fontWeight: FontWeight.bold,
+                          style: GoogleFonts.inter(
+                            fontSize: 15,
+                            color: OrangeColors.onAccent,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                 ),
@@ -976,7 +1337,7 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
-                    side: const BorderSide(color: AppColors.outlineVariant),
+                    side: const BorderSide(color: OrangeColors.outline),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -984,8 +1345,10 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                   onPressed: busy ? null : () => Navigator.of(context).pop(),
                   child: Text(
                     'Keep going',
-                    style: AppTypography.labelLarge.copyWith(
-                      color: AppColors.onSurface,
+                    style: GoogleFonts.inter(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: OrangeColors.text,
                     ),
                   ),
                 ),
@@ -993,14 +1356,17 @@ class _EndWorkoutSheetState extends ConsumerState<_EndWorkoutSheet> {
                 TextButton(
                   style: TextButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
-                    foregroundColor: AppColors.error,
+                    foregroundColor: OrangeColors.error,
                   ),
                   onPressed: busy ? null : _confirmAndDiscard,
                   child: _running == _SheetAction.discard
                       ? const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: OrangeColors.error,
+                          ),
                         )
                       : const Text('Discard workout'),
                 ),

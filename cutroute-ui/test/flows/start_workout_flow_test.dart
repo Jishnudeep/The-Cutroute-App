@@ -10,7 +10,9 @@ import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
@@ -132,6 +134,7 @@ void main() {
         overrides: [
           routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
         ],
         child: MaterialApp.router(routerConfig: router),
       );
@@ -261,7 +264,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         expect(find.textContaining('4 sets logged'), findsOneWidget);
       },
@@ -763,7 +766,7 @@ void main() {
     );
 
     testWidgets(
-      'one previous() failure does not abort start, shows "No previous logs", and active/start happen once',
+      'one previous() failure does not abort start, shows "None" for previous sets, and active/start happen once',
       (tester) async {
         when(
           () => mockRoutineRepo.list(),
@@ -794,7 +797,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Bench Press'), findsOneWidget);
-        expect(find.text('No previous logs'), findsOneWidget);
+        expect(find.text('None'), findsWidgets);
         expect(
           find.widgetWithText(ElevatedButton, 'Log set 1'),
           findsOneWidget,
@@ -1096,7 +1099,7 @@ void main() {
         await tester.tap(find.text('Start workout'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Finish workout'));
@@ -1173,7 +1176,7 @@ void main() {
         await tester.tap(find.widgetWithText(ElevatedButton, 'Log set 1'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Finish workout'));
         await tester.pumpAndSettle();

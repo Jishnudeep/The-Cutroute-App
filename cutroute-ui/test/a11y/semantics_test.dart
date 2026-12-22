@@ -16,7 +16,9 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
 import 'package:cutroute/features/cardio/cardio_repository.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
+import '../test_utils/fake_lift_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
@@ -432,6 +434,7 @@ void main() {
         overrides: [
           workoutRepositoryProvider.overrideWithValue(workoutRepo),
           routineRepositoryProvider.overrideWithValue(routineRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
         ],
       );
       addTearDown(container.dispose);
@@ -547,7 +550,10 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       final container = ProviderContainer(
-        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+        ],
       );
       addTearDown(container.dispose);
       await container
@@ -574,11 +580,17 @@ void main() {
       expect(chip1.label, 'Exercise 1 of 6: Lift 0, 0 of 4 sets done');
       expect(chip1.flagsCollection.isSelected, isNot(Tristate.isTrue));
 
-      expect(find.bySemanticsLabel('Set 1 of 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Set 1, last time .*, current set')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Log set 1'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Set 2 of 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Set 2, last time .*, current set')),
+        findsOneWidget,
+      );
       expect(
         tester
             .getSemantics(find.byKey(const Key('exercise-chip-3')))

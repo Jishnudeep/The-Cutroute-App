@@ -1,0 +1,677 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
+import 'package:cutroute/features/lifts/lift_models.dart';
+import 'package:cutroute/features/lifts/lift_providers.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/routines/routine_models.dart';
+import 'package:cutroute/features/workouts/active_workout_controller.dart';
+import 'package:cutroute/features/workouts/workout_models.dart';
+import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/lift_detail_screen.dart';
+import '../test_utils/layout_harness.dart';
+import '../test_utils/wcag_contrast.dart';
+
+class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
+
+class _FakeLiftRepo implements LiftRepository {
+  final Map<String, List<LiftHistoryPoint>> byExercise;
+  final Set<String> failingExercises;
+
+  const _FakeLiftRepo({
+    this.byExercise = const {},
+    this.failingExercises = const {},
+  });
+
+  @override
+  Future<List<LiftHistoryPoint>> history(
+    String exerciseId, {
+    int limit = 500,
+  }) async {
+    if (failingExercises.contains(exerciseId)) {
+      throw Exception('history failed');
+    }
+    return byExercise[exerciseId] ?? const [];
+  }
+}
+
+class _FakeLoggedSet extends Fake implements LoggedSet {}
+
+LiftHistoryPoint _histPoint(
+  String id,
+  String date,
+  List<LiftSet> sets, {
+  double? volumeKg,
+}) {
+  final vol =
+      volumeKg ?? sets.fold<double>(0, (sum, s) => sum + s.weightKg * s.reps);
+  return LiftHistoryPoint(
+    sessionId: id,
+    localDateWire: date,
+    localDate: DateTime.parse(date),
+    topWeightKg: sets.map((s) => s.weightKg).reduce((a, b) => a > b ? a : b),
+    topReps: sets.map((s) => s.reps).reduce((a, b) => a > b ? a : b),
+    est1rmKg: sets
+        .map((s) => s.reps <= 1 ? s.weightKg : s.weightKg * (1 + s.reps / 30))
+        .reduce((a, b) => a > b ? a : b),
+    volumeKg: vol,
+    isPr: false,
+    sets: sets,
+  );
+}
+
+void main() {
+  setUpAll(() {
+    registerFallbackValue(_FakeLoggedSet());
+  });
+
+  final today = DateTime(2026, 12, 15, 18, 0);
+
+  const benchEx = RoutineExercise(
+    id: 're-bench',
+    exerciseId: 'ex-bench',
+    name: 'Bench press',
+    muscleGroup: MuscleGroup.chest,
+    sortOrder: 1,
+    targetSets: 4,
+    targetRepsMin: 8,
+    startWeightKg: 82.5,
+  );
+
+  const bwEx = RoutineExercise(
+    id: 're-pull',
+    exerciseId: 'ex-pull',
+    name: 'Pull ups',
+    muscleGroup: MuscleGroup.back,
+    sortOrder: 1,
+    targetSets: 3,
+    targetRepsMin: 8,
+    startWeightKg: 0,
+  );
+
+  WorkoutSession makeSession({
+    String id = 'sess-1',
+    List<LoggedSet> sets = const [],
+  }) => WorkoutSession(
+    id: id,
+    routineId: 'rt-1',
+    startTime: today.subtract(const Duration(minutes: 36, seconds: 12)),
+    status: 'in_progress',
+    localDate: '2026-12-15',
+    sets: sets,
+  );
+
+  final benchHistory = [
+    for (var i = 1; i <= 8; i++)
+      _histPoint(
+        'h-$i',
+        '2026-11-${(i * 3).toString().padLeft(2, '0')}',
+        const [
+          LiftSet(setNumber: 1, reps: 8, weightKg: 80),
+          LiftSet(setNumber: 2, reps: 8, weightKg: 80),
+          LiftSet(setNumber: 3, reps: 7, weightKg: 80),
+          LiftSet(setNumber: 4, reps: 6, weightKg: 80),
+        ],
+        volumeKg: 2320,
+      ),
+  ];
+
+  group('ActiveWorkoutScreen redesigned logging', () {
+    late _MockWorkoutRepository workoutRepo;
+
+    setUp(() {
+      workoutRepo = _MockWorkoutRepository();
+      when(() => workoutRepo.active()).thenAnswer((_) async => null);
+      when(
+        () => workoutRepo.start(
+          clientId: any(named: 'clientId'),
+          routineId: any(named: 'routineId'),
+        ),
+      ).thenAnswer((_) async => makeSession());
+      when(() => workoutRepo.previous(any())).thenAnswer(
+        (_) async => const PreviousSets(
+          localDate: '2026-12-10',
+          sets: [
+            PreviousSetItem(setNumber: 1, reps: 8, weightKg: 80),
+            PreviousSetItem(setNumber: 2, reps: 7, weightKg: 80),
+          ],
+        ),
+      );
+      when(
+        () => workoutRepo.logSet(any(), any()),
+      ).thenAnswer((inv) async => inv.positionalArguments[1] as LoggedSet);
+    });
+
+    testWidgets(
+      'shows set table, Best marks, volume block, and rest controls matching sketch',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+              makeSession(
+                sets: const [
+                  LoggedSet(
+                    clientId: 's1',
+                    exerciseId: 'ex-bench',
+                    setNumber: 1,
+                    reps: 8,
+                    weightKg: 82.5,
+                  ),
+                  LoggedSet(
+                    clientId: 's2',
+                    exerciseId: 'ex-bench',
+                    setNumber: 2,
+                    reps: 8,
+                    weightKg: 82.5,
+                  ),
+                ],
+              ),
+            );
+
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Finish'), findsOneWidget);
+        expect(find.text('FINISH'), findsNothing);
+        expect(find.text('Chest'), findsOneWidget);
+        expect(find.text('Bench press'), findsOneWidget);
+        expect(find.text('Graphs'), findsOneWidget);
+        expect(find.text('Set'), findsOneWidget);
+        expect(find.text('Last time'), findsOneWidget);
+        expect(find.text('Today'), findsWidgets);
+        expect(find.text('80 × 8'), findsOneWidget);
+        expect(find.text('80 × 7'), findsOneWidget);
+        expect(find.text('None'), findsNWidgets(2));
+        expect(find.text('82.5 × 8'), findsNWidgets(2));
+        // Only the first set strictly beats history; set 2 equals set 1.
+        expect(find.text('Best'), findsOneWidget);
+        expect(find.text('Now'), findsOneWidget);
+        // Volume block visible at 844 tall @ 1.0x
+        expect(find.textContaining('1,320 kg'), findsOneWidget);
+        expect(find.textContaining('2,320 kg last time'), findsOneWidget);
+        // No rest running initially
+        expect(find.byKey(const Key('rest-bar')), findsNothing);
+
+        // Log set 3 -> rest bar appears with M:SS, -15 s, +15 s, Skip
+        await tester.tap(find.text('Log set 3'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('rest-bar')), findsOneWidget);
+        expect(find.text('rest'), findsOneWidget);
+        expect(find.text('-15 s'), findsOneWidget);
+        expect(find.text('+15 s'), findsOneWidget);
+        expect(find.text('Skip'), findsOneWidget);
+
+        // Orange panel contrast checks
+        expect(
+          contrastRatio(OrangeColors.onAccent, OrangeColors.accent),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrastRatio(OrangeColors.text, OrangeColors.onAccent),
+          greaterThanOrEqualTo(4.5),
+        );
+
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'hides volume block on first time, failed history, short screen, and large text; uses reps for bodyweight',
+      (tester) async {
+        // 1. Failed history: no Best marks, no volume block, logging still works.
+        final cFail = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(failingExercises: {'ex-bench'}),
+            ),
+          ],
+        );
+        await cFail
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+              makeSession(
+                sets: const [
+                  LoggedSet(
+                    clientId: 's1',
+                    exerciseId: 'ex-bench',
+                    setNumber: 1,
+                    reps: 8,
+                    weightKg: 100,
+                  ),
+                ],
+              ),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          container: cFail,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Best'), findsNothing);
+        expect(find.textContaining('so far today'), findsNothing);
+        expect(
+          find.widgetWithText(ElevatedButton, 'Log set 2'),
+          findsOneWidget,
+        );
+        await tester.pumpWidget(const SizedBox());
+        cFail.dispose();
+
+        // 2. Short screen (< 700): volume block absent
+        final cShort = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        await cShort
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 640,
+          container: cShort,
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('so far today'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        cShort.dispose();
+
+        // 3. Large text (> 1.15): volume block absent
+        final cLarge = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        await cLarge
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          textScale: 1.3,
+          container: cLarge,
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('so far today'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        cLarge.dispose();
+
+        // 4. Bodyweight: reps shown instead of kg
+        final cBw = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(
+                byExercise: {
+                  'ex-pull': [
+                    _histPoint('bw-1', '2026-12-10', const [
+                      LiftSet(setNumber: 1, reps: 10, weightKg: 0),
+                      LiftSet(setNumber: 2, reps: 8, weightKg: 0),
+                    ], volumeKg: 0),
+                  ],
+                },
+              ),
+            ),
+          ],
+        );
+        addTearDown(cBw.dispose);
+        when(() => workoutRepo.previous('ex-pull')).thenAnswer(
+          (_) async => const PreviousSets(
+            localDate: '2026-12-10',
+            sets: [PreviousSetItem(setNumber: 1, reps: 10, weightKg: 0)],
+          ),
+        );
+        await cBw
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Pull', exercises: [bwEx]),
+              makeSession(
+                sets: const [
+                  LoggedSet(
+                    clientId: 'b1',
+                    exerciseId: 'ex-pull',
+                    setNumber: 1,
+                    reps: 12,
+                    weightKg: 0,
+                  ),
+                ],
+              ),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          container: cBw,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('10 reps'), findsOneWidget);
+        expect(find.text('12 reps'), findsOneWidget);
+        expect(find.textContaining('12 reps so far today'), findsOneWidget);
+        expect(find.textContaining('18 reps last time'), findsOneWidget);
+        expect(find.textContaining('0 kg'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Graphs opens lift detail and returning keeps exercise, set, weight, reps, and running rest timer',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+            );
+
+        final router = GoRouter(
+          initialLocation: '/active-workout',
+          routes: [
+            GoRoute(
+              path: '/active-workout',
+              builder: (_, _) => const ActiveWorkoutScreen(),
+            ),
+            GoRoute(
+              path: '/lifts/:exerciseId',
+              builder: (_, state) => LiftDetailScreen(
+                exerciseId: state.pathParameters['exerciseId']!,
+                exerciseName: state.extra as String,
+              ),
+            ),
+          ],
+        );
+
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('stepper-weight-plus')));
+        await tester.tap(find.byKey(const Key('stepper-reps-plus')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Log set 1'));
+        await tester.pumpAndSettle();
+        final beforeRest = container
+            .read(activeWorkoutControllerProvider)
+            .value!
+            .rest
+            .remainingSeconds;
+
+        await tester.tap(find.text('Graphs'));
+        await tester.pumpAndSettle();
+        expect(find.byType(LiftDetailScreen), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 2));
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+        // Prefill came from previous() (80 x 7), raised once each to 82.5 and 8.
+        expect(find.text('82.5'), findsOneWidget);
+        expect(find.text('8'), findsOneWidget);
+        expect(find.text('Log set 2'), findsOneWidget);
+        final afterRest = container
+            .read(activeWorkoutControllerProvider)
+            .value!
+            .rest
+            .remainingSeconds;
+        expect(afterRest, lessThan(beforeRest));
+
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('double tapping Log set sends only one request', (
+      tester,
+    ) async {
+      final hold = Completer<void>();
+      var calls = 0;
+      when(() => workoutRepo.logSet(any(), any())).thenAnswer((inv) async {
+        calls++;
+        await hold.future;
+        return inv.positionalArguments[1] as LoggedSet;
+      });
+      final container = ProviderContainer(
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          liftsClockProvider.overrideWithValue(() => today),
+          liftRepositoryProvider.overrideWithValue(const _FakeLiftRepo()),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(activeWorkoutControllerProvider.notifier)
+          .start(const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]));
+      await pumpAtScale(
+        tester,
+        const ActiveWorkoutScreen(),
+        width: 390,
+        height: 844,
+        container: container,
+      );
+      await tester.pumpAndSettle();
+
+      final btn = find.widgetWithText(ElevatedButton, 'Log set 1');
+      await tester.tap(btn);
+      await tester.tap(btn);
+      await tester.pump();
+      expect(calls, 1);
+
+      hold.complete();
+      await tester.pumpAndSettle();
+      container.read(activeWorkoutControllerProvider.notifier).skipRest();
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'first time hides volume block and Best marks; Finish pill supports discard confirmation',
+      (tester) async {
+        when(() => workoutRepo.discard('sess-1')).thenAnswer((_) async {});
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(const _FakeLiftRepo()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+              makeSession(
+                sets: const [
+                  LoggedSet(
+                    clientId: 's1',
+                    exerciseId: 'ex-bench',
+                    setNumber: 1,
+                    reps: 8,
+                    weightKg: 100,
+                  ),
+                ],
+              ),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Best'), findsNothing);
+        expect(find.textContaining('so far today'), findsNothing);
+
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Finish'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(TextButton, 'Discard workout'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(ElevatedButton, 'Discard workout'),
+        );
+        await tester.pumpAndSettle();
+
+        verify(() => workoutRepo.discard('sess-1')).called(1);
+      },
+    );
+
+    for (final size in const [(360.0, 640.0), (390.0, 844.0)]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets(
+          'holds long name, 8 sets, 10 exercises, rest running at ${size.$1.toInt()}x${size.$2.toInt()} @ ${scale}x',
+          (tester) async {
+            final exercises10 = List.generate(
+              10,
+              (i) => RoutineExercise(
+                id: 're-$i',
+                exerciseId: 'ex-$i',
+                name: i == 0
+                    ? 'Incline Barbell Bench Press With Controlled Pause'
+                    : 'Exercise ${i + 1}',
+                muscleGroup: MuscleGroup.chest,
+                sortOrder: i + 1,
+                targetSets: 8,
+                targetRepsMin: 8,
+                startWeightKg: 80,
+              ),
+            );
+            final container = ProviderContainer(
+              overrides: [
+                workoutRepositoryProvider.overrideWithValue(workoutRepo),
+                liftsClockProvider.overrideWithValue(() => today),
+                liftRepositoryProvider.overrideWithValue(
+                  _FakeLiftRepo(byExercise: {'ex-0': benchHistory}),
+                ),
+              ],
+            );
+            addTearDown(container.dispose);
+
+            await container
+                .read(activeWorkoutControllerProvider.notifier)
+                .start(
+                  Routine(id: 'rt-10', name: 'Big', exercises: exercises10),
+                );
+            await pumpAtScale(
+              tester,
+              const ActiveWorkoutScreen(),
+              width: size.$1,
+              height: size.$2,
+              textScale: scale,
+              container: container,
+            );
+            await tester.pumpAndSettle();
+            expectNoOverflow(tester);
+            expectMinTapTarget(
+              tester,
+              find.widgetWithText(OutlinedButton, 'Finish'),
+            );
+            expectMinTapTarget(
+              tester,
+              find.widgetWithText(OutlinedButton, 'Graphs'),
+            );
+            expectMinTapTarget(
+              tester,
+              find.byKey(const Key('stepper-weight-minus')),
+            );
+            expectMinTapTarget(
+              tester,
+              find.byKey(const Key('stepper-weight-plus')),
+            );
+            expectMinTapTarget(
+              tester,
+              find.widgetWithText(ElevatedButton, 'Log set 1'),
+            );
+
+            // Log set 1 to show rest bar too.
+            await tester.tap(find.widgetWithText(ElevatedButton, 'Log set 1'));
+            await tester.pumpAndSettle();
+            expectNoOverflow(tester);
+            expect(find.byKey(const Key('rest-bar')), findsOneWidget);
+            expectMinTapTarget(
+              tester,
+              find.widgetWithText(TextButton, '-15 s'),
+            );
+            expectMinTapTarget(
+              tester,
+              find.widgetWithText(TextButton, '+15 s'),
+            );
+            expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Skip'));
+
+            container.read(activeWorkoutControllerProvider.notifier).skipRest();
+            await tester.pumpWidget(const SizedBox());
+          },
+        );
+      }
+    }
+  });
+}
