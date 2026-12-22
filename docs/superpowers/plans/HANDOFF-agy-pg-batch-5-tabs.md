@@ -30,3 +30,10 @@ Under the day's macros: "Fiber 18 g, from 3 of 4 meals" (singular too: "from 1 o
 ## Tests
 
 Real router and real taps: all five tabs; Progress selected; AI Reviews from both entry points and Back from each; deep-link Back; the detail screen's Back; quota wording including 1 and 0 left, failure, and refresh after a request; 30 days; fiber shown, singular and hidden; step goal save, remove, invalid, failure, and the chart updating; two users; semantics; layout at 360 wide up to 2.0; 48 dp targets.
+
+## 5. Learned from the earlier reviews
+
+- A route pushed on top of another leaves it alive. When it returns, reload what it may have changed.
+- Text in a small fixed space (tab labels, chips, grid cells) stays on its line at 360 wide, 2.0 text. Check with a realistic font, not Ahem.
+- The step goal line on the steps chart already has its legend entry ("goal 10,000"). Do not add a label inside the plot.
+- Before committing, break each new rule yourself and see a test go red, including: the bar's selected tab, the Back fallback to `/progress`, the quota refresh after a failed request, fiber hidden at 0, the two-user reset of the quota.
