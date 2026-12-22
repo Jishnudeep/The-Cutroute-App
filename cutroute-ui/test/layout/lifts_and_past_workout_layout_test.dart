@@ -36,6 +36,39 @@ class _FakeWorkoutRepo implements WorkoutRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+void _expectSingleLineFitsWidth(RenderParagraph paragraph, String label) {
+  expect(
+    paragraph.constraints.hasBoundedWidth,
+    isTrue,
+    reason: '$label must have a bounded width constraint',
+  );
+  final painter = TextPainter(
+    text: paragraph.text,
+    textDirection: paragraph.textDirection,
+    textScaler: paragraph.textScaler,
+    textAlign: paragraph.textAlign,
+    locale: paragraph.locale,
+    strutStyle: paragraph.strutStyle,
+    textHeightBehavior: paragraph.textHeightBehavior,
+    textWidthBasis: paragraph.textWidthBasis,
+    maxLines: 1,
+  )..layout();
+  try {
+    expect(
+      painter.width,
+      lessThanOrEqualTo(paragraph.constraints.maxWidth + 0.01),
+      reason: '$label unwrapped width must fit its given width',
+    );
+    expect(
+      painter.width,
+      lessThanOrEqualTo(paragraph.size.width + 0.01),
+      reason: '$label must not be cut off',
+    );
+  } finally {
+    painter.dispose();
+  }
+}
+
 void main() {
   final today = DateTime(2026, 12, 15, 19, 0);
 
@@ -295,7 +328,10 @@ void main() {
       await tester.pumpAndSettle();
       expectNoOverflow(tester);
 
-      final pastHeroFinder = find.text('12,480 kg').first;
+      final pastHeroFinder = find.descendant(
+        of: find.byType(OrangeHeroNumber),
+        matching: find.text('12,480 kg'),
+      );
       final pastParagraph =
           tester.renderObject(pastHeroFinder) as RenderParagraph;
       final pastBoxes = pastParagraph.getBoxesForSelection(
@@ -306,6 +342,10 @@ void main() {
         pastLineTops.length,
         1,
         reason: '"12,480 kg" must stay on one line at 360x640 @ 2.0x',
+      );
+      _expectSingleLineFitsWidth(
+        pastParagraph,
+        'Past workout "12,480 kg" at 360x640 @ 2.0x',
       );
 
       // LiftDetailScreen at 360x640 @ 2.0x
@@ -339,7 +379,10 @@ void main() {
       await tester.pumpAndSettle();
       expectNoOverflow(tester);
 
-      final liftHeroFinder = find.text('12,480 kg').first;
+      final liftHeroFinder = find.descendant(
+        of: find.byType(OrangeHeroNumber),
+        matching: find.text('12,480 kg'),
+      );
       final liftParagraph =
           tester.renderObject(liftHeroFinder) as RenderParagraph;
       final liftBoxes = liftParagraph.getBoxesForSelection(
@@ -351,6 +394,10 @@ void main() {
         1,
         reason:
             'Lift detail "12,480 kg" must stay on one line at 360x640 @ 2.0x',
+      );
+      _expectSingleLineFitsWidth(
+        liftParagraph,
+        'Lift detail "12,480 kg" at 360x640 @ 2.0x',
       );
 
       // At 390x844 @ 1.0x, a value that fits keeps the full 44 sp font size.

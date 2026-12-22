@@ -646,8 +646,32 @@ void main() {
       final finder = find.text(headline);
       expect(finder, findsOneWidget);
       final para = tester.renderObject(finder) as RenderParagraph;
+      expect(para.constraints.hasBoundedWidth, isTrue);
+      final words = headline.split(' ');
+      final longestWord = words.reduce((a, b) => a.length >= b.length ? a : b);
+      final longestWordPainter = TextPainter(
+        text: TextSpan(text: longestWord, style: para.text.style),
+        textDirection: para.textDirection,
+        textScaler: para.textScaler,
+        textAlign: para.textAlign,
+        locale: para.locale,
+        strutStyle: para.strutStyle,
+        textHeightBehavior: para.textHeightBehavior,
+        textWidthBasis: para.textWidthBasis,
+        maxLines: 1,
+      )..layout();
+      try {
+        expect(
+          longestWordPainter.width,
+          lessThanOrEqualTo(para.constraints.maxWidth + 0.01),
+          reason:
+              'Longest word "$longestWord" unwrapped width must fit its given width',
+        );
+      } finally {
+        longestWordPainter.dispose();
+      }
       var offset = 0;
-      for (final word in headline.split(' ')) {
+      for (final word in words) {
         final boxes = para.getBoxesForSelection(
           TextSelection(baseOffset: offset, extentOffset: offset + word.length),
         );
