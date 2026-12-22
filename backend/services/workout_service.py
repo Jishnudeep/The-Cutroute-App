@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 from supabase import AsyncClient
@@ -71,6 +72,20 @@ async def fetch_routine_names(
     }
 
 
+async def fetch_all_rows(build_query: Callable[[], Any]) -> list[dict[str, Any]]:
+    """Page through a PostgREST select query in MAX_QUERY_ROWS blocks using .range()."""
+    rows: list[dict[str, Any]] = []
+    offset = 0
+    while True:
+        res = await build_query().range(offset, offset + MAX_QUERY_ROWS - 1).execute()
+        batch = res.data or []
+        rows.extend(batch)
+        if len(batch) < MAX_QUERY_ROWS:
+            break
+        offset += MAX_QUERY_ROWS
+    return rows
+
+
 async def compute_record_exercise_ids(
     supabase_client: AsyncClient,
     user_id: str,
@@ -99,35 +114,43 @@ async def compute_record_exercise_ids(
     current_start = parse_datetime(str(session["start_time"]))
     current_id = str(session["id"])
 
-    sess_res = await (
-        supabase_client.table("workout_sessions")
-        .select("id, start_time")
-        .eq("user_id", user_id)
-        .eq("status", "completed")
-        .order("start_time", desc=True)
-        .execute()
+    all_completed = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("workout_sessions")
+            .select("id, start_time")
+            .eq("user_id", user_id)
+            .eq("status", "completed")
+            .order("start_time")
+            .order("id")
+        )
     )
-    earlier_session_ids = [
+    earlier_session_ids = {
         str(row["id"])
-        for row in (sess_res.data or [])
+        for row in all_completed
         if str(row.get("id")) != current_id
         and row.get("start_time") is not None
         and parse_datetime(str(row["start_time"])) < current_start
-    ]
+    }
     if not earlier_session_ids:
         return []
 
-    earlier_sets_res = await (
-        supabase_client.table("workout_sets_logged")
-        .select("exercise_id, reps, weight_kg")
-        .eq("user_id", user_id)
-        .in_("session_id", earlier_session_ids)
-        .in_("exercise_id", list(current_best.keys()))
-        .execute()
+    exercise_ids = list(current_best.keys())
+    all_sets = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("workout_sets_logged")
+            .select("session_id, exercise_id, reps, weight_kg")
+            .eq("user_id", user_id)
+            .in_("exercise_id", exercise_ids)
+            .order("logged_at")
+            .order("id")
+        )
     )
 
     earlier_best: dict[str, float] = {}
-    for row in (earlier_sets_res.data or []):
+    for row in all_sets:
+        sid = row.get("session_id")
+        if not sid or str(sid) not in earlier_session_ids:
+            continue
         ex_id = row.get("exercise_id")
         if not ex_id:
             continue

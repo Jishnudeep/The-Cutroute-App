@@ -202,6 +202,7 @@ class FakeQuery:
         self._filters: list[tuple[str, str, Any]] = []
         self._orders: list[tuple[str, bool]] = []
         self._limit_n: int | None = None
+        self._range_bounds: tuple[int, int] | None = None
         self._result_data: list[dict] | None = None
 
     def select(self, cols: str = "*") -> "FakeQuery":
@@ -302,6 +303,10 @@ class FakeQuery:
         self._limit_n = n
         return self
 
+    def range(self, start: int, end: int) -> "FakeQuery":
+        self._range_bounds = (start, end)
+        return self
+
     def _matches_filters(self, row: dict) -> bool:
         for op, col, val in self._filters:
             row_val = row.get(col)
@@ -353,6 +358,12 @@ class FakeQuery:
                 key=lambda r, c=col: (r.get(c) is None, r.get(c)),
                 reverse=desc,
             )
+        if self._range_bounds is not None:
+            start, end = self._range_bounds
+            if end < start:
+                res = []
+            else:
+                res = res[start : end + 1]
         effective_limit = (
             min(self._limit_n, MAX_FAKE_SELECT_ROWS)
             if self._limit_n is not None

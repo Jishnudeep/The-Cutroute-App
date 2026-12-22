@@ -1148,3 +1148,257 @@ async def test_exercise_history_and_previous_over_1000_sets(client, fake_db):
     assert prev["local_date"] == (base + timedelta(days=334)).date().isoformat()
     assert len(prev["sets"]) == 3
     assert prev["sets"][0]["weight_kg"] == 50.0 + 334 * 0.5
+
+
+@pytest.mark.asyncio
+async def test_workout_detail_records_page_past_1000_earlier_sets(client, fake_db):
+    from datetime import timedelta
+
+    base = datetime(2025, 1, 1, 10, 0, 0, tzinfo=timezone.utc)
+    sessions = []
+    sets = []
+
+    # Very old session with a huge PR for ex-a (150 x 5) and moderate for ex-b (80 x 5).
+    # This sits outside the newest 1000 earlier sets.
+    old_dt = base
+    sessions.append({
+        "id": "s-old-best",
+        "user_id": "user-a",
+        "start_time": old_dt.isoformat(),
+        "end_time": (old_dt + timedelta(hours=1)).isoformat(),
+        "status": "completed",
+        "local_date": old_dt.date().isoformat(),
+    })
+    sets.append({
+        "id": "s-old-best-a",
+        "user_id": "user-a",
+        "session_id": "s-old-best",
+        "exercise_id": "ex-a",
+        "exercise_name": "Bench",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 150.0,
+        "completed": True,
+        "logged_at": old_dt.isoformat(),
+    })
+    sets.append({
+        "id": "s-old-best-b",
+        "user_id": "user-a",
+        "session_id": "s-old-best",
+        "exercise_id": "ex-b",
+        "exercise_name": "Row",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 80.0,
+        "completed": True,
+        "logged_at": (old_dt + timedelta(minutes=1)).isoformat(),
+    })
+
+    # 260 newer completed sessions * 4 sets (2 ex-a, 2 ex-b) = 1040 newer sets
+    for i in range(1, 261):
+        sid = f"s-mid-{i:03d}"
+        dt = base + timedelta(days=i)
+        sessions.append({
+            "id": sid,
+            "user_id": "user-a",
+            "start_time": dt.isoformat(),
+            "end_time": (dt + timedelta(hours=1)).isoformat(),
+            "status": "completed",
+            "local_date": dt.date().isoformat(),
+        })
+        for s_num in (1, 2):
+            sets.append({
+                "id": f"{sid}-a{s_num}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": "ex-a",
+                "exercise_name": "Bench",
+                "set_number": s_num,
+                "reps": 5,
+                "weight_kg": 90.0,
+                "completed": True,
+                "logged_at": (dt + timedelta(minutes=s_num)).isoformat(),
+            })
+            sets.append({
+                "id": f"{sid}-b{s_num}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": "ex-b",
+                "exercise_name": "Row",
+                "set_number": s_num,
+                "reps": 5,
+                "weight_kg": 60.0,
+                "completed": True,
+                "logged_at": (dt + timedelta(minutes=10 + s_num)).isoformat(),
+            })
+
+    # Today's session:
+    # - ex-a lifts 120 x 5 (beats newest 1000 rows of 90x5, but does NOT beat old 150x5 -> NO record)
+    # - ex-b lifts 100 x 5 (beats old 80x5 -> RECORD)
+    today_dt = base + timedelta(days=300)
+    sessions.append({
+        "id": "s-today",
+        "user_id": "user-a",
+        "start_time": today_dt.isoformat(),
+        "end_time": (today_dt + timedelta(hours=1)).isoformat(),
+        "status": "completed",
+        "local_date": today_dt.date().isoformat(),
+    })
+    sets.append({
+        "id": "s-today-a",
+        "user_id": "user-a",
+        "session_id": "s-today",
+        "exercise_id": "ex-a",
+        "exercise_name": "Bench",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 120.0,
+        "completed": True,
+        "logged_at": today_dt.isoformat(),
+    })
+    sets.append({
+        "id": "s-today-b",
+        "user_id": "user-a",
+        "session_id": "s-today",
+        "exercise_id": "ex-b",
+        "exercise_name": "Row",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 100.0,
+        "completed": True,
+        "logged_at": (today_dt + timedelta(minutes=1)).isoformat(),
+    })
+
+    fake_db.table("workout_sessions").insert(sessions)
+    fake_db.table("workout_sets_logged").insert(sets)
+
+    # Guard: ensure compute_record_exercise_ids never sends session_id in_(...) to workout_sets_logged
+    orig_in = fake_db.table("workout_sets_logged").__class__.in_
+    seen_filters: list[tuple[str, str, int]] = []
+
+    def tracking_in(self, col, vals):
+        seen_filters.append((self.table_name, col, len(list(vals))))
+        return orig_in(self, col, vals)
+
+    fake_db.table("workout_sets_logged").__class__.in_ = tracking_in
+    try:
+        res = await client.get("/api/workouts/s-today")
+    finally:
+        fake_db.table("workout_sets_logged").__class__.in_ = orig_in
+
+    assert res.status_code == 200
+    assert res.json()["record_exercise_ids"] == ["ex-b"]
+    assert not any(
+        table == "workout_sets_logged" and col == "session_id"
+        for table, col, _ in seen_filters
+    )
+
+
+@pytest.mark.asyncio
+async def test_workout_detail_records_page_completed_sessions_past_1000(client, fake_db):
+    from datetime import timedelta
+
+    base = datetime(2022, 1, 1, 10, 0, 0, tzinfo=timezone.utc)
+    sessions = []
+    # 1005 earlier completed sessions (so s-very-old sits outside the first 1000).
+    for i in range(1005):
+        sid = f"sc-{i:04d}"
+        dt = base + timedelta(days=i)
+        sessions.append({
+            "id": sid,
+            "user_id": "user-a",
+            "start_time": dt.isoformat(),
+            "end_time": (dt + timedelta(hours=1)).isoformat(),
+            "status": "completed",
+            "local_date": dt.date().isoformat(),
+        })
+    sessions.append({
+        "id": "sc-today",
+        "user_id": "user-a",
+        "start_time": (base + timedelta(days=1010)).isoformat(),
+        "end_time": (base + timedelta(days=1010, hours=1)).isoformat(),
+        "status": "completed",
+        "local_date": (base + timedelta(days=1010)).date().isoformat(),
+    })
+    fake_db.table("workout_sessions").insert(sessions)
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": "sc-old-set",
+            "user_id": "user-a",
+            "session_id": "sc-0000",
+            "exercise_id": "ex-old",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 200.0,
+            "completed": True,
+            "logged_at": base.isoformat(),
+        },
+        {
+            "id": "sc-today-set",
+            "user_id": "user-a",
+            "session_id": "sc-today",
+            "exercise_id": "ex-old",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 150.0,
+            "completed": True,
+            "logged_at": (base + timedelta(days=1010)).isoformat(),
+        },
+        {
+            "id": "sc-old-set-2",
+            "user_id": "user-a",
+            "session_id": "sc-0000",
+            "exercise_id": "ex-win",
+            "exercise_name": "Deadlift",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 100.0,
+            "completed": True,
+            "logged_at": base.isoformat(),
+        },
+        {
+            "id": "sc-today-set-2",
+            "user_id": "user-a",
+            "session_id": "sc-today",
+            "exercise_id": "ex-win",
+            "exercise_name": "Deadlift",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 140.0,
+            "completed": True,
+            "logged_at": (base + timedelta(days=1010)).isoformat(),
+        },
+    ])
+
+    res = await client.get("/api/workouts/sc-today")
+    assert res.status_code == 200
+    assert res.json()["record_exercise_ids"] == ["ex-win"]
+
+
+@pytest.mark.asyncio
+async def test_exercise_previous_orders_sets_by_set_number(client, fake_db):
+    fake_db.table("exercises").insert({
+        "id": "ex-ord", "user_id": "user-a", "name": "OHP", "name_key": "ohp", "muscle_group": "shoulders",
+    })
+    fake_db.table("workout_sessions").insert({
+        "id": "s-ord",
+        "user_id": "user-a",
+        "start_time": "2026-12-15T10:00:00Z",
+        "end_time": "2026-12-15T11:00:00Z",
+        "status": "completed",
+        "local_date": "2026-12-15",
+    })
+    # logged_at order is deliberately opposite to set_number order
+    fake_db.table("workout_sets_logged").insert([
+        {"id": "so-3", "user_id": "user-a", "session_id": "s-ord", "exercise_id": "ex-ord", "exercise_name": "OHP", "set_number": 3, "reps": 6, "weight_kg": 50.0, "logged_at": "2026-12-15T10:01:00Z"},
+        {"id": "so-1", "user_id": "user-a", "session_id": "s-ord", "exercise_id": "ex-ord", "exercise_name": "OHP", "set_number": 1, "reps": 8, "weight_kg": 40.0, "logged_at": "2026-12-15T10:03:00Z"},
+        {"id": "so-2", "user_id": "user-a", "session_id": "s-ord", "exercise_id": "ex-ord", "exercise_name": "OHP", "set_number": 2, "reps": 7, "weight_kg": 45.0, "logged_at": "2026-12-15T10:02:00Z"},
+    ])
+
+    res = await client.get("/api/exercises/ex-ord/previous")
+    assert res.status_code == 200
+    sets = res.json()["sets"]
+    assert [s["set_number"] for s in sets] == [1, 2, 3]
+    assert [s["weight_kg"] for s in sets] == [40.0, 45.0, 50.0]

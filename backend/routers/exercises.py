@@ -116,8 +116,9 @@ async def get_exercise_previous(
         return None
 
     newest_sess = sess_res.data[0]
-    matched_sets = sort_sets_logged(
-        [s for s in sets_res.data if s.get("session_id") == newest_sess["id"]]
+    matched_sets = sorted(
+        (s for s in sets_res.data if s.get("session_id") == newest_sess["id"]),
+        key=lambda s: int(s.get("set_number") or 0),
     )
 
     return PreviousOut(
