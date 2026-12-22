@@ -388,3 +388,53 @@ async def test_exercises_lifts_respects_local_midnight_for_400d_window(client, f
     monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 12, 22, 18, 31, tzinfo=timezone.utc))
     r_after = await client.get("/api/exercises/lifts")
     assert [p["session_id"] for p in r_after.json()[0]["points"]] == ["s-now"]
+
+
+@pytest.mark.asyncio
+async def test_workouts_stats_7_day_boundary_exact_edges(client, fake_db, monkeypatch):
+    # Today: 2026-12-22. 6 days before = 2026-12-16 (counted); 7 days before = 2026-12-15 (not counted).
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert([
+        {"id": "ex-in", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads"},
+        {"id": "ex-out", "user_id": "user-a", "name": "Curl", "name_key": "curl", "muscle_group": "biceps"},
+    ])
+
+    _add_session(fake_db, sid="s-6d", user_id="user-a", local_date="2026-12-16", start_iso="2026-12-16T10:00:00Z", end_iso="2026-12-16T10:40:00Z")
+    _add_set(fake_db, user_id="user-a", session_id="s-6d", exercise_id="ex-in", exercise_name="Squat", reps=10, weight_kg=100.0)
+
+    _add_session(fake_db, sid="s-7d", user_id="user-a", local_date="2026-12-15", start_iso="2026-12-15T10:00:00Z", end_iso="2026-12-15T10:30:00Z")
+    _add_set(fake_db, user_id="user-a", session_id="s-7d", exercise_id="ex-out", exercise_name="Curl", reps=12, weight_kg=15.0)
+
+    res = await client.get("/api/workouts/stats?weeks=4")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["last_7_days"] == {"volume_kg": 1000.0, "sets": 1, "minutes": 40, "sessions": 1}
+    muscles = {m["muscle_group"]: m["sets_7d"] for m in body["muscles"]}
+    assert muscles == {"quads": 1}
+
+
+@pytest.mark.asyncio
+async def test_exercises_lifts_old_exercise_keeps_newest_point(client, fake_db, monkeypatch):
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 12, 22, 12, 0, tzinfo=timezone.utc))
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+    fake_db.table("exercises").insert([
+        {"id": "ex-old", "user_id": "user-a", "name": "Old press", "name_key": "old press", "muscle_group": "shoulders"},
+    ])
+
+    _add_session(fake_db, sid="s-older", user_id="user-a", local_date="2025-01-10", start_iso="2025-01-10T10:00:00Z", end_iso="2025-01-10T10:30:00Z")
+    _add_set(fake_db, user_id="user-a", session_id="s-older", exercise_id="ex-old", exercise_name="Old press", reps=8, weight_kg=40.0, logged_at="2025-01-10T10:10:00Z")
+
+    _add_session(fake_db, sid="s-newer", user_id="user-a", local_date="2025-03-15", start_iso="2025-03-15T10:00:00Z", end_iso="2025-03-15T10:30:00Z")
+    _add_set(fake_db, user_id="user-a", session_id="s-newer", exercise_id="ex-old", exercise_name="Old press", reps=6, weight_kg=47.5, logged_at="2025-03-15T10:10:00Z")
+
+    res = await client.get("/api/exercises/lifts")
+    assert res.status_code == 200
+    lifts = res.json()
+    assert len(lifts) == 1
+    assert lifts[0]["points"] == [{
+        "session_id": "s-newer",
+        "local_date": "2025-03-15",
+        "top_weight_kg": 47.5,
+        "top_reps": 6,
+    }]

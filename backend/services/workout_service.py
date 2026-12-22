@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from supabase import AsyncClient
 
-from backend.services.query import MAX_QUERY_ROWS, fetch_all_rows, fetch_all_rows_by_ids
+from backend.services.query import MAX_QUERY_ROWS, fetch_all_rows
 from backend.services.workout_stats import (
     estimate_1rm,
     filter_counted_sessions_and_sets,
@@ -16,7 +16,6 @@ logger = logging.getLogger("cutroute.workouts")
 __all__ = [
     "MAX_QUERY_ROWS",
     "fetch_all_rows",
-    "fetch_all_rows_by_ids",
     "parse_datetime",
     "sort_sets_logged",
     "compute_duration_minutes",
