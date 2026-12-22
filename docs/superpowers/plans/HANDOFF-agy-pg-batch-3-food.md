@@ -9,6 +9,7 @@ Sketch: `.impeccable/mocks/progress/progress-food` (`.png` and `.html`). Replace
 - One request covers every range: `days` = from the Monday 51 weeks before this week's Monday up to today, so switching chips never refetches.
 - Targets come from the profile (`profileProvider`). The weekly weight trend comes from the weight trend provider. If either of those fails, the food numbers and charts still show: leave the trend figure out; for targets, show a short "Couldn't load your targets" line with Try again.
 - Meals added, edited or deleted elsewhere must show the next time the view is opened.
+- A route pushed on top of Progress leaves this view alive. When `/daily-targets` (or anything else opened from here) returns, reload what it may have changed. Batch 2 missed this for "Add target".
 
 ## Rules for every number
 
