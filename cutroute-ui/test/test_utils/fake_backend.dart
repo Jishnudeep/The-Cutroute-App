@@ -1277,6 +1277,7 @@ class FakeBackend implements HttpClientAdapter {
       updated['review_text'] = text;
       updated['updated_at'] = stamp;
       user.reviews[existingIdx] = updated;
+      _decrementReviewQuota(user);
       return _json(updated, 200);
     }
 
@@ -1289,7 +1290,15 @@ class FakeBackend implements HttpClientAdapter {
       'updated_at': stamp,
     };
     user.reviews.add(row);
+    _decrementReviewQuota(user);
     return _json(row, 201);
+  }
+
+  void _decrementReviewQuota(FakeUser user) {
+    final remaining = user.reviewQuotaRemaining ?? reviewDailyLimit;
+    if (remaining > 0) {
+      user.reviewQuotaRemaining = remaining - 1;
+    }
   }
 
   Future<ResponseBody> _getWeightTrend(FakeUser user) async {

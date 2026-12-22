@@ -17,6 +17,7 @@ import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
 import 'package:cutroute/features/weight/weight_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
+import 'package:cutroute/features/workouts/workout_orange_widgets.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
@@ -24,6 +25,7 @@ import 'package:cutroute/screens/dashboard_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
 import 'package:cutroute/screens/progress_screen.dart';
+import 'package:cutroute/screens/progress_weight_view.dart';
 import 'package:cutroute/screens/review_detail_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import '../test_utils/fake_backend.dart';
@@ -366,7 +368,27 @@ void main() {
         );
 
         final reviewBtn = find.text('Review my week');
+        final weightScroll = find.descendant(
+          of: find.byType(ProgressWeightView),
+          matching: find.byType(Scrollable),
+        );
+        final trendChangesHeading = find.text('Trend change over');
+        await tester.scrollUntilVisible(
+          trendChangesHeading,
+          200,
+          scrollable: weightScroll,
+        );
+        await tester.pumpAndSettle();
+        final trendChangesCard = find.ancestor(
+          of: trendChangesHeading,
+          matching: find.byType(OrangeCard),
+        );
+        expect(trendChangesCard, findsOneWidget);
         expect(reviewBtn, findsOneWidget);
+        expect(
+          tester.getRect(reviewBtn).top,
+          greaterThan(tester.getRect(trendChangesCard).bottom),
+        );
         await tester.tap(reviewBtn);
         await tester.pumpAndSettle();
         expect(find.byType(AiReviewsHubScreen), findsOneWidget);
@@ -500,6 +522,133 @@ void main() {
           find.widgetWithText(InkWell, "Review today's workout"),
         );
         expect(workoutRowAfterFail.onTap, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'at 0 left, ready daily workout and weekly rows both open their reviews',
+      (tester) async {
+        final workoutReview = _reviewJson(
+          id: 'rev-workout',
+          type: 'daily_workout',
+          date: '2026-12-22',
+          text: 'Workout review ready at zero.',
+        );
+        final weeklyReview = _reviewJson(
+          id: 'rev-weekly',
+          type: 'weekly',
+          date: '2026-12-22',
+          text: 'Weekly review ready at zero.',
+        );
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              reviews: [workoutReview, weeklyReview],
+              reviewQuotaRemaining: 0,
+            ),
+          ],
+          initialRoute: '/ai-reviews',
+        );
+
+        expect(
+          find.text('No reviews left today. You can ask for more tomorrow.'),
+          findsOneWidget,
+        );
+
+        // Meals row has no review for today so stays disabled
+        final mealRow = tester.widget<InkWell>(
+          find.widgetWithText(InkWell, "Review today's meals"),
+        );
+        expect(mealRow.onTap, isNull);
+
+        // Daily workout review opens
+        await tester.tap(find.text("Review today's workout"));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReviewDetailScreen), findsOneWidget);
+        expect(find.text('Workout review ready at zero.'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+
+        // Weekly review opens
+        await tester.tap(find.text('Review this week'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReviewDetailScreen), findsOneWidget);
+        expect(find.text('Weekly review ready at zero.'), findsOneWidget);
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AiReviewsHubScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'creating a review updates remaining count after returning from detail',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              reviewQuotaRemaining: 7,
+            ),
+          ],
+          initialRoute: '/ai-reviews',
+        );
+
+        expect(find.text('7 of 10 left today'), findsOneWidget);
+
+        await tester.tap(find.text("Review today's workout"));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReviewDetailScreen), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AiReviewsHubScreen), findsOneWidget);
+        expect(find.text('6 of 10 left today'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'redoing a review updates remaining count after returning from detail',
+      (tester) async {
+        final existing = _reviewJson(
+          id: 'rev-1',
+          type: 'daily_workout',
+          date: '2026-12-22',
+          text: 'Initial review.',
+        );
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              reviews: [existing],
+              reviewQuotaRemaining: 7,
+            ),
+          ],
+          initialRoute: '/ai-reviews',
+        );
+
+        expect(find.text('7 of 10 left today'), findsOneWidget);
+
+        await tester.tap(find.text("Review today's workout"));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReviewDetailScreen), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Redo'));
+        await tester.tap(find.text('Redo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Redo'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AiReviewsHubScreen), findsOneWidget);
+        expect(find.text('6 of 10 left today'), findsOneWidget);
       },
     );
 
@@ -729,6 +878,42 @@ void main() {
           {'step_goal': null},
         ]);
         expect(find.text('No step goal'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'editing step goal prefills plain digits so appending 0 saves 100000',
+      (tester) async {
+        await pumpApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {'onboarding_completed': true, 'step_goal': 10000},
+            ),
+          ],
+          initialRoute: '/profile',
+        );
+
+        expect(find.text('10,000 steps'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Edit step goal'));
+        await tester.pumpAndSettle();
+
+        final fieldFinder = find.byType(TextField);
+        final field = tester.widget<TextField>(fieldFinder);
+        expect(field.controller?.text, '10000');
+
+        await tester.enterText(fieldFinder, '${field.controller!.text}0');
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(backend.profileUpdateBodies, [
+          {'step_goal': 100000},
+        ]);
+        expect(find.text('100,000 steps'), findsOneWidget);
       },
     );
   });

@@ -217,8 +217,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                     isGeneratingThis:
                         state.generatingType == ReviewType.dailyWorkout,
                     isBusy: isBusy,
-                    disabledByQuota:
-                        state.isOutOfQuota && dailyWorkoutToday == null,
+                    isOutOfQuota: state.isOutOfQuota,
                     onTap: () => _onTapActionRow(
                       ReviewType.dailyWorkout,
                       dailyWorkoutToday,
@@ -234,8 +233,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                     isGeneratingThis:
                         state.generatingType == ReviewType.dailyMeal,
                     isBusy: isBusy,
-                    disabledByQuota:
-                        state.isOutOfQuota && dailyMealToday == null,
+                    isOutOfQuota: state.isOutOfQuota,
                     onTap: () =>
                         _onTapActionRow(ReviewType.dailyMeal, dailyMealToday),
                   ),
@@ -247,7 +245,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                     existingToday: weeklyToday,
                     isGeneratingThis: state.generatingType == ReviewType.weekly,
                     isBusy: isBusy,
-                    disabledByQuota: state.isOutOfQuota && weeklyToday == null,
+                    isOutOfQuota: state.isOutOfQuota,
                     onTap: () =>
                         _onTapActionRow(ReviewType.weekly, weeklyToday),
                   ),
@@ -308,7 +306,7 @@ class _ActionRowCard extends StatelessWidget {
   final Review? existingToday;
   final bool isGeneratingThis;
   final bool isBusy;
-  final bool disabledByQuota;
+  final bool isOutOfQuota;
   final VoidCallback onTap;
 
   const _ActionRowCard({
@@ -318,7 +316,7 @@ class _ActionRowCard extends StatelessWidget {
     required this.existingToday,
     required this.isGeneratingThis,
     required this.isBusy,
-    required this.disabledByQuota,
+    required this.isOutOfQuota,
     required this.onTap,
   });
 
@@ -327,6 +325,7 @@ class _ActionRowCard extends StatelessWidget {
     final subtitle = isGeneratingThis
         ? 'Writing your review. This can take up to 20 seconds.'
         : (existingToday != null ? 'Ready. Tap to read it.' : defaultSubtitle);
+    final disabledByQuota = isOutOfQuota && existingToday == null;
     final isDisabled = isBusy || disabledByQuota;
     final isMuted = (isBusy && !isGeneratingThis) || disabledByQuota;
 

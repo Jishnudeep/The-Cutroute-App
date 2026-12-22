@@ -127,8 +127,6 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
                     onAddTarget: _openAddTarget,
                   ),
                   const SizedBox(height: 12),
-                  _ReviewWeekButton(onTap: _openAiReviews),
-                  const SizedBox(height: 12),
                   _WeightTrendChartCard(
                     trend: trend,
                     range: _range,
@@ -136,6 +134,8 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
                   ),
                   const SizedBox(height: 12),
                   _TrendChangesCard(changes: trend.changes),
+                  const SizedBox(height: 12),
+                  _ReviewWeekButton(onTap: _openAiReviews),
                   if (_hasYourNumbers(trend)) ...[
                     const SizedBox(height: 12),
                     _YourNumbersCard(trend: trend),

@@ -280,9 +280,7 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
   void initState() {
     super.initState();
     _controller = TextEditingController(
-      text: widget.initialGoal != null
-          ? formatCommaInt(widget.initialGoal!)
-          : '',
+      text: widget.initialGoal != null ? widget.initialGoal!.toString() : '',
     );
   }
 
