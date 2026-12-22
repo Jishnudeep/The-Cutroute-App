@@ -401,6 +401,93 @@ class MetricBarSlot {
   });
 }
 
+/// Legend entry showing a short dashed horizontal swatch matching
+/// [MetricBarChart]'s target line, followed by [label].
+class MetricChartDashedLegend extends StatelessWidget {
+  final String label;
+  final Color color;
+  final List<int> dashArray;
+  final double strokeWidth;
+
+  const MetricChartDashedLegend({
+    super.key,
+    required this.label,
+    this.color = OrangeColors.text,
+    this.dashArray = const [6, 4],
+    this.strokeWidth = 1.5,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final swatchWidth = dashArray.length >= 2
+        ? (dashArray[0] * 2 + dashArray[1]).toDouble()
+        : 16.0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ExcludeSemantics(
+          child: SizedBox(
+            width: swatchWidth,
+            height: 12,
+            child: CustomPaint(
+              painter: _DashedLineSwatchPainter(
+                color: color,
+                dashArray: dashArray,
+                strokeWidth: strokeWidth,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, style: OrangeTypography.cardSubtitle)),
+      ],
+    );
+  }
+}
+
+class _DashedLineSwatchPainter extends CustomPainter {
+  final Color color;
+  final List<int> dashArray;
+  final double strokeWidth;
+
+  const _DashedLineSwatchPainter({
+    required this.color,
+    required this.dashArray,
+    required this.strokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = strokeWidth
+      ..style = PaintingStyle.stroke;
+    final y = size.height / 2;
+    if (dashArray.isEmpty) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+      return;
+    }
+    var x = 0.0;
+    var index = 0;
+    while (x < size.width) {
+      final segLen = dashArray[index % dashArray.length].toDouble();
+      if (segLen <= 0) break;
+      final end = math.min(size.width, x + segLen);
+      if (index.isEven) {
+        canvas.drawLine(Offset(x, y), Offset(end, y), paint);
+      }
+      x += segLen;
+      index++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedLineSwatchPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.dashArray != dashArray;
+}
+
 /// Bar chart where earlier bars are grey and the latest (or highlighted) bars
 /// are orange. Supports [showAxes] = false for compact sparkline use, nullable
 /// [slots] for gaps, and an optional dashed [targetValue] line included in the
@@ -416,7 +503,6 @@ class MetricBarChart extends StatelessWidget {
   final bool labelHighlightedBar;
   final String? lastAxisLabel;
   final double? targetValue;
-  final String? targetLabel;
   final double height;
 
   const MetricBarChart({
@@ -431,7 +517,6 @@ class MetricBarChart extends StatelessWidget {
     this.labelHighlightedBar = false,
     this.lastAxisLabel,
     this.targetValue,
-    this.targetLabel,
     this.height = 152,
   });
 
@@ -616,16 +701,7 @@ class MetricBarChart extends StatelessWidget {
           final labelSize = hasLatestOverlay
               ? _measureText(latestLabel, effectiveLabelStyle, textScaler)
               : Size.zero;
-          final effectiveTargetStyle = DefaultTextStyle.of(
-            context,
-          ).style.merge(OrangeTypography.chartAxis);
-          final hasTargetLabel = targetValue != null && targetLabel != null;
-          final targetSize = hasTargetLabel
-              ? _measureText(targetLabel!, effectiveTargetStyle, textScaler)
-              : Size.zero;
-          final topPad = hasLatestOverlay
-              ? labelSize.height + 6.0
-              : (hasTargetLabel ? targetSize.height + 4.0 : 0.0);
+          final topPad = hasLatestOverlay ? labelSize.height + 6.0 : 0.0;
           final totalHeight = topPad + effectiveHeight;
           final barCenterX = effectiveSlots.length == 1
               ? reservedLeft + plotWidth / 2
@@ -643,15 +719,9 @@ class MetricBarChart extends StatelessWidget {
           final labelTop = (barTopY - 6.0 - labelSize.height)
               .clamp(0.0, math.max(0.0, totalHeight - labelSize.height))
               .toDouble();
-          final targetLineFrac = (targetValue == null || ySpan <= 0)
-              ? 0.0
-              : (scale.max - targetValue!) / ySpan;
-          final targetLineY = topPad + targetLineFrac * effectiveHeight;
-          final targetTop = hasTargetLabel
-              ? (targetLineY - targetSize.height - 4.0)
-                    .clamp(0.0, math.max(0.0, totalHeight - targetSize.height))
-                    .toDouble()
-              : 0.0;
+          final midCenterX = midIndex >= 0
+              ? barWidth / 2 + (midIndex / lastIndex) * (plotWidth - barWidth)
+              : null;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -668,21 +738,6 @@ class MetricBarChart extends StatelessWidget {
                       height: effectiveHeight,
                       child: chart,
                     ),
-                    if (hasTargetLabel)
-                      Positioned(
-                        left: reservedLeft + 4,
-                        top: targetTop,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          color: OrangeColors.card,
-                          child: Text(
-                            targetLabel!,
-                            style: effectiveTargetStyle,
-                            maxLines: 1,
-                            softWrap: false,
-                          ),
-                        ),
-                      ),
                     if (hasLatestOverlay)
                       Positioned(
                         left: labelLeft,
@@ -711,6 +766,7 @@ class MetricBarChart extends StatelessWidget {
                           spanDays: spanDays,
                         )
                       : null,
+                  middleCenterX: midCenterX,
                   last: effectiveSlots.length >= 2
                       ? (lastAxisLabel ??
                             formatMetricChartAxisDate(
@@ -760,9 +816,15 @@ bool _isOnStep(double value, ChartScale scale) {
 class _DateAxisRow extends StatelessWidget {
   final String first;
   final String? middle;
+  final double? middleCenterX;
   final String? last;
 
-  const _DateAxisRow({required this.first, this.middle, this.last});
+  const _DateAxisRow({
+    required this.first,
+    this.middle,
+    this.middleCenterX,
+    this.last,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -781,23 +843,66 @@ class _DateAxisRow extends StatelessWidget {
       context,
     ).style.merge(style).copyWith(fontWeight: bold ? FontWeight.w700 : null);
 
-    double widthOf(String text) => _measureText(
+    Size sizeOf(String text) => _measureText(
       text,
       measureStyle,
       textScaler,
       textDirection: textDirection,
       locale: locale,
-    ).width;
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
-        final firstW = widthOf(first);
-        final lastW = widthOf(last!);
+        final firstSize = sizeOf(first);
+        final lastSize = sizeOf(last!);
+        final firstW = firstSize.width;
+        final lastW = lastSize.width;
 
         if (middle != null) {
-          final midW = widthOf(middle!);
-          if (firstW + midW + lastW + 8.0 <= maxWidth) {
+          final midSize = sizeOf(middle!);
+          final midW = midSize.width;
+          if (middleCenterX != null) {
+            final midLeft = middleCenterX! - midW / 2;
+            final midRight = middleCenterX! + midW / 2;
+            if (midLeft >= firstW + 4.0 && midRight <= maxWidth - lastW - 4.0) {
+              final rowHeight = math.max(
+                firstSize.height,
+                math.max(midSize.height, lastSize.height),
+              );
+              return SizedBox(
+                height: rowHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: Text(first, style: style),
+                    ),
+                    Positioned(
+                      left: midLeft,
+                      top: 0,
+                      child: Text(
+                        middle!,
+                        style: style,
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      top: 0,
+                      child: Text(
+                        last!,
+                        style: style,
+                        textAlign: TextAlign.right,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+          } else if (firstW + midW + lastW + 8.0 <= maxWidth) {
             return Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

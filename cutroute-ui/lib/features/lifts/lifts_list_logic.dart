@@ -24,7 +24,7 @@ String _rangePhrase(TrainingRange range) {
   return switch (range) {
     TrainingRange.fourWeeks => 'these 4 weeks',
     TrainingRange.twelveWeeks => 'these 12 weeks',
-    TrainingRange.oneYear => 'this year',
+    TrainingRange.oneYear => 'the last year',
   };
 }
 

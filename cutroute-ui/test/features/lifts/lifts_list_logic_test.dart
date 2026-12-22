@@ -91,7 +91,7 @@ void main() {
 
     expect(
       summarizeLiftListItem(old, TrainingRange.oneYear, today).changeLabel,
-      '1 session in this year',
+      '1 session in the last year',
     );
     final veryOld = LiftListItem(
       exerciseId: 'ex-vold',
@@ -102,9 +102,63 @@ void main() {
     );
     expect(
       summarizeLiftListItem(veryOld, TrainingRange.oneYear, today).changeLabel,
-      'Not done in this year',
+      'Not done in the last year',
     );
   });
+
+  test('change text uses only sessions inside the selected range', () {
+    final item = LiftListItem(
+      exerciseId: 'ex-squat',
+      name: 'Squat',
+      muscleGroup: 'quads',
+      bodyweight: false,
+      points: [
+        _pt('2026-09-01', 60, 8), // outside 4-week range
+        _pt('2026-12-08', 75, 8), // inside 4-week range
+        _pt('2026-12-22', 80, 8), // inside 4-week range
+      ],
+    );
+    final s = summarizeLiftListItem(item, TrainingRange.fourWeeks, today);
+    expect(s.pointsInRange, hasLength(2));
+    expect(s.valueLabel, '80 kg');
+    expect(s.changeLabel, 'up 5 kg in 2 weeks');
+  });
+
+  test(
+    'range boundary includes first day in range and excludes day before',
+    () {
+      // today = 2026-12-22, 4 weeks = 28 days -> inclusive start is 2026-11-25.
+      final onFirstDay = LiftListItem(
+        exerciseId: 'ex-in',
+        name: 'Incline press',
+        muscleGroup: 'chest',
+        bodyweight: false,
+        points: [_pt('2026-11-25', 60, 8)],
+      );
+      final dayBefore = LiftListItem(
+        exerciseId: 'ex-out',
+        name: 'Decline press',
+        muscleGroup: 'chest',
+        bodyweight: false,
+        points: [_pt('2026-11-24', 60, 8)],
+      );
+      final inSummary = summarizeLiftListItem(
+        onFirstDay,
+        TrainingRange.fourWeeks,
+        today,
+      );
+      expect(inSummary.pointsInRange, hasLength(1));
+      expect(inSummary.changeLabel, '1 session in these 4 weeks');
+
+      final outSummary = summarizeLiftListItem(
+        dayBefore,
+        TrainingRange.fourWeeks,
+        today,
+      );
+      expect(outSummary.pointsInRange, isEmpty);
+      expect(outSummary.changeLabel, 'Not done in these 4 weeks');
+    },
+  );
 
   test('bodyweight lift uses top_reps with singular and plural', () {
     final bw = LiftListItem(

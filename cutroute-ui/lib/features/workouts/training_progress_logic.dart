@@ -146,6 +146,11 @@ double weeklyModeValue(WorkoutWeekStats week, WeeklyTotalMode mode) {
   };
 }
 
+/// Converts a raw weekly value (minutes for Time) into chart plot units
+/// (hours for Time; unchanged for volume and sets).
+double toWeeklyPlotValue(double value, WeeklyTotalMode mode) =>
+    mode == WeeklyTotalMode.time ? value / 60.0 : value;
+
 /// Average across full weeks in [slicedWeeks], excluding the current week
 /// (last entry) and every week before the week of [firstWorkoutDate]. Weeks
 /// without training after the first workout are real zeros and stay included.
@@ -177,11 +182,24 @@ String formatWeeklyTotalValue(double value, WeeklyTotalMode mode) {
   };
 }
 
+String _formatHoursAxis(double hours) {
+  if (hours.abs() < 0.001) return '0';
+  final roundedInt = hours.roundToDouble();
+  if ((hours - roundedInt).abs() < 0.01) {
+    return '${roundedInt.round()} h';
+  }
+  final roundedOne = (hours * 10).roundToDouble() / 10;
+  if ((hours - roundedOne).abs() < 0.01) {
+    return '${roundedOne.toStringAsFixed(1)} h';
+  }
+  return '${hours.toStringAsFixed(2)} h';
+}
+
 String formatWeeklyTotalAxisValue(double value, WeeklyTotalMode mode) {
   return switch (mode) {
     WeeklyTotalMode.volume => formatCompactNumber(value),
     WeeklyTotalMode.sets => formatCommaInt(value.round()),
-    WeeklyTotalMode.time => '${value.round()}m',
+    WeeklyTotalMode.time => _formatHoursAxis(value),
   };
 }
 
@@ -196,10 +214,10 @@ String formatWeeklyTotalFootnote(WeeklyTotalMode mode) {
 
 String formatWeeklyTotalAverageLabel(double average, WeeklyTotalMode mode) {
   return switch (mode) {
-    WeeklyTotalMode.volume => 'Average ${formatCompactNumber(average)}',
-    WeeklyTotalMode.sets => 'Average ${formatDecimalOrInt(average)}',
+    WeeklyTotalMode.volume => 'average ${formatCompactNumber(average)}',
+    WeeklyTotalMode.sets => 'average ${formatDecimalOrInt(average)}',
     WeeklyTotalMode.time =>
-      'Average ${formatDurationHoursMinutes(average.round())}',
+      'average ${formatDurationHoursMinutes(average.round())}',
   };
 }
 

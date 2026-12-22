@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
+import 'package:cutroute/core/widgets/metric_charts.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/screens/progress_screen.dart';
 import 'package:cutroute/screens/progress_workouts_view.dart';
@@ -233,12 +234,69 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('This week'), findsWidgets);
+      final weeklyCard = find.byKey(const Key('workouts-weekly-totals-card'));
+      final weeklyAvgFinder = find.descendant(
+        of: weeklyCard,
+        matching: find.textContaining('average '),
+      );
+      expect(weeklyAvgFinder, findsWidgets);
+      // Average label is outside MetricBarChart (legend row between chips & chart).
+      expect(
+        find.descendant(
+          of: find.descendant(
+            of: weeklyCard,
+            matching: find.byType(MetricBarChart),
+          ),
+          matching: find.textContaining('average '),
+        ),
+        findsNothing,
+      );
+      final volumeChipRect = tester.getRect(
+        find.byKey(const Key('workouts-mode-volume')),
+      );
+      final weeklyAvgRect = tester.getRect(
+        find.descendant(of: weeklyCard, matching: find.text('average 26.4K')),
+      );
+      final weeklyChartRect = tester.getRect(
+        find.descendant(of: weeklyCard, matching: find.byType(MetricBarChart)),
+      );
+      expect(
+        weeklyAvgRect.top - volumeChipRect.bottom,
+        greaterThanOrEqualTo(12.0),
+      );
+      expect(weeklyChartRect.top, greaterThan(weeklyAvgRect.bottom));
+
       await tester.tap(find.byKey(const Key('workouts-mode-sets')));
       await tester.pumpAndSettle();
       expect(find.text('Completed sets logged each week.'), findsOneWidget);
       await tester.tap(find.byKey(const Key('workouts-mode-time')));
       await tester.pumpAndSettle();
       expect(find.text('Total time spent training each week.'), findsOneWidget);
+      // Time axis is plotted in hours (0, 2 h, 4 h), not metres ("300m").
+      final timeChart = find.descendant(
+        of: weeklyCard,
+        matching: find.byType(MetricBarChart),
+      );
+      expect(
+        find.descendant(of: timeChart, matching: find.text('0')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: timeChart, matching: find.text('2 h')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: timeChart, matching: find.text('4 h')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: timeChart, matching: find.textContaining('m')),
+        findsOneWidget, // Only the highlighted bar label "4 h 10 min".
+      );
+      expect(
+        find.descendant(of: timeChart, matching: find.text('4 h 10 min')),
+        findsOneWidget,
+      );
 
       // Range chips slice locally without re-fetching stats.
       await tester.tap(find.byKey(const Key('workouts-range-4w')));
@@ -256,16 +314,50 @@ void main() {
         findsOneWidget,
       );
 
-      // Steps & Cardio card + goal line + mode switch.
+      // Steps & Cardio card + goal legend outside plot + mode switch.
+      final stepsCard = find.byKey(const Key('workouts-steps-cardio-card'));
       expect(
         find.text('Average steps a day. Last week: 8,700.'),
         findsOneWidget,
       );
-      expect(find.text('Goal 10,000'), findsOneWidget);
+      expect(
+        find.descendant(of: stepsCard, matching: find.text('goal 10,000')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.descendant(
+            of: stepsCard,
+            matching: find.byType(MetricBarChart),
+          ),
+          matching: find.text('goal 10,000'),
+        ),
+        findsNothing,
+      );
+      final stepsChipRect = tester.getRect(
+        find.byKey(const Key('workouts-activity-steps')),
+      );
+      final goalRect = tester.getRect(find.text('goal 10,000'));
+      final stepsChartRect = tester.getRect(
+        find.descendant(of: stepsCard, matching: find.byType(MetricBarChart)),
+      );
+      expect(goalRect.top - stepsChipRect.bottom, greaterThanOrEqualTo(12.0));
+      expect(stepsChartRect.top, greaterThan(goalRect.bottom));
+
       await tester.tap(find.byKey(const Key('workouts-activity-cardio')));
       await tester.pumpAndSettle();
       expect(find.text('Cardio minutes. Last week: 90.'), findsOneWidget);
-      expect(find.text('Goal 10,000'), findsNothing);
+      expect(find.text('goal 10,000'), findsNothing);
+      final cardioChipRect = tester.getRect(
+        find.byKey(const Key('workouts-activity-cardio')),
+      );
+      final cardioChartRect = tester.getRect(
+        find.descendant(of: stepsCard, matching: find.byType(MetricBarChart)),
+      );
+      expect(
+        cardioChartRect.top - cardioChipRect.bottom,
+        greaterThanOrEqualTo(12.0),
+      );
     },
   );
 

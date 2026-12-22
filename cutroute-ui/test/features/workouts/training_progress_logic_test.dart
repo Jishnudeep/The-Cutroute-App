@@ -92,6 +92,26 @@ void main() {
       expect(formatCompactNumber(800), '800');
       expect(formatCompactNumber(0), '0');
     });
+
+    test('formats time axis in hours and average labels in lowercase', () {
+      expect(formatWeeklyTotalAxisValue(0, WeeklyTotalMode.time), '0');
+      expect(formatWeeklyTotalAxisValue(2, WeeklyTotalMode.time), '2 h');
+      expect(formatWeeklyTotalAxisValue(4, WeeklyTotalMode.time), '4 h');
+      expect(formatWeeklyTotalAxisValue(1.5, WeeklyTotalMode.time), '1.5 h');
+
+      expect(
+        formatWeeklyTotalAverageLabel(26300, WeeklyTotalMode.volume),
+        'average 26.3K',
+      );
+      expect(
+        formatWeeklyTotalAverageLabel(70, WeeklyTotalMode.sets),
+        'average 70',
+      );
+      expect(
+        formatWeeklyTotalAverageLabel(200, WeeklyTotalMode.time),
+        'average 3 h 20 min',
+      );
+    });
   });
 
   group('weekly average exclusions', () {

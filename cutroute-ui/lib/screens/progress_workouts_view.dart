@@ -362,10 +362,11 @@ class _WeeklyTotalsCard extends StatelessWidget {
       for (var i = 0; i < sliced.length; i++)
         MetricBarSlot(
           date: sliced[i].weekStart,
-          value: weeklyModeValue(sliced[i], mode),
+          value: toWeeklyPlotValue(weeklyModeValue(sliced[i], mode), mode),
           highlighted: i == lastFullIdx,
         ),
     ];
+    final plotAvg = avg == null ? null : toWeeklyPlotValue(avg, mode);
 
     return OrangeCard(
       key: const Key('workouts-weekly-totals-card'),
@@ -386,17 +387,30 @@ class _WeeklyTotalsCard extends StatelessWidget {
             onSelect: onModeChanged,
           ),
           const SizedBox(height: 12),
+          if (avg != null) ...[
+            Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                MetricChartDashedLegend(
+                  label: formatWeeklyTotalAverageLabel(avg, mode),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
           MetricBarChart(
             slots: slots,
             showLatestLabel: false,
             labelHighlightedBar: true,
             lastAxisLabel: 'This week',
-            targetValue: avg,
-            targetLabel: avg == null
-                ? null
-                : formatWeeklyTotalAverageLabel(avg, mode),
+            targetValue: plotAvg,
             formatAxisValue: (v) => formatWeeklyTotalAxisValue(v, mode),
-            formatLatestLabel: (v) => formatWeeklyTotalValue(v, mode),
+            formatLatestLabel: (v) => formatWeeklyTotalValue(
+              mode == WeeklyTotalMode.time ? v * 60.0 : v,
+              mode,
+            ),
             semanticLabel: buildWeeklyTotalsSemanticLabel(
               slicedWeeks: sliced,
               mode: mode,
@@ -868,7 +882,8 @@ class _CalendarCell extends StatelessWidget {
     }
     final isToday = stripTime(d) == stripTime(today);
     final circle = Container(
-      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+      width: 38,
+      height: 38,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -876,14 +891,21 @@ class _CalendarCell extends StatelessWidget {
         border: isToday ? Border.all(color: OrangeColors.text, width: 2) : null,
       ),
       alignment: Alignment.center,
-      child: Text(
-        '${d.day}',
-        style: OrangeTypography.chartLatest.copyWith(
-          fontSize: 13,
-          fontWeight: isTrained || isToday ? FontWeight.w600 : FontWeight.w400,
-          color: isTrained
-              ? OrangeColors.onAccent
-              : (isToday ? OrangeColors.text : OrangeColors.textSecondary),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '${d.day}',
+          maxLines: 1,
+          softWrap: false,
+          style: OrangeTypography.chartLatest.copyWith(
+            fontSize: 13,
+            fontWeight: isTrained || isToday
+                ? FontWeight.w600
+                : FontWeight.w400,
+            color: isTrained
+                ? OrangeColors.onAccent
+                : (isToday ? OrangeColors.text : OrangeColors.textSecondary),
+          ),
         ),
       ),
     );
@@ -989,21 +1011,29 @@ class _StepsCardioCard extends ConsumerWidget {
                   style: OrangeTypography.bodyMuted,
                 );
               }
+              final showGoalLegend =
+                  mode == StepsCardioMode.steps && stepGoal != null;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (showGoalLegend) ...[
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        MetricChartDashedLegend(
+                          label: 'goal ${formatCommaInt(stepGoal)}',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   MetricBarChart(
                     slots: slots,
                     showLatestLabel: false,
                     lastAxisLabel: 'This week',
-                    targetValue:
-                        (mode == StepsCardioMode.steps && stepGoal != null)
-                        ? stepGoal.toDouble()
-                        : null,
-                    targetLabel:
-                        (mode == StepsCardioMode.steps && stepGoal != null)
-                        ? 'Goal ${formatCommaInt(stepGoal)}'
-                        : null,
+                    targetValue: showGoalLegend ? stepGoal.toDouble() : null,
                     formatAxisValue: (v) => mode == StepsCardioMode.steps
                         ? formatCompactNumber(v)
                         : formatCommaInt(v.round()),

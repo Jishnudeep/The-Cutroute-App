@@ -6,6 +6,7 @@ import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/screens/progress_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,9 +199,101 @@ void main() {
           expectNoOverflow(tester);
           expect(tester.takeException(), isNull);
 
+          // Check month grid day numbers stay on one line inside their circles.
+          final gridCard = find.byKey(const Key('workouts-month-grid-card'));
+          await tester.scrollUntilVisible(
+            gridCard,
+            300,
+            scrollable: find.byType(Scrollable).last,
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+          expect(
+            find.bySemanticsLabel('Monday 21 December, trained'),
+            findsOneWidget,
+          );
+          for (var day = 1; day <= 31; day++) {
+            final dayFinder = find.descendant(
+              of: gridCard,
+              matching: find.text('$day'),
+            );
+            expect(
+              dayFinder,
+              findsOneWidget,
+              reason: 'Expected day $day in month grid',
+            );
+            final textRender = tester.renderObject<RenderParagraph>(dayFinder);
+            expect(
+              textRender.didExceedMaxLines,
+              isFalse,
+              reason: 'Day $day exceeded max lines at ${size.width}x$scale',
+            );
+            final lineCount = textRender.textSize.height > 0
+                ? (TextPainter(
+                        text: textRender.text,
+                        textDirection: textRender.textDirection,
+                        textScaler: textRender.textScaler,
+                        locale: textRender.locale,
+                      )..layout(maxWidth: textRender.size.width))
+                      .computeLineMetrics()
+                      .length
+                : 0;
+            expect(
+              lineCount,
+              1,
+              reason:
+                  'Day $day wrapped to $lineCount lines at ${size.width}x$scale',
+            );
+            final circleFinder = find.ancestor(
+              of: dayFinder,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration! as BoxDecoration).shape == BoxShape.circle,
+              ),
+            );
+            expect(circleFinder, findsOneWidget);
+            final circleRect = tester.getRect(circleFinder);
+            final dayRect = tester.getRect(dayFinder);
+            expect(
+              dayRect.left,
+              greaterThanOrEqualTo(circleRect.left - 0.5),
+              reason: 'Day $day spilled left of its circle',
+            );
+            expect(
+              dayRect.right,
+              lessThanOrEqualTo(circleRect.right + 0.5),
+              reason: 'Day $day spilled right of its circle',
+            );
+            expect(
+              dayRect.top,
+              greaterThanOrEqualTo(circleRect.top - 0.5),
+              reason: 'Day $day spilled above its circle',
+            );
+            expect(
+              dayRect.bottom,
+              lessThanOrEqualTo(circleRect.bottom + 0.5),
+              reason: 'Day $day spilled below its circle',
+            );
+            final cellFinder = find.ancestor(
+              of: circleFinder,
+              matching: find.byType(InkWell),
+            );
+            expect(
+              tester.getSize(cellFinder.first).height,
+              greaterThanOrEqualTo(48.0),
+              reason: 'Day $day cell shorter than 48 dp',
+            );
+          }
+
           // Check 1 year range too.
           final yearChip = find.byKey(const Key('workouts-range-1y'));
-          await tester.ensureVisible(yearChip);
+          await tester.scrollUntilVisible(
+            yearChip,
+            -300,
+            scrollable: find.byType(Scrollable).last,
+          );
           await tester.pumpAndSettle();
           await tester.tap(yearChip);
           await tester.pumpAndSettle();

@@ -200,10 +200,10 @@ String formatFoodNoDataForRange(FoodRange range) =>
     'No meals logged in the last ${range.label}.';
 
 String formatCalorieTargetLabel(int target) =>
-    'Target ${formatCommaInt(target)}';
+    'target ${formatCommaInt(target)}';
 
 String formatGramTargetLabel(int target) =>
-    'Target ${formatCommaInt(target)} g';
+    'target ${formatCommaInt(target)} g';
 
 String formatMacroTargetSubtitle(int target) =>
     'target ${formatCommaInt(target)} g';

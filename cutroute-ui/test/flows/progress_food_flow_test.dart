@@ -246,7 +246,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Daily average, last 7 days'), findsOneWidget);
-      expect(find.text('target 180 g'), findsOneWidget);
+      expect(find.text('target 180 g'), findsWidgets);
       expect(find.text('target 210 g'), findsOneWidget);
       expect(find.text('target 60 g'), findsOneWidget);
       expect(find.text('175 g'), findsWidgets);
@@ -309,7 +309,7 @@ void main() {
     // No targets: no comparison, no trend, no dashed lines, Set your daily targets button
     expect(find.text('a day over the last 7 days'), findsOneWidget);
     expect(find.text('weight trend a week'), findsNothing);
-    expect(find.text('Target 2,100'), findsNothing);
+    expect(find.text('target 2,100'), findsNothing);
     expect(find.text('Set your daily targets'), findsOneWidget);
 
     final calBar = tester.widget<BarChart>(
@@ -353,8 +353,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Set your daily targets'), findsNothing);
-    expect(find.text('Target 2,100'), findsOneWidget);
-    expect(find.text('Target 180 g'), findsOneWidget);
+    final calCard = find.byKey(const Key('food-calories-chart'));
+    final proCard = find.byKey(const Key('food-protein-chart'));
+    // Target labels are in the legend row (outside MetricBarChart), after
+    // "last 7 days" and "earlier".
+    expect(
+      find.descendant(of: calCard, matching: find.text('target 2,100')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: proCard, matching: find.text('target 180 g')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.descendant(of: calCard, matching: find.byType(MetricBarChart)),
+        matching: find.text('target 2,100'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.descendant(of: proCard, matching: find.byType(MetricBarChart)),
+        matching: find.text('target 180 g'),
+      ),
+      findsNothing,
+    );
+    final legendWrap = tester.widget<Wrap>(
+      find.descendant(of: calCard, matching: find.byType(Wrap)),
+    );
+    expect(legendWrap.children, hasLength(3));
+    expect(
+      find.descendant(
+        of: calCard,
+        matching: find.byType(MetricChartDashedLegend),
+      ),
+      findsOneWidget,
+    );
+    final earlierRect = tester.getRect(
+      find.descendant(of: calCard, matching: find.text('earlier')),
+    );
+    final calTargetRect = tester.getRect(
+      find.descendant(of: calCard, matching: find.text('target 2,100')),
+    );
+    // On real fonts it sits after "earlier" on the same row; on wide Ahem test
+    // boxes it wraps cleanly onto the next row below "earlier".
+    expect(
+      calTargetRect.left > earlierRect.right ||
+          calTargetRect.top >= earlierRect.bottom - 0.5,
+      isTrue,
+    );
 
     await tester.scrollUntilVisible(
       find.text('a day over the last 7 days, on target'),

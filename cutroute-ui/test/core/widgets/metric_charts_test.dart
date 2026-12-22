@@ -450,7 +450,6 @@ void main() {
               slots: slots,
               showLatestLabel: false,
               targetValue: 3000,
-              targetLabel: 'Target 3,000',
               formatAxisValue: (v) => v.round().toString(),
               formatLatestLabel: (v) => v.round().toString(),
               semanticLabel: 'Bars well below target',
@@ -737,6 +736,83 @@ void main() {
             tester.takeException(),
             isNull,
             reason: '$name threw an exception',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'bar chart middle date is centred under its own bar for 4, 12, and 28 bars',
+      (tester) async {
+        await _loadRealisticAxisFont();
+
+        for (final count in [4, 12, 28]) {
+          final base = DateTime(2026, 11, 30);
+          final slots = [
+            for (var i = 0; i < count; i++)
+              MetricBarSlot(
+                date: count == 28
+                    ? DateTime(base.year, base.month, base.day + i)
+                    : DateTime(base.year, base.month, base.day + i * 7),
+                value: 2000 + (i % 4) * 200,
+              ),
+          ];
+          final midIndex = (count - 1) ~/ 2;
+          final spanDays = slots.last.date.difference(slots.first.date).inDays;
+          final midLabel = formatMetricChartAxisDate(
+            slots[midIndex].date,
+            spanDays: spanDays,
+          );
+
+          await pumpAtScale(
+            tester,
+            OrangeThemeScope(
+              child: Scaffold(
+                backgroundColor: OrangeColors.background,
+                body: Padding(
+                  padding: const EdgeInsets.all(36),
+                  child: MetricBarChart(
+                    slots: slots,
+                    showLatestLabel: false,
+                    lastAxisLabel: count == 28 ? null : 'This week',
+                    formatAxisValue: (v) => v.round().toString(),
+                    formatLatestLabel: (v) => v.round().toString(),
+                    semanticLabel: 'Bars $count',
+                  ),
+                ),
+              ),
+            ),
+            width: 390,
+            height: 844,
+          );
+          await tester.pump();
+          expectNoOverflow(tester);
+
+          final midFinder = find.text(midLabel);
+          expect(
+            midFinder,
+            findsOneWidget,
+            reason: 'Expected middle label "$midLabel" for $count bars',
+          );
+
+          final barChartRect = tester.getRect(find.byType(BarChart));
+          const reservedLeft = 44.0;
+          final plotWidth = barChartRect.width - reservedLeft;
+          final slotWidth = plotWidth / count;
+          final barWidth = (slotWidth * 0.62).clamp(1.5, 22.0);
+          final expectedBarCenterX =
+              barChartRect.left +
+              reservedLeft +
+              barWidth / 2 +
+              (midIndex / (count - 1)) * (plotWidth - barWidth);
+          final actualLabelCenterX = tester.getCenter(midFinder).dx;
+          expect(
+            (actualLabelCenterX - expectedBarCenterX).abs(),
+            lessThanOrEqualTo(1.5),
+            reason:
+                'For $count bars, "$midLabel" centered at '
+                '${actualLabelCenterX.toStringAsFixed(1)} instead of bar '
+                '$midIndex center ${expectedBarCenterX.toStringAsFixed(1)}',
           );
         }
       },

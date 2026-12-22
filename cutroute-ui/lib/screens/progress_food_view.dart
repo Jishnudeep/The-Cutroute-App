@@ -512,6 +512,8 @@ class _FoodChartCard extends StatelessWidget {
               children: [
                 _LegendItem(color: OrangeColors.accent, label: highlightLabel),
                 _LegendItem(color: OrangeColors.outline, label: otherLabel),
+                if (target != null && targetLabel != null)
+                  MetricChartDashedLegend(label: targetLabel!),
               ],
             ),
             const SizedBox(height: 12),
@@ -519,7 +521,6 @@ class _FoodChartCard extends StatelessWidget {
               slots: slots,
               showLatestLabel: false,
               targetValue: target?.toDouble(),
-              targetLabel: targetLabel,
               formatAxisValue: (v) => formatCommaInt(v.round()),
               formatLatestLabel: (v) => formatCommaInt(v.round()),
               semanticLabel: buildFoodChartSemanticLabel(

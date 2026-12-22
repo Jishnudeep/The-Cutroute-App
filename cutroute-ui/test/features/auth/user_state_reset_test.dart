@@ -153,10 +153,10 @@ void main() {
             'id': 'w-shared',
             'routine_id': 'rt-2',
             'routine_name': 'Bob Legs',
-            'start_time': '2026-12-15T17:00:00',
-            'end_time': '2026-12-15T18:00:00',
+            'start_time': '2026-12-18T17:00:00',
+            'end_time': '2026-12-18T18:00:00',
             'status': 'completed',
-            'local_date': '2026-12-15',
+            'local_date': '2026-12-18',
             'duration_minutes': 45,
             'sets': const <Map<String, dynamic>>[],
           },
@@ -342,7 +342,7 @@ void main() {
       expect(aLatestWeight?.weightKg, 82.4);
       expect(aDailyMeals.single.calories, 500);
       expect(aStats.last7Days.volumeKg, 12000.0);
-      expect(aCal, isNotEmpty);
+      expect(aCal, [DateTime(2026, 12, 15)]);
       expect(aSteps.single.stepCount, 11000);
       expect(aCardio.single.durationMinutes, 45);
       expect(aLifts.single.name, 'Alice Bench');
@@ -379,7 +379,7 @@ void main() {
       expect(bLatestWeight?.weightKg, 64.0);
       expect(bDailyMeals.single.calories, 850);
       expect(bStats.last7Days.volumeKg, 4500.0);
-      expect(bCal, isNotEmpty);
+      expect(bCal, [DateTime(2026, 12, 18)]);
       expect(bSteps.single.stepCount, 4000);
       expect(bCardio.single.durationMinutes, 20);
       expect(bLifts.single.name, 'Bob Bench');
