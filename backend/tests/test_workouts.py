@@ -1402,3 +1402,69 @@ async def test_exercise_previous_orders_sets_by_set_number(client, fake_db):
     sets = res.json()["sets"]
     assert [s["set_number"] for s in sets] == [1, 2, 3]
     assert [s["weight_kg"] for s in sets] == [40.0, 45.0, 50.0]
+
+
+@pytest.mark.asyncio
+async def test_workout_history_month_filters_old_month_and_ignores_days(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc))
+    fake_db.table("routines").insert([
+        {"id": "rt-leg", "user_id": "user-a", "name": "Legs"},
+    ])
+    fake_db.table("workout_sessions").insert([
+        {"id": "m-before", "user_id": "user-a", "start_time": "2024-10-31T23:59:00Z", "status": "completed", "local_date": "2024-10-31"},
+        {"id": "m-first", "user_id": "user-a", "routine_id": "rt-leg", "start_time": "2024-11-01T08:00:00Z", "end_time": "2024-11-01T09:05:00Z", "status": "completed", "local_date": "2024-11-01"},
+        {"id": "m-last", "user_id": "user-a", "start_time": "2024-11-30T20:00:00Z", "end_time": "2024-11-30T20:45:00Z", "status": "completed", "local_date": "2024-11-30"},
+        {"id": "m-other-user", "user_id": "user-b", "start_time": "2024-11-15T10:00:00Z", "status": "completed", "local_date": "2024-11-15"},
+        {"id": "m-after", "user_id": "user-a", "start_time": "2024-12-01T00:01:00Z", "status": "completed", "local_date": "2024-12-01"},
+        {"id": "m-today", "user_id": "user-a", "start_time": "2026-12-22T09:00:00Z", "status": "completed", "local_date": "2026-12-22"},
+    ])
+
+    res = await client.get("/api/workouts/history?month=2024-11&days=7")
+    assert res.status_code == 200
+    body = res.json()
+    assert [r["id"] for r in body] == ["m-last", "m-first"]
+    assert body[1]["routine_name"] == "Legs"
+    assert body[1]["duration_minutes"] == 65
+    assert body[1]["sets"] == []
+    assert body[0]["routine_name"] is None
+    assert body[0]["duration_minutes"] == 45
+
+    empty_res = await client.get("/api/workouts/history?month=2023-05")
+    assert empty_res.status_code == 200
+    assert empty_res.json() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_month", ["2026-13", "2026-00", "2026/11", "nov-2026", "2026-01-01"])
+async def test_workout_history_month_invalid_returns_400(client, bad_month):
+    res = await client.get(f"/api/workouts/history?month={bad_month}")
+    assert res.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_workout_history_month_pages_over_1000_sessions(client, fake_db):
+    from datetime import timedelta
+
+    base = datetime(2025, 3, 1, 0, 0, 0, tzinfo=timezone.utc)
+    rows = [
+        {
+            "id": f"sess-{i:04d}",
+            "user_id": "user-a",
+            "start_time": (base + timedelta(minutes=i)).isoformat(),
+            "end_time": (base + timedelta(minutes=i + 30)).isoformat(),
+            "status": "completed",
+            "local_date": (base + timedelta(minutes=i)).date().isoformat(),
+        }
+        for i in range(1005)
+    ]
+    fake_db.table("workout_sessions").insert(rows)
+
+    res = await client.get("/api/workouts/history?month=2025-03")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body) == 1005
+    assert body[0]["id"] == "sess-1004"
+    assert body[-1]["id"] == "sess-0000"

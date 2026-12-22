@@ -12,8 +12,9 @@ abstract class WorkoutRepository {
   Future<void> submitFeedback(String sessionId, int rpe, String? note);
   Future<List<MuscleRecovery>> recovery();
   Future<List<DateTime>> calendar(String month);
-  Future<List<WorkoutSession>> history({int days = 62});
+  Future<List<WorkoutSession>> history({int days = 62, String? month});
   Future<WorkoutDetail> detail(String id);
+  Future<WorkoutStats> stats({int weeks = 52});
 }
 
 class DefaultWorkoutRepository implements WorkoutRepository {
@@ -97,10 +98,10 @@ class DefaultWorkoutRepository implements WorkoutRepository {
   }
 
   @override
-  Future<List<WorkoutSession>> history({int days = 62}) async {
+  Future<List<WorkoutSession>> history({int days = 62, String? month}) async {
     final res = await _client.getJson(
       '/api/workouts/history',
-      query: {'days': days},
+      query: month != null ? {'month': month} : {'days': days},
     );
     final data = res['data'] as List? ?? const [];
     return data
@@ -112,6 +113,15 @@ class DefaultWorkoutRepository implements WorkoutRepository {
   Future<WorkoutDetail> detail(String id) async {
     final res = await _client.getJson('/api/workouts/$id');
     return WorkoutDetail.fromJson(res);
+  }
+
+  @override
+  Future<WorkoutStats> stats({int weeks = 52}) async {
+    final res = await _client.getJson(
+      '/api/workouts/stats',
+      query: {'weeks': weeks},
+    );
+    return WorkoutStats.fromJson(res);
   }
 }
 

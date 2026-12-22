@@ -23,6 +23,9 @@ class _FakeLiftRepo implements LiftRepository {
     String exerciseId, {
     int limit = 500,
   }) async => points;
+
+  @override
+  Future<List<LiftListItem>> lifts() async => const [];
 }
 
 class _FakeWorkoutRepo implements WorkoutRepository {

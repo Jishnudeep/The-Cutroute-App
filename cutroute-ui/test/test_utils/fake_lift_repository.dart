@@ -11,4 +11,7 @@ class EmptyLiftRepository implements LiftRepository {
     String exerciseId, {
     int limit = 500,
   }) async => const [];
+
+  @override
+  Future<List<LiftListItem>> lifts() async => const [];
 }

@@ -82,6 +82,7 @@ class Profile {
   final int? dailyProteinTargetG;
   final int? dailyCarbsTargetG;
   final int? dailyFatTargetG;
+  final int? stepGoal;
   final bool? floorApplied;
   final bool onboardingCompleted;
 
@@ -100,6 +101,7 @@ class Profile {
     this.dailyProteinTargetG,
     this.dailyCarbsTargetG,
     this.dailyFatTargetG,
+    this.stepGoal,
     this.floorApplied,
     this.onboardingCompleted = false,
   });
@@ -140,6 +142,7 @@ class Profile {
     dailyProteinTargetG: dailyProteinTargetG,
     dailyCarbsTargetG: dailyCarbsTargetG,
     dailyFatTargetG: dailyFatTargetG,
+    stepGoal: stepGoal,
     floorApplied: floorApplied,
     onboardingCompleted: onboardingCompleted,
   );
@@ -161,6 +164,7 @@ class Profile {
       dailyProteinTargetG: (json['daily_protein_target_g'] as num?)?.toInt(),
       dailyCarbsTargetG: (json['daily_carbs_target_g'] as num?)?.toInt(),
       dailyFatTargetG: (json['daily_fat_target_g'] as num?)?.toInt(),
+      stepGoal: (json['step_goal'] as num?)?.toInt(),
       floorApplied: json['floor_applied'] is bool
           ? json['floor_applied'] as bool
           : null,

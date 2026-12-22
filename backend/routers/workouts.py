@@ -20,6 +20,7 @@ from backend.schemas.workouts import (
 )
 from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in, window_start_date
 from backend.services.idempotency import idempotent_insert
+from backend.services.query import fetch_all_rows
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
     calculate_recovery,
@@ -383,21 +384,44 @@ async def get_workout_calendar(
 @router.get("/history", response_model=list[WorkoutSessionOut])
 async def get_workout_history(
     days: int = Query(default=30, ge=1, le=365),
+    month: str | None = Query(default=None),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    start_date = await window_start_date(supabase_client, user_id, days)
-
-    res = await (
-        supabase_client.table("workout_sessions")
-        .select("*")
-        .eq("user_id", user_id)
-        .gte("local_date", start_date)
-        .order("start_time", desc=True)
-        .execute()
-    )
-    data = res.data or []
+    if month is not None:
+        try:
+            first_date, last_date = month_bounds(month)
+        except ValueError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid month format: {str(e)}",
+            ) from e
+        first_iso = first_date.isoformat()
+        last_iso = last_date.isoformat()
+        data = await fetch_all_rows(
+            lambda: (
+                supabase_client.table("workout_sessions")
+                .select("*")
+                .eq("user_id", user_id)
+                .gte("local_date", first_iso)
+                .lte("local_date", last_iso)
+                .order("start_time", desc=True)
+                .order("id")
+            )
+        )
+    else:
+        start_date = await window_start_date(supabase_client, user_id, days)
+        data = await fetch_all_rows(
+            lambda: (
+                supabase_client.table("workout_sessions")
+                .select("*")
+                .eq("user_id", user_id)
+                .gte("local_date", start_date)
+                .order("start_time", desc=True)
+                .order("id")
+            )
+        )
     routine_names = await fetch_routine_names(
         supabase_client, user_id, [item.get("routine_id") for item in data]
     )

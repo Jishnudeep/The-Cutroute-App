@@ -12,6 +12,7 @@ import 'package:cutroute/features/recovery/recovery_providers.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
 import 'package:cutroute/features/weight/weight_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
+import 'package:cutroute/features/workouts/workout_progress_providers.dart';
 import '../../test_utils/fake_backend.dart';
 
 void main() {
@@ -78,6 +79,55 @@ void main() {
             'updated_at': '2026-12-21T08:00:00Z',
           },
         ],
+        workoutStatsOverride: {
+          'weeks': const <Map<String, dynamic>>[],
+          'last_7_days': {
+            'volume_kg': 12000.0,
+            'sets': 20,
+            'minutes': 60,
+            'sessions': 2,
+          },
+          'muscles': const <Map<String, dynamic>>[],
+          'first_workout_date': '2026-12-01',
+        },
+        liftsList: [
+          {
+            'exercise_id': 'ex-bench',
+            'name': 'Alice Bench',
+            'muscle_group': 'chest',
+            'bodyweight': false,
+            'points': [
+              {
+                'session_id': 'sa1',
+                'local_date': '2026-12-15',
+                'top_weight_kg': 150.0,
+                'top_reps': 5,
+              },
+            ],
+          },
+        ],
+        steps: [
+          {
+            'id': 'sa-step',
+            'user_id': 'a@test.com',
+            'step_count': 11000,
+            'date': '2026-12-21',
+            'created_at': '2026-12-21T20:00:00Z',
+            'updated_at': '2026-12-21T20:00:00Z',
+          },
+        ],
+        cardioSessions: [
+          {
+            'id': 'ca-1',
+            'user_id': 'a@test.com',
+            'activity_type': 'running',
+            'intensity': 'moderate',
+            'duration_minutes': 45,
+            'date': '2026-12-21',
+            'created_at': '2026-12-21T20:00:00Z',
+            'updated_at': '2026-12-21T20:00:00Z',
+          },
+        ],
       );
       final userB = FakeUser(
         email: 'b@test.com',
@@ -139,6 +189,55 @@ void main() {
             'updated_at': '2026-12-21T12:00:00Z',
           },
         ],
+        workoutStatsOverride: {
+          'weeks': const <Map<String, dynamic>>[],
+          'last_7_days': {
+            'volume_kg': 4500.0,
+            'sets': 10,
+            'minutes': 30,
+            'sessions': 1,
+          },
+          'muscles': const <Map<String, dynamic>>[],
+          'first_workout_date': '2026-12-10',
+        },
+        liftsList: [
+          {
+            'exercise_id': 'ex-bench',
+            'name': 'Bob Bench',
+            'muscle_group': 'chest',
+            'bodyweight': false,
+            'points': [
+              {
+                'session_id': 'sb1',
+                'local_date': '2026-12-15',
+                'top_weight_kg': 40.0,
+                'top_reps': 10,
+              },
+            ],
+          },
+        ],
+        steps: [
+          {
+            'id': 'sb-step',
+            'user_id': 'b@test.com',
+            'step_count': 4000,
+            'date': '2026-12-21',
+            'created_at': '2026-12-21T20:00:00Z',
+            'updated_at': '2026-12-21T20:00:00Z',
+          },
+        ],
+        cardioSessions: [
+          {
+            'id': 'cb-1',
+            'user_id': 'b@test.com',
+            'activity_type': 'walking',
+            'intensity': 'low',
+            'duration_minutes': 20,
+            'date': '2026-12-21',
+            'created_at': '2026-12-21T20:00:00Z',
+            'updated_at': '2026-12-21T20:00:00Z',
+          },
+        ],
       );
 
       final backend = FakeBackend([userA, userB])
@@ -160,6 +259,9 @@ void main() {
             InMemoryMealPhotoDraftStore(),
           ),
           nutritionClockProvider.overrideWithValue(
+            () => DateTime(2026, 12, 22, 10, 0),
+          ),
+          workoutsClockProvider.overrideWithValue(
             () => DateTime(2026, 12, 22, 10, 0),
           ),
         ],
@@ -186,12 +288,31 @@ void main() {
         (_, _) {},
       );
       final dailyMealsSub = container.listen(dailyMealsProvider, (_, _) {});
+      final statsSub = container.listen(workoutStatsProvider, (_, _) {});
+      final calSub = container.listen(
+        workoutMonthCalendarProvider('2026-12'),
+        (_, _) {},
+      );
+      final stepsSub = container.listen(
+        progressStepsHistoryProvider,
+        (_, _) {},
+      );
+      final cardioSub = container.listen(
+        progressCardioHistoryProvider,
+        (_, _) {},
+      );
+      final liftsSub = container.listen(liftsListProvider, (_, _) {});
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
       addTearDown(recoveryHistSub.close);
       addTearDown(weightTrendSub.close);
       addTearDown(latestWeightSub.close);
       addTearDown(dailyMealsSub.close);
+      addTearDown(statsSub.close);
+      addTearDown(calSub.close);
+      addTearDown(stepsSub.close);
+      addTearDown(cardioSub.close);
+      addTearDown(liftsSub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -205,12 +326,26 @@ void main() {
         latestWeightLogProvider.future,
       );
       final aDailyMeals = await container.read(dailyMealsProvider.future);
+      final aStats = await container.read(workoutStatsProvider.future);
+      final aCal = await container.read(
+        workoutMonthCalendarProvider('2026-12').future,
+      );
+      final aSteps = await container.read(progressStepsHistoryProvider.future);
+      final aCardio = await container.read(
+        progressCardioHistoryProvider.future,
+      );
+      final aLifts = await container.read(liftsListProvider.future);
       expect(aHistory.single.est1rmKg, 175.0);
       expect(aDetail.routineName, 'Alice Push');
       expect(aRecHist.single.routineName, 'Alice Push');
       expect(aTrend.trendKg, 82.4);
       expect(aLatestWeight?.weightKg, 82.4);
       expect(aDailyMeals.single.calories, 500);
+      expect(aStats.last7Days.volumeKg, 12000.0);
+      expect(aCal, isNotEmpty);
+      expect(aSteps.single.stepCount, 11000);
+      expect(aCardio.single.durationMinutes, 45);
+      expect(aLifts.single.name, 'Alice Bench');
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
@@ -228,12 +363,26 @@ void main() {
         latestWeightLogProvider.future,
       );
       final bDailyMeals = await container.read(dailyMealsProvider.future);
+      final bStats = await container.read(workoutStatsProvider.future);
+      final bCal = await container.read(
+        workoutMonthCalendarProvider('2026-12').future,
+      );
+      final bSteps = await container.read(progressStepsHistoryProvider.future);
+      final bCardio = await container.read(
+        progressCardioHistoryProvider.future,
+      );
+      final bLifts = await container.read(liftsListProvider.future);
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
       expect(bRecHist.single.routineName, 'Bob Legs');
       expect(bTrend.trendKg, 64.0);
       expect(bLatestWeight?.weightKg, 64.0);
       expect(bDailyMeals.single.calories, 850);
+      expect(bStats.last7Days.volumeKg, 4500.0);
+      expect(bCal, isNotEmpty);
+      expect(bSteps.single.stepCount, 4000);
+      expect(bCardio.single.durationMinutes, 20);
+      expect(bLifts.single.name, 'Bob Bench');
     },
   );
 }

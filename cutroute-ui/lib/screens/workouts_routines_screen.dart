@@ -18,7 +18,7 @@ import '../features/routines/routine_models.dart';
 import '../features/routines/routine_repository.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
-import '../features/workouts/workout_detail_logic.dart';
+import '../features/workouts/workout_day_picker.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
@@ -489,133 +489,25 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
   Future<void> _onDayTap(DateTime day) async {
     if (_loadingDay != null) return;
     setState(() => _loadingDay = day.day);
-    final messenger = ScaffoldMessenger.of(context);
     try {
-      final history = await ref
-          .read(workoutRepositoryProvider)
-          .history(days: 62);
-      if (!mounted) return;
-      final sessions = completedSessionsForDay(history, day);
-      if (sessions.isEmpty) {
-        messenger.hideCurrentSnackBar();
-        messenger.showSnackBar(
-          const SnackBar(content: Text('That workout is no longer here.')),
-        );
-        ref.invalidate(workoutCalendarProvider);
-        return;
-      }
-      if (sessions.length == 1) {
-        context.push('/workout/${sessions.single.id}');
-        return;
-      }
-      setState(() => _loadingDay = null);
-      await _showSessionPicker(sessions);
-    } catch (e) {
-      debugPrint('Failed to open calendar day: $e');
-      if (!mounted) return;
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-        SnackBar(
-          content: const Text("Couldn't open that day. Check your connection."),
-          action: SnackBarAction(
-            label: 'Try again',
-            onPressed: () {
-              if (mounted) {
-                unawaited(_onDayTap(day));
-              }
-            },
-          ),
-        ),
+      await openWorkoutForDay(
+        context: context,
+        ref: ref,
+        day: day,
+        onLoaded: () {
+          if (mounted) setState(() => _loadingDay = null);
+        },
+        onMissing: () {
+          if (mounted) ref.invalidate(workoutCalendarProvider);
+        },
+        onRetry: () {
+          if (mounted) unawaited(_onDayTap(day));
+        },
       );
     } finally {
       if (mounted) {
         setState(() => _loadingDay = null);
       }
-    }
-  }
-
-  Future<void> _showSessionPicker(List<WorkoutSession> sessions) async {
-    final chosenId = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Which workout?',
-                    style: AppTypography.titleLarge,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final s in sessions) ...[
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => Navigator.of(sheetCtx).pop(s.id),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 56),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      (s.routineName != null &&
-                                              s.routineName!.trim().isNotEmpty)
-                                          ? s.routineName!.trim()
-                                          : 'Workout',
-                                      style: AppTypography.titleMedium,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      s.durationMinutes != null
-                                          ? '${formatClockTime(s.startTime.toLocal())}, ${s.durationMinutes} min'
-                                          : formatClockTime(
-                                              s.startTime.toLocal(),
-                                            ),
-                                      style: AppTypography.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const Icon(
-                                Icons.chevron_right,
-                                color: AppColors.onSurfaceVariant,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-    if (chosenId != null && mounted) {
-      context.push('/workout/$chosenId');
     }
   }
 

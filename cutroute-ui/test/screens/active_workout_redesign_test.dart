@@ -43,6 +43,9 @@ class _FakeLiftRepo implements LiftRepository {
     }
     return byExercise[exerciseId] ?? const [];
   }
+
+  @override
+  Future<List<LiftListItem>> lifts() async => const [];
 }
 
 class _FakeLoggedSet extends Fake implements LoggedSet {}

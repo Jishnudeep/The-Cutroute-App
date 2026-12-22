@@ -364,3 +364,80 @@ class OrangeSkeletonCard extends StatelessWidget {
     );
   }
 }
+
+/// Shared cream-selected pill chip row with 48 dp touch targets.
+class OrangeChoiceChipRow<T> extends StatelessWidget {
+  final List<T> items;
+  final T selected;
+  final String Function(T) labelOf;
+  final Key Function(T)? keyOf;
+  final ValueChanged<T> onSelect;
+  final double horizontalPadding;
+
+  const OrangeChoiceChipRow({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelect,
+    this.keyOf,
+    this.horizontalPadding = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final item in items)
+          Semantics(
+            button: true,
+            selected: item == selected,
+            child: Material(
+              key: keyOf?.call(item),
+              color: item == selected ? OrangeColors.text : Colors.transparent,
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: item == selected
+                      ? OrangeColors.text
+                      : OrangeColors.outline,
+                  width: 1,
+                ),
+              ),
+              child: InkWell(
+                customBorder: const StadiumBorder(),
+                onTap: () => onSelect(item),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: 48,
+                    minWidth: 48,
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: horizontalPadding,
+                      vertical: 10,
+                    ),
+                    child: Center(
+                      widthFactor: 1.0,
+                      child: Text(
+                        labelOf(item),
+                        style: OrangeTypography.chip.copyWith(
+                          color: item == selected
+                              ? OrangeColors.onAccent
+                              : OrangeColors.textSecondary,
+                          fontWeight: item == selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

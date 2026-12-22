@@ -12,3 +12,10 @@ final liftHistoryProvider = FutureProvider.autoDispose
       final repo = ref.watch(liftRepositoryProvider);
       return await repo.history(exerciseId, limit: 500);
     }, retry: (_, _) => null);
+
+final liftsListProvider = FutureProvider.autoDispose<List<LiftListItem>>((
+  ref,
+) async {
+  final repo = ref.watch(liftRepositoryProvider);
+  return await repo.lifts();
+}, retry: (_, _) => null);

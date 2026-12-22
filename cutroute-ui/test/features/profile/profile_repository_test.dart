@@ -38,6 +38,7 @@ void main() {
         'target_weight_kg': 68.0,
         'activity_level': 'very_active',
         'weekly_rate_kg': 0.25,
+        'step_goal': 10000,
         'onboarding_completed': true,
       },
     );
@@ -52,6 +53,8 @@ void main() {
     expect(profile.targetWeightKg, 68.0);
     expect(profile.activityLevel, ProfileActivityLevel.veryActive);
     expect(profile.weeklyRateKg, 0.25);
+    expect(profile.stepGoal, 10000);
+    expect(profile.withFloorApplied(true).stepGoal, 10000);
     expect(profile.onboardingCompleted, isTrue);
   });
 
@@ -70,6 +73,7 @@ void main() {
     expect(profile.targetWeightKg, isNull);
     expect(profile.gender, isNull);
     expect(profile.goal, isNull);
+    expect(profile.stepGoal, isNull);
     expect(profile.onboardingCompleted, isFalse);
   });
 

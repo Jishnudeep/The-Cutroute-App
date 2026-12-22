@@ -413,6 +413,8 @@ class MetricBarChart extends StatelessWidget {
   final String semanticLabel;
   final bool showAxes;
   final bool showLatestLabel;
+  final bool labelHighlightedBar;
+  final String? lastAxisLabel;
   final double? targetValue;
   final String? targetLabel;
   final double height;
@@ -426,6 +428,8 @@ class MetricBarChart extends StatelessWidget {
     required this.semanticLabel,
     this.showAxes = true,
     this.showLatestLabel = true,
+    this.labelHighlightedBar = false,
+    this.lastAxisLabel,
     this.targetValue,
     this.targetLabel,
     this.height = 152,
@@ -456,9 +460,16 @@ class MetricBarChart extends StatelessWidget {
       effectiveSlots.first.date,
       effectiveSlots.last.date,
     );
-    final lastValue = effectiveSlots.last.value;
-    final hasLatestOverlay = showLatestLabel && lastValue != null;
-    final latestLabel = hasLatestOverlay ? formatLatestLabel(lastValue) : '';
+    final highlightedIndex = labelHighlightedBar
+        ? effectiveSlots.lastIndexWhere((s) => s.highlighted && s.value != null)
+        : lastIndex;
+    final labelSlotIndex = highlightedIndex >= 0 ? highlightedIndex : lastIndex;
+    final labelSlotValue = effectiveSlots[labelSlotIndex].value;
+    final hasLatestOverlay =
+        (showLatestLabel || labelHighlightedBar) && labelSlotValue != null;
+    final latestLabel = hasLatestOverlay
+        ? formatLatestLabel(labelSlotValue)
+        : '';
 
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = textScaler.scale(1.0);
@@ -618,11 +629,13 @@ class MetricBarChart extends StatelessWidget {
           final totalHeight = topPad + effectiveHeight;
           final barCenterX = effectiveSlots.length == 1
               ? reservedLeft + plotWidth / 2
-              : totalWidth - barWidth / 2;
+              : reservedLeft +
+                    barWidth / 2 +
+                    (labelSlotIndex / lastIndex) * (plotWidth - barWidth);
           final ySpan = scale.max - scale.min;
-          final yFrac = (lastValue == null || ySpan <= 0)
+          final yFrac = (labelSlotValue == null || ySpan <= 0)
               ? 0.0
-              : (scale.max - lastValue) / ySpan;
+              : (scale.max - labelSlotValue) / ySpan;
           final barTopY = topPad + yFrac * effectiveHeight;
           final labelLeft = (barCenterX - labelSize.width / 2)
               .clamp(0.0, math.max(0.0, totalWidth - labelSize.width))
@@ -630,6 +643,15 @@ class MetricBarChart extends StatelessWidget {
           final labelTop = (barTopY - 6.0 - labelSize.height)
               .clamp(0.0, math.max(0.0, totalHeight - labelSize.height))
               .toDouble();
+          final targetLineFrac = (targetValue == null || ySpan <= 0)
+              ? 0.0
+              : (scale.max - targetValue!) / ySpan;
+          final targetLineY = topPad + targetLineFrac * effectiveHeight;
+          final targetTop = hasTargetLabel
+              ? (targetLineY - targetSize.height - 4.0)
+                    .clamp(0.0, math.max(0.0, totalHeight - targetSize.height))
+                    .toDouble()
+              : 0.0;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -649,7 +671,7 @@ class MetricBarChart extends StatelessWidget {
                     if (hasTargetLabel)
                       Positioned(
                         left: reservedLeft + 4,
-                        top: 0,
+                        top: targetTop,
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           color: OrangeColors.card,
@@ -690,10 +712,11 @@ class MetricBarChart extends StatelessWidget {
                         )
                       : null,
                   last: effectiveSlots.length >= 2
-                      ? formatMetricChartAxisDate(
-                          effectiveSlots.last.date,
-                          spanDays: spanDays,
-                        )
+                      ? (lastAxisLabel ??
+                            formatMetricChartAxisDate(
+                              effectiveSlots.last.date,
+                              spanDays: spanDays,
+                            ))
                       : null,
                 ),
               ),
@@ -806,6 +829,80 @@ class _DateAxisRow extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Compact axis-free sparkline plotting points by calendar day offset with an
+/// orange dot on the latest session.
+class LiftSparkline extends StatelessWidget {
+  final List<MetricChartPoint> points;
+  final double width;
+  final double height;
+
+  const LiftSparkline({
+    super.key,
+    required this.points,
+    this.width = 80,
+    this.height = 32,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (points.length < 2) return const SizedBox.shrink();
+    final origin = points.first.date;
+    final spots = <FlSpot>[];
+    var minY = points.first.value;
+    var maxY = points.first.value;
+    for (final p in points) {
+      final x = weightChartDayOffset(origin, p.date);
+      spots.add(FlSpot(x, p.value));
+      if (p.value < minY) minY = p.value;
+      if (p.value > maxY) maxY = p.value;
+    }
+    final padY = minY == maxY ? 1.0 : (maxY - minY) * 0.15;
+    final lastX = spots.last.x;
+
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: LineChart(
+          LineChartData(
+            minX: spots.first.x,
+            maxX: lastX == spots.first.x ? spots.first.x + 1.0 : lastX,
+            minY: minY - padY,
+            maxY: maxY + padY,
+            clipData: const FlClipData.none(),
+            lineTouchData: const LineTouchData(enabled: false),
+            gridData: const FlGridData(show: false),
+            borderData: FlBorderData(show: false),
+            titlesData: const FlTitlesData(show: false),
+            lineBarsData: [
+              LineChartBarData(
+                spots: spots,
+                isCurved: false,
+                color: OrangeColors.outline,
+                barWidth: 2,
+                isStrokeCapRound: true,
+                dotData: FlDotData(
+                  show: true,
+                  checkToShowDot: (spot, _) =>
+                      spot.x == spots.last.x && spot.y == spots.last.y,
+                  getDotPainter: (_, _, _, _) => FlDotCirclePainter(
+                    radius: 4,
+                    color: OrangeColors.accent,
+                    strokeWidth: 0,
+                    strokeColor: Colors.transparent,
+                  ),
+                ),
+                belowBarData: BarAreaData(show: false),
+              ),
+            ],
+          ),
+          duration: Duration.zero,
+        ),
+      ),
     );
   }
 }

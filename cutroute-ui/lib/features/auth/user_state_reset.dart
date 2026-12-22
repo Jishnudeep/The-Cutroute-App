@@ -11,6 +11,7 @@ import '../routines/routine_list_controller.dart';
 import '../weight/weight_providers.dart';
 import '../workouts/active_workout_controller.dart';
 import '../workouts/workout_detail_providers.dart';
+import '../workouts/workout_progress_providers.dart';
 
 /// Throws away everything one person's session left in memory, so the next
 /// person on this device starts from a clean slate: the routine list and the
@@ -36,7 +37,12 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(cardioControllerProvider);
   ref.invalidate(reviewsControllerProvider);
   ref.invalidate(liftHistoryProvider);
+  ref.invalidate(liftsListProvider);
   ref.invalidate(workoutDetailProvider);
+  ref.invalidate(workoutStatsProvider);
+  ref.invalidate(workoutMonthCalendarProvider);
+  ref.invalidate(progressStepsHistoryProvider);
+  ref.invalidate(progressCardioHistoryProvider);
   ref.invalidate(weightTrendProvider);
   ref.invalidate(latestWeightLogProvider);
 }
