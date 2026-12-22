@@ -47,6 +47,7 @@ class LoggedSet {
 class WorkoutSession {
   final String id;
   final String? routineId;
+  final String? routineName;
   final DateTime startTime;
   final DateTime? endTime;
   final String status;
@@ -57,6 +58,7 @@ class WorkoutSession {
   const WorkoutSession({
     required this.id,
     this.routineId,
+    this.routineName,
     required this.startTime,
     this.endTime,
     required this.status,
@@ -69,6 +71,7 @@ class WorkoutSession {
     return WorkoutSession(
       id: json['id'] as String,
       routineId: json['routine_id'] as String?,
+      routineName: json['routine_name'] as String?,
       startTime: DateTime.parse(json['start_time'] as String),
       endTime: json['end_time'] != null
           ? DateTime.parse(json['end_time'] as String)
@@ -86,6 +89,7 @@ class WorkoutSession {
     return {
       'id': id,
       'routine_id': ?routineId,
+      'routine_name': ?routineName,
       'start_time': startTime.toIso8601String(),
       'end_time': ?endTime?.toIso8601String(),
       'status': status,
@@ -93,6 +97,102 @@ class WorkoutSession {
       'duration_minutes': ?durationMinutes,
       'sets': sets.map((s) => s.toJson()).toList(),
     };
+  }
+}
+
+class WorkoutDetailSet {
+  final String id;
+  final String exerciseId;
+  final String exerciseName;
+  final int setNumber;
+  final int reps;
+  final double weightKg;
+  final int? restSeconds;
+  final bool completed;
+  final DateTime? loggedAt;
+
+  const WorkoutDetailSet({
+    required this.id,
+    required this.exerciseId,
+    required this.exerciseName,
+    required this.setNumber,
+    required this.reps,
+    required this.weightKg,
+    this.restSeconds,
+    this.completed = true,
+    this.loggedAt,
+  });
+
+  factory WorkoutDetailSet.fromJson(Map<String, dynamic> json) {
+    return WorkoutDetailSet(
+      id: json['id'] as String? ?? json['client_id'] as String? ?? '',
+      exerciseId: json['exercise_id'] as String,
+      exerciseName: json['exercise_name'] as String? ?? 'Exercise',
+      setNumber: (json['set_number'] as num?)?.toInt() ?? 0,
+      reps: (json['reps'] as num?)?.toInt() ?? 0,
+      weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0.0,
+      restSeconds: (json['rest_seconds'] as num?)?.toInt(),
+      completed: json['completed'] as bool? ?? true,
+      loggedAt: json['logged_at'] != null
+          ? DateTime.parse(json['logged_at'] as String)
+          : null,
+    );
+  }
+}
+
+class WorkoutDetail {
+  final String id;
+  final String? routineId;
+  final String? routineName;
+  final DateTime startTime;
+  final DateTime? endTime;
+  final String status;
+  final String localDate;
+  final int? durationMinutes;
+  final List<WorkoutDetailSet> sets;
+  final int? effort;
+  final String? effortLabel;
+  final String? privateNote;
+  final List<String> recordExerciseIds;
+
+  const WorkoutDetail({
+    required this.id,
+    this.routineId,
+    this.routineName,
+    required this.startTime,
+    this.endTime,
+    required this.status,
+    required this.localDate,
+    this.durationMinutes,
+    this.sets = const [],
+    this.effort,
+    this.effortLabel,
+    this.privateNote,
+    this.recordExerciseIds = const [],
+  });
+
+  factory WorkoutDetail.fromJson(Map<String, dynamic> json) {
+    return WorkoutDetail(
+      id: json['id'] as String,
+      routineId: json['routine_id'] as String?,
+      routineName: json['routine_name'] as String?,
+      startTime: DateTime.parse(json['start_time'] as String),
+      endTime: json['end_time'] != null
+          ? DateTime.parse(json['end_time'] as String)
+          : null,
+      status: json['status'] as String,
+      localDate: json['local_date'] as String,
+      durationMinutes: (json['duration_minutes'] as num?)?.toInt(),
+      sets: (json['sets'] as List? ?? const [])
+          .map((s) => WorkoutDetailSet.fromJson(s as Map<String, dynamic>))
+          .toList(),
+      effort: (json['effort'] as num?)?.toInt(),
+      effortLabel: json['effort_label'] as String?,
+      privateNote: json['private_note'] as String?,
+      recordExerciseIds: (json['record_exercise_ids'] as List? ?? const [])
+          .map((id) => id.toString())
+          .toList(),
+    );
   }
 }
 

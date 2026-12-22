@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'colors.dart';
+
+/// Colour tokens for the orange look (used only by the four redesigned screens
+/// and dialogs/sheets opened from them).
+class OrangeColors {
+  static const Color background = Color(0xFF15130F);
+  static const Color card = Color(0xFF2C2821);
+  static const Color raised = Color(0xFF3A342B);
+  static const Color text = Color(0xFFF4EFE6);
+  static const Color textSecondary = Color(0xFFC9C0B2);
+  static const Color accent = Color(0xFFFF9240);
+  static const Color onAccent = Color(0xFF1F1003);
+  static const Color outline = Color(0xFF8F8575);
+  static const Color divider = Color(0xFF4A4238);
+  static const Color dividerOnAccent = Color(0xFFB5601F);
+
+  static const Color recoveryReady = Color(0xFFFF9240);
+  static const Color recoveryAlmost = Color(0xFFC26E30);
+  static const Color recoveryResting = Color(0xFF8A5229);
+  static const Color recoveryNone = Color(0xFF3D372E);
+
+  /// Reuses the shared error token (verified >= 4.5:1 on both background and card).
+  static const Color error = AppColors.error;
+}
+
+class OrangeTypography {
+  static TextStyle screenTitle = GoogleFonts.bricolageGrotesque(
+    fontSize: 24,
+    fontWeight: FontWeight.w700,
+    color: OrangeColors.text,
+    height: 1.15,
+  );
+
+  static TextStyle heroNumber = GoogleFonts.bricolageGrotesque(
+    fontSize: 44,
+    fontWeight: FontWeight.w800,
+    height: 1.0,
+    letterSpacing: -0.88,
+    color: OrangeColors.onAccent,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  static TextStyle heroStat = GoogleFonts.bricolageGrotesque(
+    fontSize: 18,
+    fontWeight: FontWeight.w700,
+    color: OrangeColors.onAccent,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  static TextStyle heroBody = GoogleFonts.inter(
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.onAccent,
+    height: 1.35,
+  );
+
+  static TextStyle heroStatLabel = GoogleFonts.inter(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.onAccent,
+    height: 1.3,
+  );
+
+  static TextStyle cardTitle = GoogleFonts.inter(
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    color: OrangeColors.text,
+    height: 1.3,
+  );
+
+  static TextStyle cardSubtitle = GoogleFonts.inter(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.textSecondary,
+    height: 1.35,
+  );
+
+  static TextStyle rowTitle = GoogleFonts.inter(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: OrangeColors.text,
+    height: 1.35,
+  );
+
+  static TextStyle rowSubtitle = GoogleFonts.inter(
+    fontSize: 13,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.textSecondary,
+    height: 1.35,
+  );
+
+  static TextStyle rowValue = GoogleFonts.inter(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: OrangeColors.text,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  static TextStyle body = GoogleFonts.inter(
+    fontSize: 15,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.text,
+    height: 1.45,
+  );
+
+  static TextStyle bodyMuted = GoogleFonts.inter(
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.textSecondary,
+    height: 1.4,
+  );
+
+  static TextStyle chip = GoogleFonts.inter(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    color: OrangeColors.textSecondary,
+  );
+
+  static TextStyle badge = GoogleFonts.inter(
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+    color: OrangeColors.text,
+    height: 1.1,
+  );
+
+  static TextStyle chartAxis = GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.w400,
+    color: OrangeColors.textSecondary,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  static TextStyle chartLatest = GoogleFonts.inter(
+    fontSize: 12,
+    fontWeight: FontWeight.w600,
+    color: OrangeColors.text,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
+
+  static TextTheme getTextTheme() {
+    return TextTheme(
+      displayLarge: heroNumber,
+      headlineMedium: screenTitle,
+      titleLarge: screenTitle,
+      titleMedium: cardTitle,
+      bodyLarge: body,
+      bodyMedium: bodyMuted,
+      bodySmall: cardSubtitle,
+      labelLarge: chip,
+      labelSmall: chartAxis,
+    );
+  }
+}
+
+class OrangeTheme {
+  static ThemeData get data {
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: OrangeColors.background,
+      colorScheme: const ColorScheme.dark(
+        primary: OrangeColors.accent,
+        primaryContainer: OrangeColors.accent,
+        onPrimary: OrangeColors.onAccent,
+        secondary: OrangeColors.accent,
+        onSecondary: OrangeColors.onAccent,
+        surface: OrangeColors.background,
+        surfaceContainerHigh: OrangeColors.card,
+        surfaceContainerHighest: OrangeColors.raised,
+        onSurface: OrangeColors.text,
+        onSurfaceVariant: OrangeColors.textSecondary,
+        outline: OrangeColors.outline,
+        outlineVariant: OrangeColors.divider,
+        error: OrangeColors.error,
+        onError: AppColors.onError,
+        errorContainer: AppColors.errorContainer,
+      ),
+      textTheme: OrangeTypography.getTextTheme(),
+      shadowColor: Colors.transparent,
+      cardTheme: CardThemeData(
+        color: OrangeColors.card,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: OrangeColors.card,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: OrangeColors.card,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: OrangeTypography.screenTitle,
+        iconTheme: const IconThemeData(color: OrangeColors.textSecondary),
+      ),
+      dividerTheme: const DividerThemeData(
+        color: OrangeColors.divider,
+        thickness: 1,
+        space: 1,
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: OrangeColors.raised,
+        contentTextStyle: OrangeTypography.body,
+        actionTextColor: OrangeColors.accent,
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: OrangeColors.accent,
+          minimumSize: const Size(48, 48),
+        ),
+      ),
+    );
+  }
+}
+
+/// Wraps one of the redesigned screens in the orange theme.
+class OrangeThemeScope extends StatelessWidget {
+  final Widget child;
+
+  const OrangeThemeScope({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(data: OrangeTheme.data, child: child);
+  }
+}
+
+/// Opens a modal bottom sheet themed with [OrangeTheme.data].
+Future<T?> showOrangeModalBottomSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = false,
+  bool useSafeArea = true,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    useSafeArea: useSafeArea,
+    backgroundColor: OrangeColors.card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (sheetContext) => OrangeThemeScope(child: builder(sheetContext)),
+  );
+}
+
+/// Opens a dialog themed with [OrangeTheme.data].
+Future<T?> showOrangeDialog<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool barrierDismissible = true,
+}) {
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (dialogContext) => OrangeThemeScope(child: builder(dialogContext)),
+  );
+}

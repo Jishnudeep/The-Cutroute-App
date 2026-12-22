@@ -15,10 +15,12 @@ import '../../screens/confirm_email_screen.dart';
 import '../../screens/daily_targets_screen.dart';
 import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
+import '../../screens/lift_detail_screen.dart';
 import '../../screens/meal_form_screen.dart';
 import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
+import '../../screens/past_workout_screen.dart';
 import '../../screens/profile_screen.dart';
 import '../../screens/review_detail_screen.dart';
 import '../../screens/routine_editor_screen.dart';
@@ -122,6 +124,25 @@ List<RouteBase> get appRoutes => [
   GoRoute(
     path: '/active-workout',
     builder: (context, state) => const ActiveWorkoutScreen(),
+  ),
+  GoRoute(
+    path: '/lifts/:exerciseId',
+    redirect: (context, state) {
+      final name = state.extra;
+      if (name is! String || name.trim().isEmpty) {
+        return '/workouts';
+      }
+      return null;
+    },
+    builder: (context, state) => LiftDetailScreen(
+      exerciseId: state.pathParameters['exerciseId']!,
+      exerciseName: (state.extra as String).trim(),
+    ),
+  ),
+  GoRoute(
+    path: '/workout/:id',
+    builder: (context, state) =>
+        PastWorkoutScreen(workoutId: state.pathParameters['id']!),
   ),
   GoRoute(
     path: '/workout-feedback',

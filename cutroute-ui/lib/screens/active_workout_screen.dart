@@ -12,6 +12,7 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/number_stepper.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/workout_models.dart';
+import 'workouts_routines_screen.dart' show workoutCalendarProvider;
 import 'workout_overview_sheet.dart';
 
 class ActiveWorkoutScreen extends ConsumerStatefulWidget {
@@ -119,6 +120,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         totalLogged: totalLogged,
         onFinished: (finishResult) {
           _redirectScheduled = true;
+          ref.invalidate(workoutCalendarProvider);
           Navigator.of(sheetContext).pop();
           if (context.mounted) {
             // Replace this screen (not the whole stack), so back on the rating

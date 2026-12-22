@@ -13,6 +13,9 @@ class FakeUser {
   final List<Map<String, dynamic>> cardioSessions;
   final List<Map<String, dynamic>> steps;
   final List<Map<String, dynamic>> reviews;
+  final List<Map<String, dynamic>> workoutSessions;
+  final Map<String, List<Map<String, dynamic>>> exerciseHistory;
+  final Set<String> workoutCalendarDates;
   Map<String, dynamic> profile;
   Map<String, dynamic>? targets;
   Map<String, dynamic>? activeSession;
@@ -29,6 +32,9 @@ class FakeUser {
     List<Map<String, dynamic>>? cardioSessions,
     List<Map<String, dynamic>>? steps,
     List<Map<String, dynamic>>? reviews,
+    List<Map<String, dynamic>>? workoutSessions,
+    Map<String, List<Map<String, dynamic>>>? exerciseHistory,
+    Set<String>? workoutCalendarDates,
     Map<String, dynamic>? profile,
     this.targets,
     List<Map<String, dynamic>>? recovery,
@@ -38,6 +44,9 @@ class FakeUser {
        cardioSessions = cardioSessions ?? [],
        steps = steps ?? [],
        reviews = reviews ?? [],
+       workoutSessions = workoutSessions ?? [],
+       exerciseHistory = exerciseHistory ?? {},
+       workoutCalendarDates = workoutCalendarDates ?? {},
        profile = {'email': email, 'onboarding_completed': true, ...?profile},
        recovery = recovery ?? [];
 }
@@ -154,6 +163,18 @@ class FakeBackend implements HttpClientAdapter {
   int _nextReview = 1;
   int _reviewClockTick = 0;
 
+  /// Workout history, workout detail and lift history test hooks.
+  bool failWorkoutCalendar = false;
+  bool failWorkoutHistory = false;
+  Completer<void>? holdWorkoutHistory;
+  bool failWorkoutDetail = false;
+  int? failWorkoutDetailStatus;
+  Completer<void>? holdWorkoutDetail;
+  bool failLiftHistory = false;
+  Completer<void>? holdLiftHistory;
+  final List<int> workoutHistoryDaysQueries = [];
+  final List<int> liftHistoryLimitQueries = [];
+
   FakeBackend(List<FakeUser> users)
     : usersByEmail = {for (final u in users) u.email: u};
 
@@ -260,7 +281,40 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/workouts/active':
         return _json({'data': user.activeSession});
       case '/api/workouts/calendar':
-        return _json({'dates': <String>[]});
+        if (failWorkoutCalendar) return _json({'detail': 'boom'}, 500);
+        final month = options.queryParameters['month']?.toString();
+        final dates = <String>{
+          ...user.workoutCalendarDates,
+          for (final s in user.workoutSessions)
+            if (s['status'] == 'completed' && s['local_date'] is String)
+              s['local_date'] as String,
+        };
+        final filtered = [
+          for (final d in dates)
+            if (month == null || d.startsWith(month)) d,
+        ]..sort();
+        return _json({'dates': filtered});
+      case '/api/workouts/history':
+        final days =
+            int.tryParse('${options.queryParameters['days'] ?? 30}') ?? 30;
+        workoutHistoryDaysQueries.add(days);
+        final hold = holdWorkoutHistory;
+        if (hold != null) await hold.future;
+        if (failWorkoutHistory) return _json({'detail': 'boom'}, 500);
+        return _json([
+          for (final s in user.workoutSessions)
+            {
+              'id': s['id'],
+              'routine_id': s['routine_id'],
+              'routine_name': s['routine_name'],
+              'start_time': s['start_time'],
+              'end_time': s['end_time'],
+              'status': s['status'],
+              'local_date': s['local_date'],
+              'duration_minutes': s['duration_minutes'],
+              'sets': const <Map<String, dynamic>>[],
+            },
+        ]);
       case '/api/workouts/recovery':
         return _json({'data': user.recovery});
       case '/api/meals':
@@ -307,6 +361,41 @@ class FakeBackend implements HttpClientAdapter {
         return ResponseBody.fromString('', 204);
       }
       if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
+    }
+    if (path.startsWith('/api/workouts/') && options.method == 'GET') {
+      final id = path.substring('/api/workouts/'.length);
+      if (!id.contains('/')) {
+        final hold = holdWorkoutDetail;
+        if (hold != null) await hold.future;
+        if (failWorkoutDetailStatus != null) {
+          return _json({
+            'detail': failWorkoutDetailStatus == 404
+                ? 'Workout not found'
+                : 'boom',
+          }, failWorkoutDetailStatus!);
+        }
+        if (failWorkoutDetail) return _json({'detail': 'boom'}, 500);
+        for (final s in user.workoutSessions) {
+          if (s['id'] == id) return _json(Map<String, dynamic>.from(s));
+        }
+        return _json({'detail': 'Workout not found'}, 404);
+      }
+    }
+    if (path.startsWith('/api/exercises/') && path.endsWith('/history')) {
+      final inner = path.substring('/api/exercises/'.length);
+      final exId = inner.substring(0, inner.length - '/history'.length);
+      final limit =
+          int.tryParse('${options.queryParameters['limit'] ?? 20}') ?? 20;
+      liftHistoryLimitQueries.add(limit);
+      final hold = holdLiftHistory;
+      if (hold != null) await hold.future;
+      if (failLiftHistory) return _json({'detail': 'boom'}, 500);
+      final points = user.exerciseHistory[exId] ?? const [];
+      return _json(
+        points.length > limit
+            ? points.sublist(points.length - limit)
+            : List<Map<String, dynamic>>.from(points),
+      );
     }
     if (path.endsWith('/previous')) return _json({'data': null});
     return _json({'detail': 'Not found'}, 404);

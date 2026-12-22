@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
 import '../cardio/cardio_providers.dart';
+import '../lifts/lift_providers.dart';
 import '../nutrition/nutrition_providers.dart';
 import '../profile/profile_repository.dart';
 import '../reviews/review_providers.dart';
 import '../routines/routine_editor_controller.dart';
 import '../routines/routine_list_controller.dart';
 import '../workouts/active_workout_controller.dart';
+import '../workouts/workout_detail_providers.dart';
 
 /// Throws away everything one person's session left in memory, so the next
 /// person on this device starts from a clean slate: the routine list and the
@@ -30,4 +32,6 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(nutritionDayControllerProvider);
   ref.invalidate(cardioControllerProvider);
   ref.invalidate(reviewsControllerProvider);
+  ref.invalidate(liftHistoryProvider);
+  ref.invalidate(workoutDetailProvider);
 }

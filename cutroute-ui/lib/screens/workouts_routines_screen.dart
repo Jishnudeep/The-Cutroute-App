@@ -18,6 +18,8 @@ import '../features/routines/routine_models.dart';
 import '../features/routines/routine_repository.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
+import '../features/workouts/workout_detail_logic.dart';
+import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
 
@@ -31,7 +33,7 @@ final workoutCalendarProvider = FutureProvider.autoDispose<List<DateTime>>((
   ref,
 ) async {
   final repo = ref.watch(workoutRepositoryProvider);
-  final now = DateTime.now();
+  final now = ref.read(workoutsClockProvider)();
   final monthStr = '${now.year}-${now.month.toString().padLeft(2, '0')}';
   return await repo.calendar(monthStr);
 });
@@ -47,6 +49,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     navFuture.then((_) {
       if (context.mounted) {
         ref.invalidate(activeWorkoutSessionProvider);
+        ref.invalidate(workoutCalendarProvider);
       }
     });
   }
@@ -529,8 +532,175 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
   }
 
   Widget _buildCalendarSection(BuildContext context, WidgetRef ref) {
+    return const _CalendarSection();
+  }
+}
+
+class _CalendarSection extends ConsumerStatefulWidget {
+  const _CalendarSection();
+
+  @override
+  ConsumerState<_CalendarSection> createState() => _CalendarSectionState();
+}
+
+class _CalendarSectionState extends ConsumerState<_CalendarSection> {
+  int? _loadingDay;
+
+  static String _monthName(int month) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December',
+    ];
+    return months[month - 1];
+  }
+
+  Future<void> _onDayTap(DateTime day) async {
+    if (_loadingDay != null) return;
+    setState(() => _loadingDay = day.day);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final history = await ref
+          .read(workoutRepositoryProvider)
+          .history(days: 62);
+      if (!mounted) return;
+      final sessions = completedSessionsForDay(history, day);
+      if (sessions.isEmpty) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('That workout is no longer here.')),
+        );
+        ref.invalidate(workoutCalendarProvider);
+        return;
+      }
+      if (sessions.length == 1) {
+        context.push('/workout/${sessions.single.id}');
+        return;
+      }
+      setState(() => _loadingDay = null);
+      await _showSessionPicker(sessions);
+    } catch (e) {
+      debugPrint('Failed to open calendar day: $e');
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: const Text("Couldn't open that day. Check your connection."),
+          action: SnackBarAction(
+            label: 'Try again',
+            onPressed: () {
+              if (mounted) {
+                unawaited(_onDayTap(day));
+              }
+            },
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _loadingDay = null);
+      }
+    }
+  }
+
+  Future<void> _showSessionPicker(List<WorkoutSession> sessions) async {
+    final chosenId = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surfaceContainerHigh,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Which workout?',
+                    style: AppTypography.titleLarge,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final s in sessions) ...[
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.of(sheetCtx).pop(s.id),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      (s.routineName != null &&
+                                              s.routineName!.trim().isNotEmpty)
+                                          ? s.routineName!.trim()
+                                          : 'Workout',
+                                      style: AppTypography.titleMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      s.durationMinutes != null
+                                          ? '${formatClockTime(s.startTime.toLocal())}, ${s.durationMinutes} min'
+                                          : formatClockTime(
+                                              s.startTime.toLocal(),
+                                            ),
+                                      style: AppTypography.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right,
+                                color: AppColors.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (chosenId != null && mounted) {
+      context.push('/workout/$chosenId');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final calendarAsync = ref.watch(workoutCalendarProvider);
-    final now = DateTime.now();
+    final now = ref.read(workoutsClockProvider)();
     final monthName = _monthName(now.month);
     final year = now.year;
 
@@ -572,9 +742,25 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                     .map((d) => d.day)
                     .toSet();
 
-                return WorkoutCalendarStrip(
-                  today: now,
-                  workoutDays: workoutDays,
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    WorkoutCalendarStrip(
+                      today: now,
+                      workoutDays: workoutDays,
+                      loadingDay: _loadingDay,
+                      onDayTap: _onDayTap,
+                    ),
+                    if (workoutDays.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'Tap a marked day to see that workout.',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
                 );
               },
               loading: () => const SizedBox(height: 64),
@@ -605,24 +791,6 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  static String _monthName(int month) {
-    const months = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-    return months[month - 1];
   }
 }
 

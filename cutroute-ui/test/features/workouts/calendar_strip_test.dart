@@ -16,26 +16,26 @@ void main() {
     });
 
     test('centres a mid-month day in the viewport', () {
-      // Item 23 starts at 22 * (44 + 8) = 1144; its centre is 1166; half the viewport is 132.
+      // Item 23 starts at 22 * (48 + 8) = 1232; its centre is 1256; half the viewport is 132.
       expect(
         calendarScrollOffset(
           dayOfMonth: 23,
           daysInMonth: 31,
           viewportWidth: 264,
         ),
-        1034,
+        1124,
       );
     });
 
     test('never scrolls past the end of the month', () {
-      // Total content is 31 * 44 + 30 * 8 = 1604; the last position is 1604 - 264.
+      // Total content is 31 * 48 + 30 * 8 = 1728; the last position is 1728 - 264.
       expect(
         calendarScrollOffset(
           dayOfMonth: 31,
           daysInMonth: 31,
           viewportWidth: 264,
         ),
-        1340,
+        1464,
       );
     });
 

@@ -12,6 +12,8 @@ abstract class WorkoutRepository {
   Future<void> submitFeedback(String sessionId, int rpe, String? note);
   Future<List<MuscleRecovery>> recovery();
   Future<List<DateTime>> calendar(String month);
+  Future<List<WorkoutSession>> history({int days = 62});
+  Future<WorkoutDetail> detail(String id);
 }
 
 class DefaultWorkoutRepository implements WorkoutRepository {
@@ -92,6 +94,24 @@ class DefaultWorkoutRepository implements WorkoutRepository {
     );
     final dates = res['dates'] as List? ?? [];
     return dates.map((d) => DateTime.parse(d as String)).toList();
+  }
+
+  @override
+  Future<List<WorkoutSession>> history({int days = 62}) async {
+    final res = await _client.getJson(
+      '/api/workouts/history',
+      query: {'days': days},
+    );
+    final data = res['data'] as List? ?? const [];
+    return data
+        .map((item) => WorkoutSession.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<WorkoutDetail> detail(String id) async {
+    final res = await _client.getJson('/api/workouts/$id');
+    return WorkoutDetail.fromJson(res);
   }
 }
 
