@@ -19,8 +19,24 @@ const _shortMonths = [
   'Dec',
 ];
 
+const int _monthYearLabelSpanDays = 300;
+
 String formatMetricChartDate(DateTime date) =>
     '${date.day} ${_shortMonths[date.month - 1]}';
+
+String formatMetricChartMonthYear(DateTime date) =>
+    '${_shortMonths[date.month - 1]} ${date.year}';
+
+String formatMetricChartAxisDate(DateTime date, {required int spanDays}) =>
+    spanDays >= _monthYearLabelSpanDays
+    ? formatMetricChartMonthYear(date)
+    : formatMetricChartDate(date);
+
+int _calendarSpanDays(DateTime first, DateTime last) {
+  final a = DateTime.utc(first.year, first.month, first.day);
+  final b = DateTime.utc(last.year, last.month, last.day);
+  return b.difference(a).inDays.abs();
+}
 
 class MetricChartPoint {
   final DateTime date;
@@ -164,13 +180,13 @@ class MetricLineChart extends StatelessWidget {
     final scale = computeNiceLineScale([for (final p in points) p.value]);
     final lastIndex = points.length - 1;
     final midIndex = points.length >= 3 ? lastIndex ~/ 2 : -1;
+    final spanDays = _calendarSpanDays(points.first.date, points.last.date);
     final latestValue = points.last.value;
     final latestLabel = formatLatestLabel(latestValue);
 
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = textScaler.scale(1.0);
     final reservedLeft = (40.0 * textScale.clamp(1.0, 1.8)).clamp(36.0, 76.0);
-    final reservedBottom = (24.0 * textScale.clamp(1.0, 1.8)).clamp(24.0, 44.0);
     final effectiveHeight =
         height + (textScale > 1.2 ? (textScale - 1.0) * 28 : 0);
     final dense = points.length > 40;
@@ -342,19 +358,25 @@ class MetricLineChart extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              SizedBox(
-                height: reservedBottom,
-                child: Padding(
-                  padding: EdgeInsets.only(left: reservedLeft),
-                  child: _DateAxisRow(
-                    first: formatMetricChartDate(points.first.date),
-                    middle: midIndex >= 0
-                        ? formatMetricChartDate(points[midIndex].date)
-                        : null,
-                    last: points.length >= 2
-                        ? formatMetricChartDate(points.last.date)
-                        : null,
+              Padding(
+                padding: EdgeInsets.only(left: reservedLeft),
+                child: _DateAxisRow(
+                  first: formatMetricChartAxisDate(
+                    points.first.date,
+                    spanDays: spanDays,
                   ),
+                  middle: midIndex >= 0
+                      ? formatMetricChartAxisDate(
+                          points[midIndex].date,
+                          spanDays: spanDays,
+                        )
+                      : null,
+                  last: points.length >= 2
+                      ? formatMetricChartAxisDate(
+                          points.last.date,
+                          spanDays: spanDays,
+                        )
+                      : null,
                 ),
               ),
             ],
@@ -430,6 +452,10 @@ class MetricBarChart extends StatelessWidget {
     final scale = computeNiceBarScale(scaleValues);
     final lastIndex = effectiveSlots.length - 1;
     final midIndex = effectiveSlots.length >= 3 ? lastIndex ~/ 2 : -1;
+    final spanDays = _calendarSpanDays(
+      effectiveSlots.first.date,
+      effectiveSlots.last.date,
+    );
     final lastValue = effectiveSlots.last.value;
     final hasLatestOverlay = showLatestLabel && lastValue != null;
     final latestLabel = hasLatestOverlay ? formatLatestLabel(lastValue) : '';
@@ -438,9 +464,6 @@ class MetricBarChart extends StatelessWidget {
     final textScale = textScaler.scale(1.0);
     final reservedLeft = showAxes
         ? (44.0 * textScale.clamp(1.0, 1.8)).clamp(40.0, 82.0)
-        : 0.0;
-    final reservedBottom = showAxes
-        ? (24.0 * textScale.clamp(1.0, 1.8)).clamp(24.0, 44.0)
         : 0.0;
     final effectiveHeight = showAxes
         ? height + (textScale > 1.2 ? (textScale - 1.0) * 28 : 0)
@@ -653,19 +676,25 @@ class MetricBarChart extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              SizedBox(
-                height: reservedBottom,
-                child: Padding(
-                  padding: EdgeInsets.only(left: reservedLeft),
-                  child: _DateAxisRow(
-                    first: formatMetricChartDate(effectiveSlots.first.date),
-                    middle: midIndex >= 0
-                        ? formatMetricChartDate(effectiveSlots[midIndex].date)
-                        : null,
-                    last: effectiveSlots.length >= 2
-                        ? formatMetricChartDate(effectiveSlots.last.date)
-                        : null,
+              Padding(
+                padding: EdgeInsets.only(left: reservedLeft),
+                child: _DateAxisRow(
+                  first: formatMetricChartAxisDate(
+                    effectiveSlots.first.date,
+                    spanDays: spanDays,
                   ),
+                  middle: midIndex >= 0
+                      ? formatMetricChartAxisDate(
+                          effectiveSlots[midIndex].date,
+                          spanDays: spanDays,
+                        )
+                      : null,
+                  last: effectiveSlots.length >= 2
+                      ? formatMetricChartAxisDate(
+                          effectiveSlots.last.date,
+                          spanDays: spanDays,
+                        )
+                      : null,
                 ),
               ),
             ],
@@ -676,14 +705,25 @@ class MetricBarChart extends StatelessWidget {
   }
 }
 
-Size _measureText(String text, TextStyle style, TextScaler textScaler) {
+Size _measureText(
+  String text,
+  TextStyle style,
+  TextScaler textScaler, {
+  TextDirection textDirection = TextDirection.ltr,
+  Locale? locale,
+}) {
   final painter = TextPainter(
     text: TextSpan(text: text, style: style),
-    textDirection: TextDirection.ltr,
+    textDirection: textDirection,
     textScaler: textScaler,
+    locale: locale,
     maxLines: 1,
   )..layout();
-  return painter.size;
+  try {
+    return painter.size;
+  } finally {
+    painter.dispose();
+  }
 }
 
 bool _isOnStep(double value, ChartScale scale) {
@@ -703,79 +743,69 @@ class _DateAxisRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = OrangeTypography.chartAxis;
     if (last == null) {
       return Center(
-        child: Text(
-          first,
-          style: OrangeTypography.chartAxis,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: Text(first, style: style, textAlign: TextAlign.center),
       );
     }
-    if (middle == null) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              first,
-              style: OrangeTypography.chartAxis,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              last!,
-              style: OrangeTypography.chartAxis,
-              textAlign: TextAlign.right,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
-      );
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: Text(
-            first,
-            style: OrangeTypography.chartAxis,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            middle!,
-            style: OrangeTypography.chartAxis,
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            last!,
-            style: OrangeTypography.chartAxis,
-            textAlign: TextAlign.right,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
+
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final bold = MediaQuery.maybeBoldTextOf(context) ?? false;
+    final measureStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(style).copyWith(fontWeight: bold ? FontWeight.w700 : null);
+
+    double widthOf(String text) => _measureText(
+      text,
+      measureStyle,
+      textScaler,
+      textDirection: textDirection,
+      locale: locale,
+    ).width;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.maxWidth;
+        final firstW = widthOf(first);
+        final lastW = widthOf(last!);
+
+        if (middle != null) {
+          final midW = widthOf(middle!);
+          if (firstW + midW + lastW + 8.0 <= maxWidth) {
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(first, style: style),
+                Text(middle!, style: style, textAlign: TextAlign.center),
+                Text(last!, style: style, textAlign: TextAlign.right),
+              ],
+            );
+          }
+        }
+
+        if (firstW + lastW + 8.0 <= maxWidth) {
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(first, style: style),
+              Text(last!, style: style, textAlign: TextAlign.right),
+            ],
+          );
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(first, style: style, textAlign: TextAlign.left),
+            const SizedBox(height: 2),
+            Text(last!, style: style, textAlign: TextAlign.right),
+          ],
+        );
+      },
     );
   }
 }
@@ -846,7 +876,6 @@ class WeightTrendChart extends StatelessWidget {
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = textScaler.scale(1.0);
     final reservedLeft = (38.0 * textScale.clamp(1.0, 1.8)).clamp(34.0, 74.0);
-    final reservedBottom = (24.0 * textScale.clamp(1.0, 1.8)).clamp(24.0, 44.0);
     final effectiveHeight =
         height + (textScale > 1.2 ? (textScale - 1.0) * 28 : 0);
 
@@ -1088,19 +1117,25 @@ class WeightTrendChart extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              SizedBox(
-                height: reservedBottom,
-                child: Padding(
-                  padding: EdgeInsets.only(left: reservedLeft),
-                  child: _DateAxisRow(
-                    first: formatMetricChartDate(firstDate),
-                    middle: totalSpanDays >= 2
-                        ? formatMetricChartDate(midDate)
-                        : null,
-                    last: totalSpanDays >= 1
-                        ? formatMetricChartDate(lastDate)
-                        : null,
+              Padding(
+                padding: EdgeInsets.only(left: reservedLeft),
+                child: _DateAxisRow(
+                  first: formatMetricChartAxisDate(
+                    firstDate,
+                    spanDays: totalSpanDays.abs().round(),
                   ),
+                  middle: totalSpanDays >= 2
+                      ? formatMetricChartAxisDate(
+                          midDate,
+                          spanDays: totalSpanDays.abs().round(),
+                        )
+                      : null,
+                  last: totalSpanDays >= 1
+                      ? formatMetricChartAxisDate(
+                          lastDate,
+                          spanDays: totalSpanDays.abs().round(),
+                        )
+                      : null,
                 ),
               ),
             ],

@@ -492,6 +492,21 @@ void main() {
         calChart1y.data.barGroups[50].barRods.single.color,
         OrangeColors.accent,
       );
+      // 1 year span is 357 days -> axis labels include the year.
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('food-calories-chart')),
+          matching: find.text('Jan 2026'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('food-calories-chart')),
+          matching: find.text('Jan 2027'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 
@@ -504,8 +519,7 @@ void main() {
       email: 'a@test.com',
       accessToken: 'tok-a',
       profile: _defaultTargets(),
-      // Only today has a meal -> excluded everywhere -> empty state
-      meals: [_meal(id: 'm-today', date: '2026-12-22', calories: 600)],
+      meals: [],
     );
     final backend = FakeBackend([user])..serverTodayOverride = today;
     final container = _makeContainer(backend, clock: () => today);
@@ -525,6 +539,10 @@ void main() {
     await _openFoodTab(tester);
 
     expect(find.text('Log a meal to see your averages'), findsOneWidget);
+    expect(
+      find.text("Today isn't finished, so it isn't counted yet."),
+      findsNothing,
+    );
     expect(find.byKey(const Key('food-range-4w')), findsNothing);
     expect(find.byType(MetricBarChart), findsNothing);
 
@@ -535,6 +553,102 @@ void main() {
 
     expect(find.text('2,050 kcal'), findsOneWidget);
   });
+
+  testWidgets(
+    'first day with meals only today says averages start tomorrow and keeps Go to Nutrition button',
+    (tester) async {
+      await _setPhoneSize(tester);
+      final today = DateTime(2026, 12, 22, 10, 0);
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: _defaultTargets(),
+        meals: [_meal(id: 'm-today', date: '2026-12-22', calories: 600)],
+      );
+      final backend = FakeBackend([user])..serverTodayOverride = today;
+      final container = _makeContainer(backend, clock: () => today);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        _buildApp(
+          container,
+          onOpenNutrition: () {
+            user.meals.add(
+              _meal(id: 'm-yest', date: '2026-12-21', calories: 2050),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _openFoodTab(tester);
+
+      expect(find.text('Your averages start tomorrow'), findsOneWidget);
+      expect(
+        find.text("Today isn't finished, so it isn't counted yet."),
+        findsOneWidget,
+      );
+      expect(find.text('Log a meal to see your averages'), findsNothing);
+      expect(find.byKey(const Key('food-range-4w')), findsNothing);
+      expect(find.byType(MetricBarChart), findsNothing);
+
+      await tester.tap(find.text('Go to Nutrition'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done nutrition'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2,050 kcal'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'deleting a meal through NutritionDayController refetches Food and drops the meal',
+    (tester) async {
+      await _setPhoneSize(tester);
+      final today = DateTime(2026, 12, 22, 10, 0);
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: _defaultTargets(),
+        meals: [
+          _meal(id: 'm1', date: '2026-12-21', calories: 2000),
+          _meal(id: 'm2', date: '2026-12-21', calories: 400, name: 'Snack'),
+        ],
+      );
+      final backend = FakeBackend([user])..serverTodayOverride = today;
+      final container = _makeContainer(backend, clock: () => today);
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(_buildApp(container));
+      await tester.pumpAndSettle();
+      await _openFoodTab(tester);
+      expect(find.text('2,400 kcal'), findsOneWidget);
+
+      final fetchesBefore = backend.dailyMealsDaysQueries.length;
+      final mealToDelete = Meal(
+        id: 'm2',
+        userId: 'a@test.com',
+        name: 'Snack',
+        calories: 400,
+        mealType: MealType.lunch,
+        date: '2026-12-21',
+        source: MealSource.manual,
+        createdAt: DateTime.utc(2026, 12, 21, 12),
+        updatedAt: DateTime.utc(2026, 12, 21, 12),
+      );
+      final controller = container.read(
+        nutritionDayControllerProvider.notifier,
+      );
+      await tester.pumpAndSettle();
+      final deleteFuture = controller.deleteMeal(mealToDelete);
+      await tester.pumpAndSettle();
+      await deleteFuture;
+      await tester.pumpAndSettle();
+
+      expect(backend.dailyMealsDaysQueries.length, fetchesBefore + 1);
+      expect(find.text('2,000 kcal'), findsOneWidget);
+      expect(find.text('2,400 kcal'), findsNothing);
+    },
+  );
 
   testWidgets(
     'meal logged elsewhere invalidates dailyMealsProvider and updates Food view',

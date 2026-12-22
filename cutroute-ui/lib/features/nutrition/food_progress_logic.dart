@@ -61,6 +61,12 @@ List<DailyMealTotal> excludeTodayAndFuture(
   ];
 }
 
+/// True when [allDays] contains at least one logged meal on [today].
+bool hasMealsToday(List<DailyMealTotal> allDays, DateTime today) {
+  final t = stripTime(today);
+  return allDays.any((d) => stripTime(d.date) == t && d.mealCount > 0);
+}
+
 /// Computes averages over logged days within the 7 full days before [today].
 /// Returns null when nothing was logged in those 7 days.
 FoodLast7Summary? computeFoodLast7Summary(

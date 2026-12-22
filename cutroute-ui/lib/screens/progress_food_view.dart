@@ -108,7 +108,12 @@ class _ProgressFoodViewState extends ConsumerState<ProgressFoodView> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-              children: [_EmptyFoodCard(onGoToNutrition: _openNutrition)],
+              children: [
+                _EmptyFoodCard(
+                  onlyToday: hasMealsToday(allDays, today),
+                  onGoToNutrition: _openNutrition,
+                ),
+              ],
             ),
           );
         }
@@ -204,9 +209,13 @@ class _ProgressFoodViewState extends ConsumerState<ProgressFoodView> {
 }
 
 class _EmptyFoodCard extends StatelessWidget {
+  final bool onlyToday;
   final VoidCallback onGoToNutrition;
 
-  const _EmptyFoodCard({required this.onGoToNutrition});
+  const _EmptyFoodCard({
+    required this.onlyToday,
+    required this.onGoToNutrition,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -217,10 +226,19 @@ class _EmptyFoodCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              'Log a meal to see your averages',
+              onlyToday
+                  ? 'Your averages start tomorrow'
+                  : 'Log a meal to see your averages',
               style: OrangeTypography.cardTitle,
             ),
           ),
+          if (onlyToday) ...[
+            const SizedBox(height: 6),
+            Text(
+              "Today isn't finished, so it isn't counted yet.",
+              style: OrangeTypography.cardSubtitle,
+            ),
+          ],
           const SizedBox(height: 16),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
