@@ -686,7 +686,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       ),
       onPressed: () => _openGraphs(exercise.exerciseId, exercise.name),
       icon: const Icon(
-        Icons.bar_chart_rounded,
+        Icons.query_stats,
         size: 20,
         color: OrangeColors.textSecondary,
       ),
@@ -732,12 +732,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     final buttonHeight = isShort ? 56.0 : 60.0;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        includeSteppers ? (isShort ? 4 : 8) : (isShort ? 4 : 8),
-        20,
-        isShort ? 6 : 20,
-      ),
+      padding: EdgeInsets.fromLTRB(20, isShort ? 4 : 8, 20, 0),
       decoration: BoxDecoration(
         color: OrangeColors.accent,
         borderRadius: includeSteppers
@@ -746,6 +741,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       ),
       child: SafeArea(
         top: false,
+        minimum: EdgeInsets.only(bottom: isShort ? 6 : 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -843,38 +839,140 @@ class _SetTable extends StatelessWidget {
 
   const _SetTable({required this.rows, required this.compact});
 
+  double _measureTextWidth(
+    String text,
+    TextStyle style,
+    TextScaler textScaler,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final rowHeight = compact ? 30.0 : 40.0;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
+    final stacked = textScale >= 1.6;
+    final rowMinHeight = compact ? 30.0 : 40.0;
     final headerStyle = GoogleFonts.inter(
       fontSize: 13,
       fontWeight: FontWeight.w400,
       color: OrangeColors.textSecondary,
     );
+    final numStyle = GoogleFonts.inter(
+      fontSize: 15,
+      fontWeight: FontWeight.w400,
+      color: OrangeColors.textSecondary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: SizedBox(
-            height: compact ? 18 : 26,
-            child: Row(
-              children: [
-                SizedBox(width: 40, child: Text('Set', style: headerStyle)),
-                SizedBox(
-                  width: 96,
-                  child: Text('Last time', style: headerStyle),
+    const horizontalPad = 10.0;
+    const colGap = 8.0;
+    const checkColWidth = 24.0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final innerWidth = (constraints.maxWidth - horizontalPad * 2).clamp(
+          0.0,
+          2000.0,
+        );
+
+        var setColWidth = stacked
+            ? 14.0
+            : _measureTextWidth('Set', headerStyle, textScaler);
+        for (final row in rows) {
+          final w = _measureTextWidth('${row.setNumber}', numStyle, textScaler);
+          if (w > setColWidth) setColWidth = w;
+        }
+        setColWidth = (setColWidth + 2.0).ceilToDouble();
+
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final row in rows)
+                _SetTableRow(
+                  row: row,
+                  minHeight: rowMinHeight,
+                  compact: compact,
+                  stacked: true,
+                  setColWidth: setColWidth,
+                  lastColWidth: 0,
+                  colGap: colGap,
+                  checkColWidth: checkColWidth,
+                  horizontalPad: horizontalPad,
                 ),
-                Expanded(child: Text('Today', style: headerStyle)),
-                const SizedBox(width: 26),
-              ],
+            ],
+          );
+        }
+
+        var lastColWidth = _measureTextWidth(
+          'Last time',
+          headerStyle,
+          textScaler,
+        );
+        for (final row in rows) {
+          final w = _measureTextWidth(row.lastTimeLabel, numStyle, textScaler);
+          if (w > lastColWidth) lastColWidth = w;
+        }
+        // Keep room for Today and the check icon so columns never squeeze to zero.
+        final maxLastCol =
+            (innerWidth - setColWidth - checkColWidth - colGap * 3).clamp(
+              0.0,
+              innerWidth * 0.44,
+            );
+        lastColWidth = (lastColWidth + 2.0).ceilToDouble();
+        if (lastColWidth > maxLastCol && maxLastCol > 0) {
+          lastColWidth = maxLastCol;
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: horizontalPad,
+                vertical: 3,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  SizedBox(
+                    width: setColWidth,
+                    child: Text('Set', style: headerStyle),
+                  ),
+                  const SizedBox(width: colGap),
+                  SizedBox(
+                    width: lastColWidth,
+                    child: Text('Last time', style: headerStyle),
+                  ),
+                  const SizedBox(width: colGap),
+                  Expanded(child: Text('Today', style: headerStyle)),
+                  const SizedBox(width: colGap),
+                  const SizedBox(width: checkColWidth),
+                ],
+              ),
             ),
-          ),
-        ),
-        for (final row in rows)
-          _SetTableRow(row: row, minHeight: rowHeight, compact: compact),
-      ],
+            for (final row in rows)
+              _SetTableRow(
+                row: row,
+                minHeight: rowMinHeight,
+                compact: compact,
+                stacked: false,
+                setColWidth: setColWidth,
+                lastColWidth: lastColWidth,
+                colGap: colGap,
+                checkColWidth: checkColWidth,
+                horizontalPad: horizontalPad,
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -883,11 +981,23 @@ class _SetTableRow extends StatelessWidget {
   final SetTableRowData row;
   final double minHeight;
   final bool compact;
+  final bool stacked;
+  final double setColWidth;
+  final double lastColWidth;
+  final double colGap;
+  final double checkColWidth;
+  final double horizontalPad;
 
   const _SetTableRow({
     required this.row,
     required this.minHeight,
     required this.compact,
+    required this.stacked,
+    required this.setColWidth,
+    required this.lastColWidth,
+    required this.colGap,
+    required this.checkColWidth,
+    required this.horizontalPad,
   });
 
   @override
@@ -905,6 +1015,23 @@ class _SetTableRow extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
+    final bestBadge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(7),
+        border: Border.all(color: OrangeColors.accent, width: 1.5),
+      ),
+      child: Text(
+        'Best',
+        style: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: OrangeColors.text,
+          height: 1.1,
+        ),
+      ),
+    );
+
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -912,8 +1039,8 @@ class _SetTableRow extends StatelessWidget {
       child: Container(
         constraints: BoxConstraints(minHeight: minHeight),
         padding: EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: compact ? 2 : 4,
+          horizontal: horizontalPad,
+          vertical: compact ? 3 : 5,
         ),
         decoration: row.isCurrent
             ? BoxDecoration(
@@ -922,63 +1049,90 @@ class _SetTableRow extends StatelessWidget {
                 border: Border.all(color: OrangeColors.accent, width: 1.5),
               )
             : null,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 40,
-              child: Text('${row.setNumber}', style: numStyle),
-            ),
-            SizedBox(
-              width: 96,
-              child: Text(row.lastTimeLabel, style: numStyle),
-            ),
-            Expanded(
-              child: row.todayLabel.isEmpty
-                  ? const SizedBox.shrink()
-                  : Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+        child: stacked
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: setColWidth,
+                    child: Text('${row.setNumber}', style: numStyle),
+                  ),
+                  SizedBox(width: colGap),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(row.todayLabel, style: todayStyle),
-                        if (row.isBest)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(7),
-                              border: Border.all(
-                                color: OrangeColors.accent,
-                                width: 1.5,
+                        Text('Last ${row.lastTimeLabel}', style: numStyle),
+                        if (row.todayLabel.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                'Today ${row.todayLabel}',
+                                style: todayStyle,
                               ),
-                            ),
-                            child: Text(
-                              'Best',
-                              style: GoogleFonts.inter(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: OrangeColors.text,
-                                height: 1.1,
-                              ),
-                            ),
+                              if (row.isBest) bestBadge,
+                            ],
                           ),
+                        ],
                       ],
                     ),
-            ),
-            SizedBox(
-              width: 26,
-              child: row.isDone
-                  ? const Icon(
-                      Icons.check_circle_outline,
-                      size: 20,
-                      color: OrangeColors.accent,
-                    )
-                  : const SizedBox.shrink(),
-            ),
-          ],
-        ),
+                  ),
+                  if (row.isDone) ...[
+                    SizedBox(width: colGap),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Icon(
+                        Icons.check_circle_outline,
+                        size: 20,
+                        color: OrangeColors.accent,
+                      ),
+                    ),
+                  ],
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  SizedBox(
+                    width: setColWidth,
+                    child: Text('${row.setNumber}', style: numStyle),
+                  ),
+                  SizedBox(width: colGap),
+                  SizedBox(
+                    width: lastColWidth,
+                    child: Text(row.lastTimeLabel, style: numStyle),
+                  ),
+                  SizedBox(width: colGap),
+                  Expanded(
+                    child: row.todayLabel.isEmpty
+                        ? const SizedBox.shrink()
+                        : Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(row.todayLabel, style: todayStyle),
+                              if (row.isBest) bestBadge,
+                            ],
+                          ),
+                  ),
+                  SizedBox(width: colGap),
+                  SizedBox(
+                    width: checkColWidth,
+                    child: row.isDone
+                        ? const Icon(
+                            Icons.check_circle_outline,
+                            size: 20,
+                            color: OrangeColors.accent,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
       ),
     );
   }

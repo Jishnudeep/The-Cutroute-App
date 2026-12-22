@@ -167,12 +167,14 @@ class MetricLineChart extends StatelessWidget {
     final latestValue = points.last.value;
     final latestLabel = formatLatestLabel(latestValue);
 
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
     final reservedLeft = (40.0 * textScale.clamp(1.0, 1.8)).clamp(36.0, 76.0);
     final reservedBottom = (24.0 * textScale.clamp(1.0, 1.8)).clamp(24.0, 44.0);
     final effectiveHeight =
         height + (textScale > 1.2 ? (textScale - 1.0) * 28 : 0);
     final dense = points.length > 40;
+    final dotRadius = dense ? 3.5 : 4.0;
 
     final maxX = points.length == 1 ? 2.0 : lastIndex.toDouble();
     final spots = points.length == 1
@@ -182,118 +184,182 @@ class MetricLineChart extends StatelessWidget {
               FlSpot(i.toDouble(), points[i].value),
           ];
 
+    final effectiveLabelStyle = DefaultTextStyle.of(
+      context,
+    ).style.merge(OrangeTypography.chartLatest);
+    final labelSize = _measureText(
+      latestLabel,
+      effectiveLabelStyle,
+      textScaler,
+    );
+    final topPad = labelSize.height + 6.0;
+    final totalHeight = topPad + effectiveHeight;
+    final chartMinX = -0.15;
+    final chartMaxX = maxX + 0.15;
+    final xFrac = (spots.last.x - chartMinX) / (chartMaxX - chartMinX);
+    final ySpan = scale.max - scale.min;
+    final yFrac = ySpan <= 0 ? 0.0 : (scale.max - latestValue) / ySpan;
+
     return Semantics(
       container: true,
       excludeSemantics: true,
       label: semanticLabel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              latestLabel,
-              style: OrangeTypography.chartLatest,
-              textAlign: TextAlign.right,
-            ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: effectiveHeight,
-            child: LineChart(
-              LineChartData(
-                minX: -0.15,
-                maxX: maxX + 0.15,
-                minY: scale.min,
-                maxY: scale.max,
-                clipData: const FlClipData.none(),
-                lineTouchData: const LineTouchData(enabled: false),
-                borderData: FlBorderData(show: false),
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: false,
-                  horizontalInterval: scale.interval,
-                  getDrawingHorizontalLine: (_) =>
-                      const FlLine(color: OrangeColors.divider, strokeWidth: 1),
-                ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  rightTitles: const AxisTitles(
-                    sideTitles: SideTitles(showTitles: false),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: reservedLeft,
-                      interval: scale.interval,
-                      getTitlesWidget: (value, meta) {
-                        if (!_isOnStep(value, scale)) {
-                          return const SizedBox.shrink();
-                        }
-                        return SideTitleWidget(
-                          meta: meta,
-                          space: 8,
-                          child: Text(
-                            formatAxisValue(value),
-                            style: OrangeTypography.chartAxis,
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            softWrap: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final totalWidth = constraints.maxWidth;
+          final plotWidth = math.max(1.0, totalWidth - reservedLeft);
+          final pointX = reservedLeft + xFrac * plotWidth;
+          final pointY = topPad + yFrac * effectiveHeight;
+          final labelLeft = (pointX - labelSize.width / 2)
+              .clamp(0.0, math.max(0.0, totalWidth - labelSize.width))
+              .toDouble();
+          final labelTop = (pointY - dotRadius - 6.0 - labelSize.height)
+              .clamp(0.0, math.max(0.0, totalHeight - labelSize.height))
+              .toDouble();
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: totalHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: topPad,
+                      height: effectiveHeight,
+                      child: LineChart(
+                        LineChartData(
+                          minX: chartMinX,
+                          maxX: chartMaxX,
+                          minY: scale.min,
+                          maxY: scale.max,
+                          clipData: const FlClipData.none(),
+                          lineTouchData: const LineTouchData(enabled: false),
+                          borderData: FlBorderData(show: false),
+                          extraLinesData: ExtraLinesData(
+                            extraLinesOnTop: false,
+                            horizontalLines: [
+                              HorizontalLine(
+                                y: scale.min,
+                                color: OrangeColors.divider,
+                                strokeWidth: 1,
+                              ),
+                              HorizontalLine(
+                                y: scale.max,
+                                color: OrangeColors.divider,
+                                strokeWidth: 1,
+                              ),
+                            ],
                           ),
-                        );
-                      },
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(showTitles: false, reservedSize: 0),
-                  ),
-                ),
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: spots,
-                    isCurved: false,
-                    color: OrangeColors.accent,
-                    barWidth: dense ? 1.75 : 2.0,
-                    isStrokeCapRound: true,
-                    dotData: FlDotData(
-                      show: true,
-                      checkToShowDot: (spot, _) {
-                        if (!dense) return true;
-                        return spot.x == spots.last.x;
-                      },
-                      getDotPainter: (spot, _, _, _) => FlDotCirclePainter(
-                        radius: dense ? 3.5 : 4.0,
-                        color: OrangeColors.accent,
-                        strokeWidth: 2.0,
-                        strokeColor: OrangeColors.card,
+                          gridData: FlGridData(
+                            show: true,
+                            drawVerticalLine: false,
+                            horizontalInterval: scale.interval,
+                            getDrawingHorizontalLine: (_) => const FlLine(
+                              color: OrangeColors.divider,
+                              strokeWidth: 1,
+                            ),
+                          ),
+                          titlesData: FlTitlesData(
+                            topTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            rightTitles: const AxisTitles(
+                              sideTitles: SideTitles(showTitles: false),
+                            ),
+                            leftTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: reservedLeft,
+                                interval: scale.interval,
+                                getTitlesWidget: (value, meta) {
+                                  if (!_isOnStep(value, scale)) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return SideTitleWidget(
+                                    meta: meta,
+                                    space: 8,
+                                    child: Text(
+                                      formatAxisValue(value),
+                                      style: OrangeTypography.chartAxis,
+                                      textAlign: TextAlign.right,
+                                      maxLines: 1,
+                                      softWrap: false,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                            bottomTitles: const AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: false,
+                                reservedSize: 0,
+                              ),
+                            ),
+                          ),
+                          lineBarsData: [
+                            LineChartBarData(
+                              spots: spots,
+                              isCurved: false,
+                              color: OrangeColors.accent,
+                              barWidth: dense ? 1.75 : 2.0,
+                              isStrokeCapRound: true,
+                              dotData: FlDotData(
+                                show: true,
+                                checkToShowDot: (spot, _) {
+                                  if (!dense) return true;
+                                  return spot.x == spots.last.x;
+                                },
+                                getDotPainter: (spot, _, _, _) =>
+                                    FlDotCirclePainter(
+                                      radius: dotRadius,
+                                      color: OrangeColors.accent,
+                                      strokeWidth: 2.0,
+                                      strokeColor: OrangeColors.card,
+                                    ),
+                              ),
+                              belowBarData: BarAreaData(show: false),
+                            ),
+                          ],
+                        ),
+                        duration: Duration.zero,
                       ),
                     ),
-                    belowBarData: BarAreaData(show: false),
+                    Positioned(
+                      left: labelLeft,
+                      top: labelTop,
+                      child: Text(
+                        latestLabel,
+                        style: effectiveLabelStyle,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              SizedBox(
+                height: reservedBottom,
+                child: Padding(
+                  padding: EdgeInsets.only(left: reservedLeft),
+                  child: _DateAxisRow(
+                    first: formatMetricChartDate(points.first.date),
+                    middle: midIndex >= 0
+                        ? formatMetricChartDate(points[midIndex].date)
+                        : null,
+                    last: points.length >= 2
+                        ? formatMetricChartDate(points.last.date)
+                        : null,
                   ),
-                ],
+                ),
               ),
-              duration: Duration.zero,
-            ),
-          ),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: reservedBottom,
-            child: Padding(
-              padding: EdgeInsets.only(left: reservedLeft),
-              child: _DateAxisRow(
-                first: formatMetricChartDate(points.first.date),
-                middle: midIndex >= 0
-                    ? formatMetricChartDate(points[midIndex].date)
-                    : null,
-                last: points.length >= 2
-                    ? formatMetricChartDate(points.last.date)
-                    : null,
-              ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -328,7 +394,8 @@ class MetricBarChart extends StatelessWidget {
     final midIndex = points.length >= 3 ? lastIndex ~/ 2 : -1;
     final latestLabel = formatLatestLabel(points.last.value);
 
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
     final reservedLeft = showAxes
         ? (44.0 * textScale.clamp(1.0, 1.8)).clamp(40.0, 82.0)
         : 0.0;
@@ -345,7 +412,8 @@ class MetricBarChart extends StatelessWidget {
       label: semanticLabel,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final plotWidth = math.max(24.0, constraints.maxWidth - reservedLeft);
+          final totalWidth = constraints.maxWidth;
+          final plotWidth = math.max(24.0, totalWidth - reservedLeft);
           final slotWidth = plotWidth / points.length;
           final barWidth = (slotWidth * 0.62).clamp(1.5, 22.0);
           final radius = barWidth >= 6 ? 4.0 : (barWidth / 2).clamp(0.5, 4.0);
@@ -380,6 +448,23 @@ class MetricBarChart extends StatelessWidget {
                     : BarChartAlignment.spaceBetween,
                 barTouchData: BarTouchData(enabled: false),
                 borderData: FlBorderData(show: false),
+                extraLinesData: showAxes
+                    ? ExtraLinesData(
+                        extraLinesOnTop: false,
+                        horizontalLines: [
+                          HorizontalLine(
+                            y: scale.min,
+                            color: OrangeColors.divider,
+                            strokeWidth: 1,
+                          ),
+                          HorizontalLine(
+                            y: scale.max,
+                            color: OrangeColors.divider,
+                            strokeWidth: 1,
+                          ),
+                        ],
+                      )
+                    : const ExtraLinesData(),
                 gridData: FlGridData(
                   show: showAxes,
                   drawVerticalLine: false,
@@ -432,19 +517,59 @@ class MetricBarChart extends StatelessWidget {
             return chart;
           }
 
+          final effectiveLabelStyle = DefaultTextStyle.of(
+            context,
+          ).style.merge(OrangeTypography.chartLatest);
+          final labelSize = _measureText(
+            latestLabel,
+            effectiveLabelStyle,
+            textScaler,
+          );
+          final topPad = labelSize.height + 6.0;
+          final totalHeight = topPad + effectiveHeight;
+          final barCenterX = points.length == 1
+              ? reservedLeft + plotWidth / 2
+              : totalWidth - barWidth / 2;
+          final ySpan = scale.max - scale.min;
+          final yFrac = ySpan <= 0
+              ? 0.0
+              : (scale.max - points.last.value) / ySpan;
+          final barTopY = topPad + yFrac * effectiveHeight;
+          final labelLeft = (barCenterX - labelSize.width / 2)
+              .clamp(0.0, math.max(0.0, totalWidth - labelSize.width))
+              .toDouble();
+          final labelTop = (barTopY - 6.0 - labelSize.height)
+              .clamp(0.0, math.max(0.0, totalHeight - labelSize.height))
+              .toDouble();
+
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  latestLabel,
-                  style: OrangeTypography.chartLatest,
-                  textAlign: TextAlign.right,
+              SizedBox(
+                height: totalHeight,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: topPad,
+                      height: effectiveHeight,
+                      child: chart,
+                    ),
+                    Positioned(
+                      left: labelLeft,
+                      top: labelTop,
+                      child: Text(
+                        latestLabel,
+                        style: effectiveLabelStyle,
+                        maxLines: 1,
+                        softWrap: false,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              chart,
               const SizedBox(height: 6),
               SizedBox(
                 height: reservedBottom,
@@ -467,6 +592,16 @@ class MetricBarChart extends StatelessWidget {
       ),
     );
   }
+}
+
+Size _measureText(String text, TextStyle style, TextScaler textScaler) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    textScaler: textScaler,
+    maxLines: 1,
+  )..layout();
+  return painter.size;
 }
 
 bool _isOnStep(double value, ChartScale scale) {

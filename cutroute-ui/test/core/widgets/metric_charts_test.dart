@@ -185,6 +185,153 @@ void main() {
       expect(barChart.data.gridData.show, isFalse);
     });
 
+    testWidgets(
+      'latest label sits directly above the latest point when well below max',
+      (tester) async {
+        final points = [
+          MetricChartPoint(date: DateTime(2026, 10, 6), value: 80),
+          MetricChartPoint(date: DateTime(2026, 11, 10), value: 75),
+          MetricChartPoint(date: DateTime(2026, 12, 15), value: 70),
+        ];
+
+        for (final width in [320.0, 350.0]) {
+          for (final scale in [1.0, 1.3, 2.0]) {
+            await pumpAtScale(
+              tester,
+              OrangeThemeScope(
+                child: Scaffold(
+                  backgroundColor: OrangeColors.background,
+                  body: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: SizedBox(
+                      width: width,
+                      child: MetricLineChart(
+                        points: points,
+                        formatAxisValue: (v) => v.round().toString(),
+                        formatLatestLabel: (v) => '${v.round()} kg',
+                        semanticLabel: 'Declining lift',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              width: width + 40,
+              height: 844,
+              textScale: scale,
+            );
+            await tester.pump();
+            expectNoOverflow(tester);
+
+            final chartRect = tester.getRect(find.byType(MetricLineChart));
+            final lineChartRect = tester.getRect(find.byType(LineChart));
+            final labelRect = tester.getRect(find.text('70 kg'));
+
+            // Kept inside chart edges
+            expect(labelRect.left, greaterThanOrEqualTo(chartRect.left - 0.5));
+            expect(labelRect.right, lessThanOrEqualTo(chartRect.right + 0.5));
+            // Value 70 on scale 65..85 is at y = 75% down from top.
+            final expectedY = lineChartRect.top + lineChartRect.height * 0.75;
+            expect(
+              labelRect.bottom,
+              greaterThan(lineChartRect.top + lineChartRect.height * 0.45),
+            );
+            expect(labelRect.bottom, lessThanOrEqualTo(expectedY));
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'bar chart latest label sits above the latest bar when well below max',
+      (tester) async {
+        final points = [
+          MetricChartPoint(date: DateTime(2026, 10, 6), value: 2800),
+          MetricChartPoint(date: DateTime(2026, 11, 10), value: 2000),
+          MetricChartPoint(date: DateTime(2026, 12, 15), value: 600),
+        ];
+
+        await pumpAtScale(
+          tester,
+          wrap(
+            MetricBarChart(
+              points: points,
+              formatAxisValue: (v) => v.round().toString(),
+              formatLatestLabel: (v) => v.round().toString(),
+              semanticLabel: 'Volume drop',
+            ),
+          ),
+          width: 390,
+          height: 844,
+        );
+        await tester.pump();
+        expectNoOverflow(tester);
+
+        final chartRect = tester.getRect(find.byType(MetricBarChart));
+        final barChartRect = tester.getRect(find.byType(BarChart));
+        final labelRect = tester.getRect(find.text('600'));
+
+        expect(labelRect.left, greaterThanOrEqualTo(chartRect.left - 0.5));
+        expect(labelRect.right, lessThanOrEqualTo(chartRect.right + 0.5));
+        // Value 600 on scale 0..3000 is at y = 80% down from top.
+        final expectedBarTop = barChartRect.top + barChartRect.height * 0.8;
+        expect(
+          labelRect.bottom,
+          greaterThan(barChartRect.top + barChartRect.height * 0.5),
+        );
+        expect(labelRect.bottom, lessThanOrEqualTo(expectedBarTop));
+      },
+    );
+
+    testWidgets('draws top and bottom gridlines at scale min and max', (
+      tester,
+    ) async {
+      final linePoints = [
+        MetricChartPoint(date: DateTime(2026, 10, 6), value: 70),
+        MetricChartPoint(date: DateTime(2026, 12, 15), value: 80),
+      ];
+      final barPoints = [
+        MetricChartPoint(date: DateTime(2026, 10, 6), value: 2000),
+        MetricChartPoint(date: DateTime(2026, 12, 15), value: 2320),
+      ];
+
+      await pumpAtScale(
+        tester,
+        wrap(
+          Column(
+            children: [
+              MetricLineChart(
+                points: linePoints,
+                formatAxisValue: (v) => v.round().toString(),
+                formatLatestLabel: (v) => '${v.round()} kg',
+                semanticLabel: 'Line grid',
+              ),
+              MetricBarChart(
+                points: barPoints,
+                formatAxisValue: (v) => v.round().toString(),
+                formatLatestLabel: (v) => v.round().toString(),
+                semanticLabel: 'Bar grid',
+              ),
+            ],
+          ),
+        ),
+        width: 390,
+        height: 844,
+      );
+      await tester.pump();
+
+      final lineChart = tester.widget<LineChart>(find.byType(LineChart));
+      final lineYs = lineChart.data.extraLinesData.horizontalLines
+          .map((l) => l.y)
+          .toList();
+      expect(lineYs, containsAll([65.0, 85.0]));
+
+      final barChart = tester.widget<BarChart>(find.byType(BarChart));
+      final barYs = barChart.data.extraLinesData.horizontalLines
+          .map((l) => l.y)
+          .toList();
+      expect(barYs, containsAll([0.0, 3000.0]));
+    });
+
     testWidgets('renders all-equal values and decimal values cleanly', (
       tester,
     ) async {

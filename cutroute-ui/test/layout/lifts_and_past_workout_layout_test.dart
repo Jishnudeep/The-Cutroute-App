@@ -7,6 +7,7 @@ import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
+import 'package:cutroute/features/workouts/workout_orange_widgets.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/lift_detail_screen.dart';
 import 'package:cutroute/screens/past_workout_screen.dart';
@@ -155,6 +156,58 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'past workout hero stats give third column enough room for effort label',
+    (tester) async {
+      await pumpAtScale(
+        tester,
+        const PastWorkoutScreen(workoutId: 'w-long'),
+        width: 390,
+        height: 844,
+        overrides: [
+          workoutsClockProvider.overrideWithValue(() => today),
+          workoutRepositoryProvider.overrideWithValue(
+            _FakeWorkoutRepo(workoutDetail),
+          ),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      final stats = find.byType(OrangeHeroStat);
+      expect(stats, findsNWidgets(3));
+      final colSets = tester.getSize(stats.at(0));
+      final colTraining = tester.getSize(stats.at(1));
+      final colEffort = tester.getSize(stats.at(2));
+      // With equal 3 columns (100.6 dp each), effort wraps in Inter 13px.
+      // Content-aware columns give the third column more room than the first.
+      expect(colEffort.width, greaterThan(colSets.width));
+      expect(colEffort.width, greaterThanOrEqualTo(112.0));
+      expect(colTraining.width, greaterThanOrEqualTo(60.0));
+    },
+  );
+
+  testWidgets(
+    'lift detail hero stats keep enough room for most volume column',
+    (tester) async {
+      await pumpAtScale(
+        tester,
+        const LiftDetailScreen(exerciseId: 'ex-1', exerciseName: 'Bench press'),
+        width: 390,
+        height: 844,
+        overrides: [
+          liftsClockProvider.overrideWithValue(() => today),
+          liftRepositoryProvider.overrideWithValue(_FakeLiftRepo(liftPoints)),
+        ],
+      );
+      await tester.pumpAndSettle();
+
+      final liftStats = find.byType(OrangeHeroStat);
+      expect(liftStats, findsNWidgets(3));
+      final mostVolSize = tester.getSize(liftStats.at(1));
+      expect(mostVolSize.width, greaterThanOrEqualTo(96.0));
+    },
+  );
 
   testWidgets('LiftDetailScreen and PastWorkoutScreen expose key semantics', (
     tester,

@@ -585,6 +585,254 @@ void main() {
       },
     );
 
+    testWidgets(
+      'Graphs button uses Icons.query_stats and orange panel uses max(safeArea, minPadding)',
+      (tester) async {
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+            );
+
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.padding = const FakeViewPadding(bottom: 34);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 34);
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+          tester.view.resetPadding();
+          tester.view.resetViewPadding();
+        });
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const MaterialApp(home: ActiveWorkoutScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.query_stats), findsOneWidget);
+
+        final buttonBottom = tester
+            .getRect(find.widgetWithText(ElevatedButton, 'Log set 1'))
+            .bottom;
+        // Bottom distance should equal max(34, 20) == 34, not 34 + 20 == 54.
+        expect(844.0 - buttonBottom, closeTo(34.0, 0.5));
+      },
+    );
+
+    testWidgets(
+      'Log set button is disabled, shows progress indicator, and keeps its size while logging',
+      (tester) async {
+        final hold = Completer<void>();
+        when(() => workoutRepo.logSet(any(), any())).thenAnswer((inv) async {
+          await hold.future;
+          return inv.positionalArguments[1] as LoggedSet;
+        });
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(const _FakeLiftRepo()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .start(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+            );
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 390,
+          height: 844,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        final btnFinder = find.widgetWithText(ElevatedButton, 'Log set 1');
+        final sizeBefore = tester.getSize(btnFinder);
+
+        await tester.tap(btnFinder);
+        await tester.pump();
+
+        final busyBtn = tester.widget<ElevatedButton>(
+          find.byType(ElevatedButton),
+        );
+        expect(busyBtn.onPressed, isNull);
+        expect(
+          find.descendant(
+            of: find.byType(ElevatedButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getSize(find.byType(ElevatedButton)), equals(sizeBefore));
+
+        hold.complete();
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(ElevatedButton, 'Log set 2'),
+          findsOneWidget,
+        );
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    for (final size in const [(360.0, 640.0), (390.0, 844.0)]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets(
+          'set table columns do not collide or clip at ${size.$1.toInt()}x${size.$2.toInt()} @ ${scale}x',
+          (tester) async {
+            final container = ProviderContainer(
+              overrides: [
+                workoutRepositoryProvider.overrideWithValue(workoutRepo),
+                liftsClockProvider.overrideWithValue(() => today),
+                liftRepositoryProvider.overrideWithValue(
+                  _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+                ),
+              ],
+            );
+            addTearDown(container.dispose);
+
+            await container
+                .read(activeWorkoutControllerProvider.notifier)
+                .resume(
+                  const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+                  makeSession(
+                    sets: const [
+                      LoggedSet(
+                        clientId: 's1',
+                        exerciseId: 'ex-bench',
+                        setNumber: 1,
+                        reps: 8,
+                        weightKg: 82.5,
+                      ),
+                      LoggedSet(
+                        clientId: 's2',
+                        exerciseId: 'ex-bench',
+                        setNumber: 2,
+                        reps: 8,
+                        weightKg: 82.5,
+                      ),
+                    ],
+                  ),
+                );
+
+            await pumpAtScale(
+              tester,
+              const ActiveWorkoutScreen(),
+              width: size.$1,
+              height: size.$2,
+              textScale: scale,
+              container: container,
+            );
+            await tester.pumpAndSettle();
+            expectNoOverflow(tester);
+
+            if (scale < 1.6) {
+              // Headings must not be clipped vertically.
+              for (final heading in const ['Set', 'Last time']) {
+                final finder = find.text(heading);
+                expect(finder, findsOneWidget);
+                final widget = tester.widget<Text>(finder);
+                final tp = TextPainter(
+                  text: TextSpan(text: heading, style: widget.style),
+                  textDirection: TextDirection.ltr,
+                  textScaler: TextScaler.linear(scale),
+                )..layout();
+                final rendered = tester.getSize(finder);
+                expect(
+                  rendered.height,
+                  greaterThanOrEqualTo(tp.height - 0.5),
+                  reason:
+                      'Heading "$heading" clipped at ${size.$1} @ ${scale}x',
+                );
+              }
+              final todayHeader = find.text('Today').first;
+              final todayWidget = tester.widget<Text>(todayHeader);
+              final todayTp = TextPainter(
+                text: TextSpan(text: 'Today', style: todayWidget.style),
+                textDirection: TextDirection.ltr,
+                textScaler: TextScaler.linear(scale),
+              )..layout();
+              expect(
+                tester.getSize(todayHeader).height,
+                greaterThanOrEqualTo(todayTp.height - 0.5),
+                reason: 'Heading "Today" clipped at ${size.$1} @ ${scale}x',
+              );
+
+              // Columns in every row must not overlap and must keep >= 4 dp gap.
+              final row1Set = tester.getRect(find.text('1').last);
+              final row1Last = tester.getRect(find.text('80 × 8'));
+              final row1Today = tester.getRect(find.text('82.5 × 8').first);
+              expect(row1Last.left - row1Set.right, greaterThanOrEqualTo(4.0));
+              expect(
+                row1Today.left - row1Last.right,
+                greaterThanOrEqualTo(4.0),
+              );
+
+              final row2Set = tester.getRect(find.text('2').last);
+              final row2Last = tester.getRect(find.text('80 × 7'));
+              final row2Today = tester.getRect(find.text('82.5 × 8').last);
+              expect(row2Last.left - row2Set.right, greaterThanOrEqualTo(4.0));
+              expect(
+                row2Today.left - row2Last.right,
+                greaterThanOrEqualTo(4.0),
+              );
+
+              final row3Set = tester.getRect(find.text('3').last);
+              final row3Last = tester.getRect(find.text('None').first);
+              final row3Today = tester.getRect(find.text('Now'));
+              expect(row3Last.left - row3Set.right, greaterThanOrEqualTo(4.0));
+              expect(
+                row3Today.left - row3Last.right,
+                greaterThanOrEqualTo(4.0),
+              );
+            } else {
+              // At >= 1.6x, heading row is dropped and rows use stacked lines.
+              expect(find.text('Set'), findsNothing);
+              expect(find.text('Last time'), findsNothing);
+              expect(find.textContaining('Last 80 × 8'), findsOneWidget);
+              expect(find.textContaining('Today 82.5 × 8'), findsNWidgets(2));
+              expect(find.textContaining('Last 80 × 7'), findsOneWidget);
+              expect(find.textContaining('Today Now'), findsOneWidget);
+
+              final row1Set = tester.getRect(find.text('1').last);
+              final row1Last = tester.getRect(
+                find.textContaining('Last 80 × 8'),
+              );
+              final row1Today = tester.getRect(
+                find.textContaining('Today 82.5 × 8').first,
+              );
+              expect(row1Last.left - row1Set.right, greaterThanOrEqualTo(4.0));
+              expect(row1Today.left - row1Set.right, greaterThanOrEqualTo(4.0));
+              expect(
+                row1Today.top - row1Last.bottom,
+                greaterThanOrEqualTo(0.0),
+              );
+            }
+          },
+        );
+      }
+    }
+
     for (final size in const [(360.0, 640.0), (390.0, 844.0)]) {
       for (final scale in const [1.0, 1.3, 2.0]) {
         testWidgets(

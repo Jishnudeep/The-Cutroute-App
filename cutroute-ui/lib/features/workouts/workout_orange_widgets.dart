@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import '../../core/theme/orange_theme.dart';
 
@@ -106,28 +108,66 @@ class OrangeHeroStat extends StatelessWidget {
   }
 }
 
-/// Lays out hero stats in a clean equal row at normal text sizes, and wraps
-/// them cleanly at larger text scales or narrow widths.
+/// Lays out hero stats with content-aware widths so longer labels like
+/// "effort, very hard" stay on one line at 390 wide without squeezing values
+/// like "2,320 kg". Wraps cleanly at larger text scales or narrow widths.
 class OrangeHeroStatsRow extends StatelessWidget {
   final List<OrangeHeroStat> stats;
 
   const OrangeHeroStatsRow({super.key, required this.stats});
 
+  double _measureWidth(String text, TextStyle style, TextScaler textScaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textScale = textScaler.scale(1.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         final shouldWrap = textScale > 1.25 || constraints.maxWidth < 280;
         if (shouldWrap) {
           return Wrap(spacing: 20, runSpacing: 12, children: stats);
         }
+
+        const gap = 8.0;
+        final totalGap = stats.length > 1 ? gap * (stats.length - 1) : 0.0;
+        final naturalWidths = <double>[
+          for (final stat in stats)
+            math.max(
+              _measureWidth(stat.value, OrangeTypography.heroStat, textScaler),
+              _measureWidth(
+                stat.label,
+                OrangeTypography.heroStatLabel,
+                textScaler,
+              ),
+            ),
+        ];
+        final totalNatural = naturalWidths.fold<double>(0, (a, b) => a + b);
+        final available = math.max(0.0, constraints.maxWidth - totalGap);
+        final extraPerStat = stats.isNotEmpty && totalNatural < available
+            ? (available - totalNatural) / stats.length
+            : 0.0;
+
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (var i = 0; i < stats.length; i++) ...[
-              Expanded(child: stats[i]),
-              if (i < stats.length - 1) const SizedBox(width: 8),
+              Expanded(
+                flex: math.max(
+                  1,
+                  ((naturalWidths[i] + extraPerStat) * 10).round(),
+                ),
+                child: stats[i],
+              ),
+              if (i < stats.length - 1) const SizedBox(width: gap),
             ],
           ],
         );
