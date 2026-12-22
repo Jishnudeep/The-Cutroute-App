@@ -183,6 +183,7 @@ class FakeBackend implements HttpClientAdapter {
   /// Weight & trend test hooks.
   bool failWeightTrend = false;
   Completer<void>? holdWeightTrend;
+  int weightTrendCallCount = 0;
   bool failWeightLog = false;
   Completer<void>? holdWeightLog;
   bool failWeightLatest = false;
@@ -1101,6 +1102,7 @@ class FakeBackend implements HttpClientAdapter {
   }
 
   Future<ResponseBody> _getWeightTrend(FakeUser user) async {
+    weightTrendCallCount++;
     final hold = holdWeightTrend;
     if (hold != null) await hold.future;
     if (failWeightTrend) return _json({'detail': 'boom'}, 500);

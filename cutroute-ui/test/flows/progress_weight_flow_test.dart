@@ -10,6 +10,7 @@ import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/core/widgets/metric_charts.dart';
 import 'package:cutroute/features/weight/weight_providers.dart';
+import 'package:cutroute/screens/log_weight_sheet.dart';
 import 'package:cutroute/screens/progress_screen.dart';
 import 'package:cutroute/screens/progress_weight_view.dart';
 import '../test_utils/fake_backend.dart';
@@ -41,8 +42,19 @@ Widget _buildProgressApp(ProviderContainer container, {GoRouter? router}) {
           GoRoute(path: '/progress', builder: (_, _) => const ProgressScreen()),
           GoRoute(
             path: '/profile/details',
-            builder: (_, _) => const Scaffold(
-              body: Center(child: Text('Profile Details Screen')),
+            builder: (context, _) => Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Profile Details Screen'),
+                    TextButton(
+                      onPressed: () => context.pop(),
+                      child: const Text('Back to Progress'),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -379,6 +391,73 @@ void main() {
       await tester.tap(find.text('Add target'));
       await tester.pumpAndSettle();
       expect(find.text('Profile Details Screen'), findsOneWidget);
+      expect(backend.weightTrendCallCount, 1);
+
+      // Simulate a target having been saved on the server before popping back.
+      user.weightTrendOverride = _sampleTrend(
+        targetWeightKg: 78.0,
+        toTargetKg: 4.7,
+        projection: const {
+          'date': '2027-02-19',
+          'reason': null,
+          'weigh_ins_needed': 0,
+          'days_needed': 0,
+        },
+      );
+      await tester.tap(find.text('Back to Progress'));
+      await tester.pumpAndSettle();
+
+      expect(backend.weightTrendCallCount, 2);
+      expect(find.text('Target 78 kg'), findsOneWidget);
+      expect(find.text('Add a target weight to see a date'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'log-weight sheet prefills latest weigh-in instead of different profile weight',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: {'weight_kg': 90.0},
+        weightLogs: [
+          {
+            'id': 'w1',
+            'user_id': 'a@test.com',
+            'weight_kg': 82.6,
+            'date': '2026-12-21',
+            'created_at': DateTime(2026, 12, 21, 8, 30).toIso8601String(),
+            'updated_at': DateTime(2026, 12, 21, 8, 30).toIso8601String(),
+          },
+        ],
+      );
+      final backend = FakeBackend([user]);
+      final container = _makeContainer(
+        backend,
+        clock: () => DateTime(2026, 12, 22, 9, 0),
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(_buildProgressApp(container));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+
+      final sheet = find.byType(LogWeightSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.text('82.6')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('90.0')),
+        findsNothing,
+      );
     },
   );
 

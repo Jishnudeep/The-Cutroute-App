@@ -160,7 +160,8 @@ List<WeightTrendPoint> filterWeightPoints(
 ) {
   final days = range.days;
   if (days == null) return List<WeightTrendPoint>.from(points);
-  final cutoff = stepCalendarDay(stripTime(today), -days);
+  // N-day window is today and the (N - 1) calendar days before it.
+  final cutoff = stepCalendarDay(stripTime(today), -(days - 1));
   return [
     for (final p in points)
       if (!stripTime(p.date).isBefore(cutoff)) p,

@@ -1,6 +1,11 @@
+import 'dart:io';
+
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/widgets/metric_charts.dart';
@@ -57,7 +62,86 @@ Map<String, dynamic> _loadedTrend() => {
   },
 };
 
+// Loads Flutter's bundled Roboto Bold under the Inter_600 family name because
+// no Inter .ttf is bundled in the repo and Ahem's 14 px square glyphs measure
+// "Workouts" at 112 px (448 px for 4 equal segments), a false fail even at 0 px
+// padding. Roboto Bold (~62 px) closely matches Inter SemiBold (~63 px).
+Future<void> _loadSdkFontForInter() async {
+  final flutterRoot =
+      Platform.environment['FLUTTER_ROOT'] ??
+      File(
+        Platform.resolvedExecutable,
+      ).parent.parent.parent.parent.parent.parent.path;
+  final sep = Platform.pathSeparator;
+  final fontFile = File(
+    '$flutterRoot${sep}bin${sep}cache${sep}artifacts${sep}material_fonts${sep}roboto-bold.ttf',
+  );
+  if (!fontFile.existsSync()) {
+    fail('Expected Flutter SDK Roboto font at ${fontFile.path}');
+  }
+  final bytes = fontFile.readAsBytesSync();
+  final family = GoogleFonts.inter(fontWeight: FontWeight.w600).fontFamily!;
+  final loader = FontLoader(family)
+    ..addFont(Future.value(ByteData.sublistView(bytes)));
+  await loader.load();
+}
+
 void main() {
+  for (final width in [360.0, 390.0]) {
+    testWidgets(
+      'segment bar fits inside 20 px padding with no horizontal scroll at ${width.toInt()} wide @ 1.0x',
+      (tester) async {
+        await _loadSdkFontForInter();
+
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          weightTrendOverride: _loadedTrend(),
+        );
+        final backend = FakeBackend([user]);
+        final container = _makeContainer(backend);
+        addTearDown(container.dispose);
+
+        await pumpAtScale(
+          tester,
+          const ProgressScreen(),
+          width: width,
+          height: 844,
+          textScale: 1.0,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final barFinder = find.byType(SegmentedButton<ProgressTab>);
+        expect(barFinder, findsOneWidget);
+        expect(
+          find.ancestor(
+            of: barFinder,
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsNothing,
+        );
+
+        final barBox = tester.renderObject<RenderBox>(barFinder);
+        final barTopLeft = barBox.localToGlobal(Offset.zero);
+        final barRight = barTopLeft.dx + barBox.size.width;
+        expect(barTopLeft.dx, greaterThanOrEqualTo(20.0 - 0.1));
+        expect(barRight, lessThanOrEqualTo(width - 20.0 + 0.1));
+
+        for (final tab in ProgressTab.values) {
+          final textBox = tester.renderObject<RenderBox>(find.text(tab.label));
+          final left = textBox.localToGlobal(Offset.zero).dx;
+          final right = left + textBox.size.width;
+          expect(left, greaterThanOrEqualTo(barTopLeft.dx));
+          expect(right, lessThanOrEqualTo(barRight));
+        }
+
+        expectMinTapTarget(tester, barFinder);
+      },
+    );
+  }
+
   for (final size in [const Size(390, 844), const Size(360, 640)]) {
     for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets(
@@ -157,6 +241,22 @@ void main() {
       );
       await tester.pumpAndSettle();
       expectNoOverflow(tester);
+
+      final lineChart = tester.widget<LineChart>(
+        find.descendant(
+          of: find.byType(WeightTrendChart),
+          matching: find.byType(LineChart),
+        ),
+      );
+      expect(lineChart.data.lineBarsData.length, 2);
+      final rawSpots = lineChart.data.lineBarsData[0].spots;
+      final trendSpots = lineChart.data.lineBarsData[1].spots;
+      expect(rawSpots.map((s) => s.x).toList(), [0.0, 1.0, 8.0]);
+      expect(trendSpots.map((s) => s.x).toList(), [0.0, 1.0, 8.0]);
+      expect(
+        rawSpots[2].x - rawSpots[1].x,
+        7.0 * (rawSpots[1].x - rawSpots[0].x),
+      );
 
       final targetFinder = find.byKey(const Key('weight-chart-target-label'));
       expect(targetFinder, findsOneWidget);

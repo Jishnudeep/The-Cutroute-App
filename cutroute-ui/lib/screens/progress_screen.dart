@@ -125,11 +125,17 @@ class _ProgressSegmentedBar extends StatelessWidget {
     final effectiveStyle = DefaultTextStyle.of(context).style.merge(labelStyle);
     final textScaler = MediaQuery.textScalerOf(context);
 
+    const segmentHorizontalPadding = 4.0;
+    const borderAllowance = 2.0;
+
     final style = ButtonStyle(
       minimumSize: const WidgetStatePropertyAll(Size(48, 48)),
       maximumSize: const WidgetStatePropertyAll(Size(double.infinity, 72)),
       padding: const WidgetStatePropertyAll(
-        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        EdgeInsets.symmetric(
+          horizontal: segmentHorizontalPadding,
+          vertical: 10,
+        ),
       ),
       textStyle: WidgetStatePropertyAll(labelStyle),
       side: const WidgetStatePropertyAll(
@@ -174,7 +180,9 @@ class _ProgressSegmentedBar extends StatelessWidget {
           if (w > maxLabel) maxLabel = w;
         }
         // Equal-width 4-segment bar needs space for the longest label + padding + border.
-        final requiredWidth = (maxLabel + 26.0) * ProgressTab.values.length;
+        final requiredWidth =
+            (maxLabel + segmentHorizontalPadding * 2 + borderAllowance) *
+            ProgressTab.values.length;
         if (requiredWidth <= constraints.maxWidth) {
           return SizedBox(width: double.infinity, child: segmented);
         }

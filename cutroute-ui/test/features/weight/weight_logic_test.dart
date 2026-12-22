@@ -222,7 +222,10 @@ void main() {
   });
 
   group('filterWeightPoints', () {
-    test('filters 30 days, 90 days, and all using calendar days', () {
+    test('filters 30 days, 90 days, and all using inclusive calendar days', () {
+      // For today = 2026-12-22:
+      // 30-day window = 2026-11-23..2026-12-22 (30 days inclusive; 11-22 excluded).
+      // 90-day window = 2026-09-24..2026-12-22 (90 days inclusive; 09-23 excluded).
       final points = [
         WeightTrendPoint(date: DateTime(2026, 1, 1), weightKg: 90, trendKg: 90),
         WeightTrendPoint(
@@ -231,7 +234,17 @@ void main() {
           trendKg: 88,
         ),
         WeightTrendPoint(
+          date: DateTime(2026, 9, 24),
+          weightKg: 87.9,
+          trendKg: 87.9,
+        ),
+        WeightTrendPoint(
           date: DateTime(2026, 11, 22),
+          weightKg: 84.1,
+          trendKg: 84.1,
+        ),
+        WeightTrendPoint(
+          date: DateTime(2026, 11, 23),
           weightKg: 84,
           trendKg: 84,
         ),
@@ -248,7 +261,7 @@ void main() {
           WeightRange.days30,
           today,
         ).map((p) => p.date).toList(),
-        [DateTime(2026, 11, 22), DateTime(2026, 12, 22)],
+        [DateTime(2026, 11, 23), DateTime(2026, 12, 22)],
       );
       expect(
         filterWeightPoints(
@@ -256,9 +269,14 @@ void main() {
           WeightRange.days90,
           today,
         ).map((p) => p.date).toList(),
-        [DateTime(2026, 9, 23), DateTime(2026, 11, 22), DateTime(2026, 12, 22)],
+        [
+          DateTime(2026, 9, 24),
+          DateTime(2026, 11, 22),
+          DateTime(2026, 11, 23),
+          DateTime(2026, 12, 22),
+        ],
       );
-      expect(filterWeightPoints(points, WeightRange.all, today).length, 4);
+      expect(filterWeightPoints(points, WeightRange.all, today).length, 6);
     });
   });
 

@@ -21,6 +21,7 @@ class ProgressWeightView extends ConsumerStatefulWidget {
 class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
   WeightRange _range = WeightRange.days90;
   bool _showAllWeighIns = false;
+  bool _openingAddTarget = false;
 
   Future<void> _refresh() async {
     ref.invalidate(weightTrendProvider);
@@ -34,6 +35,20 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
 
   void _openLogWeightSheet() {
     showLogWeightSheet(context);
+  }
+
+  Future<void> _openAddTarget() async {
+    if (_openingAddTarget) return;
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    _openingAddTarget = true;
+    try {
+      await router.push('/profile/details');
+      if (!mounted) return;
+      ref.invalidate(weightTrendProvider);
+    } finally {
+      _openingAddTarget = false;
+    }
   }
 
   @override
@@ -89,7 +104,11 @@ class _ProgressWeightViewState extends ConsumerState<ProgressWeightView> {
                   ),
                   const SizedBox(height: 12),
                   _WeightHeroCard(trend: trend, today: today),
-                  _ProjectionReasonLine(trend: trend, today: today),
+                  _ProjectionReasonLine(
+                    trend: trend,
+                    today: today,
+                    onAddTarget: _openAddTarget,
+                  ),
                   const SizedBox(height: 12),
                   _WeightTrendChartCard(
                     trend: trend,
@@ -344,8 +363,13 @@ class _WeightHeroCard extends StatelessWidget {
 class _ProjectionReasonLine extends StatelessWidget {
   final WeightTrend trend;
   final DateTime today;
+  final VoidCallback onAddTarget;
 
-  const _ProjectionReasonLine({required this.trend, required this.today});
+  const _ProjectionReasonLine({
+    required this.trend,
+    required this.today,
+    required this.onAddTarget,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -371,12 +395,7 @@ class _ProjectionReasonLine extends StatelessWidget {
                 foregroundColor: OrangeColors.accent,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
               ),
-              onPressed: () {
-                final router = GoRouter.maybeOf(context);
-                if (router != null) {
-                  router.push('/profile/details');
-                }
-              },
+              onPressed: onAddTarget,
               child: const Text('Add target'),
             ),
         ],
