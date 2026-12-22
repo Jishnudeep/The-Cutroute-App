@@ -134,6 +134,75 @@ class NumberStepper extends StatelessWidget {
     );
   }
 
+  double _measureWidth({
+    required String text,
+    required TextStyle style,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required Locale? locale,
+  }) {
+    if (text.isEmpty) return 0;
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      locale: locale,
+      maxLines: 1,
+    )..layout();
+    try {
+      return tp.width;
+    } finally {
+      tp.dispose();
+    }
+  }
+
+  double _fitNumberFontSize({
+    required String text,
+    required TextStyle style,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required Locale? locale,
+    required double maxWidth,
+    double minFontSize = 12.0,
+  }) {
+    final baseSize = style.fontSize ?? 46.0;
+    final baseLetterSpacing = style.letterSpacing;
+    if (maxWidth <= 0 || !maxWidth.isFinite || text.isEmpty) return baseSize;
+
+    TextStyle atSize(double size) {
+      final scaledSpacing = baseLetterSpacing == null || baseSize == 0
+          ? baseLetterSpacing
+          : baseLetterSpacing * (size / baseSize);
+      return style.copyWith(fontSize: size, letterSpacing: scaledSpacing);
+    }
+
+    bool fits(double size) {
+      final width = _measureWidth(
+        text: text,
+        style: atSize(size),
+        textScaler: textScaler,
+        textDirection: textDirection,
+        locale: locale,
+      );
+      return width <= maxWidth;
+    }
+
+    if (fits(baseSize)) return baseSize;
+    if (baseSize <= minFontSize || !fits(minFontSize)) return minFontSize;
+
+    var lo = minFontSize;
+    var hi = baseSize;
+    while (hi - lo > 0.25) {
+      final mid = (lo + hi) / 2;
+      if (fits(mid)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
   Widget _buildOrangePanel(
     BuildContext context,
     bool canDecrease,
@@ -142,8 +211,35 @@ class NumberStepper extends StatelessWidget {
     final buttonHeight = compact ? 48.0 : 56.0;
     final verticalPad = compact ? 2.0 : 8.0;
     final numberFontSize = compact ? 32.0 : 46.0;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final stackUnit = textScale >= 1.6;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final boldText = MediaQuery.boldTextOf(context);
+
+    final rawNumberStyle = GoogleFonts.bricolageGrotesque(
+      fontSize: numberFontSize,
+      fontWeight: FontWeight.w800,
+      height: 1.0,
+      letterSpacing: -0.92,
+      color: OrangeColors.onAccent,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final rawUnitStyle = GoogleFonts.inter(
+      fontSize: 16,
+      fontWeight: FontWeight.w500,
+      color: OrangeColors.onAccent,
+    );
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final effectiveNumberStyle = defaultStyle.merge(rawNumberStyle);
+    final effectiveUnitStyle = defaultStyle.merge(rawUnitStyle);
+    final measuredNumberStyle = boldText
+        ? effectiveNumberStyle.copyWith(fontWeight: FontWeight.bold)
+        : effectiveNumberStyle;
+    final measuredUnitStyle = boldText
+        ? effectiveUnitStyle.copyWith(fontWeight: FontWeight.bold)
+        : effectiveUnitStyle;
+
+    const unitGap = 4.0;
 
     return Padding(
       padding: EdgeInsets.symmetric(vertical: verticalPad),
@@ -167,68 +263,86 @@ class NumberStepper extends StatelessWidget {
                 constraints: const BoxConstraints(minHeight: 48),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Center(
-                    child: stackUnit && unit.isNotEmpty
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _displayValue,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.bricolageGrotesque(
-                                  fontSize: numberFontSize,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.0,
-                                  letterSpacing: -0.92,
-                                  color: OrangeColors.onAccent,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxWidth = constraints.maxWidth;
+                      final numberWidth = _measureWidth(
+                        text: _displayValue,
+                        style: measuredNumberStyle,
+                        textScaler: textScaler,
+                        textDirection: textDirection,
+                        locale: locale,
+                      );
+                      final unitWidth = unit.isEmpty
+                          ? 0.0
+                          : _measureWidth(
+                              text: unit,
+                              style: measuredUnitStyle,
+                              textScaler: textScaler,
+                              textDirection: textDirection,
+                              locale: locale,
+                            );
+                      final fitsSideBySide =
+                          unit.isNotEmpty &&
+                          numberWidth + unitGap + unitWidth <= maxWidth;
+                      final fittedNumberSize =
+                          fitsSideBySide || numberWidth <= maxWidth
+                          ? numberFontSize
+                          : _fitNumberFontSize(
+                              text: _displayValue,
+                              style: measuredNumberStyle,
+                              textScaler: textScaler,
+                              textDirection: textDirection,
+                              locale: locale,
+                              maxWidth: maxWidth,
+                            );
+                      final baseLetterSpacing = rawNumberStyle.letterSpacing;
+                      final scaledSpacing =
+                          baseLetterSpacing == null || numberFontSize == 0
+                          ? baseLetterSpacing
+                          : baseLetterSpacing *
+                                (fittedNumberSize / numberFontSize);
+
+                      final numberText = Text(
+                        _displayValue,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: rawNumberStyle.copyWith(
+                          fontSize: fittedNumberSize,
+                          letterSpacing: scaledSpacing,
+                        ),
+                      );
+
+                      final unitText = Text(
+                        unit,
+                        textAlign: TextAlign.center,
+                        maxLines: fitsSideBySide ? 1 : null,
+                        softWrap: !fitsSideBySide,
+                        style: rawUnitStyle,
+                      );
+
+                      return Center(
+                        child: unit.isEmpty
+                            ? numberText
+                            : fitsSideBySide
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  numberText,
+                                  const SizedBox(width: unitGap),
+                                  unitText,
+                                ],
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [numberText, unitText],
                               ),
-                              Text(
-                                unit,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.inter(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                  color: OrangeColors.onAccent,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 4,
-                            runSpacing: 0,
-                            children: [
-                              Text(
-                                _displayValue,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.bricolageGrotesque(
-                                  fontSize: numberFontSize,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.0,
-                                  letterSpacing: -0.92,
-                                  color: OrangeColors.onAccent,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
-                                ),
-                              ),
-                              if (unit.isNotEmpty)
-                                Text(
-                                  unit,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.inter(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w500,
-                                    color: OrangeColors.onAccent,
-                                  ),
-                                ),
-                            ],
-                          ),
+                      );
+                    },
                   ),
                 ),
               ),

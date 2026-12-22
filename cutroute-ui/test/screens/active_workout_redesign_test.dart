@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
+import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/lifts/lift_models.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
@@ -993,5 +994,205 @@ void main() {
         }
       },
     );
+
+    for (final c in const [
+      (w: 390.0, h: 844.0, scale: 1.0),
+      (w: 390.0, h: 844.0, scale: 1.3),
+      (w: 360.0, h: 640.0, scale: 1.0),
+      (w: 360.0, h: 640.0, scale: 1.3),
+      (w: 360.0, h: 640.0, scale: 2.0),
+    ]) {
+      testWidgets(
+        'orange panel stepper units sit on the number baseline at ${c.w.toInt()}x${c.h.toInt()} @ ${c.scale}x',
+        (tester) async {
+          const ex = RoutineExercise(
+            id: 're-bench-80',
+            exerciseId: 'ex-bench',
+            name: 'Bench press',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 1,
+            targetSets: 4,
+            targetRepsMin: 8,
+            startWeightKg: 80,
+          );
+          final container = ProviderContainer(
+            overrides: [
+              workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              liftsClockProvider.overrideWithValue(() => today),
+              liftRepositoryProvider.overrideWithValue(const _FakeLiftRepo()),
+            ],
+          );
+          addTearDown(container.dispose);
+
+          await container
+              .read(activeWorkoutControllerProvider.notifier)
+              .start(const Routine(id: 'rt-1', name: 'Push', exercises: [ex]));
+          container
+              .read(activeWorkoutControllerProvider.notifier)
+              .setWeight(80);
+          container.read(activeWorkoutControllerProvider.notifier).setReps(8);
+
+          await pumpAtScale(
+            tester,
+            const ActiveWorkoutScreen(),
+            width: c.w,
+            height: c.h,
+            textScale: c.scale,
+            container: container,
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+
+          final weightStepper = find.byType(NumberStepper).at(0);
+          final repsStepper = find.byType(NumberStepper).at(1);
+
+          for (final pair in [
+            (stepper: weightStepper, num: '80', unit: 'kg'),
+            (stepper: repsStepper, num: '8', unit: 'reps'),
+          ]) {
+            final numFinder = find.descendant(
+              of: pair.stepper,
+              matching: find.text(pair.num),
+            );
+            final unitFinder = find.descendant(
+              of: pair.stepper,
+              matching: find.text(pair.unit),
+            );
+            final numPara = tester.renderObject(numFinder) as RenderParagraph;
+            final unitPara = tester.renderObject(unitFinder) as RenderParagraph;
+            final numBoxes = numPara.getBoxesForSelection(
+              TextSelection(baseOffset: 0, extentOffset: pair.num.length),
+            );
+            expect(numBoxes.map((b) => b.top.round()).toSet().length, 1);
+
+            final numRect = tester.getRect(numFinder);
+            final unitRect = tester.getRect(unitFinder);
+            final sideBySide = unitRect.top < numRect.bottom - 1.0;
+
+            if (sideBySide) {
+              final numBaseY = numPara
+                  .localToGlobal(
+                    Offset(
+                      0,
+                      numPara.computeDistanceToActualBaseline(
+                        TextBaseline.alphabetic,
+                      ),
+                    ),
+                  )
+                  .dy;
+              final unitBaseY = unitPara
+                  .localToGlobal(
+                    Offset(
+                      0,
+                      unitPara.computeDistanceToActualBaseline(
+                        TextBaseline.alphabetic,
+                      ),
+                    ),
+                  )
+                  .dy;
+              expect(
+                unitBaseY,
+                closeTo(numBaseY, 0.5),
+                reason:
+                    '${pair.num} ${pair.unit} baseline mismatch at '
+                    '${c.w.toInt()}x${c.h.toInt()} @ ${c.scale}x',
+              );
+            }
+            if (c.scale <= 1.3) {
+              expect(
+                sideBySide,
+                isTrue,
+                reason:
+                    '${pair.num} ${pair.unit} should be side by side at '
+                    '${c.w.toInt()}x${c.h.toInt()} @ ${c.scale}x',
+              );
+            }
+          }
+        },
+      );
+    }
+
+    for (final c in const [
+      (w: 360.0, h: 640.0, scale: 1.0),
+      (w: 360.0, h: 640.0, scale: 1.3),
+      (w: 360.0, h: 640.0, scale: 2.0),
+      (w: 390.0, h: 844.0, scale: 1.0),
+      (w: 390.0, h: 844.0, scale: 1.3),
+      (w: 390.0, h: 844.0, scale: 2.0),
+    ]) {
+      testWidgets(
+        'long weight 102.5 never breaks or clips in orange panel at ${c.w.toInt()}x${c.h.toInt()} @ ${c.scale}x',
+        (tester) async {
+          const ex = RoutineExercise(
+            id: 're-bench-102',
+            exerciseId: 'ex-bench',
+            name: 'Bench press',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 1,
+            targetSets: 4,
+            targetRepsMin: 8,
+            startWeightKg: 102.5,
+          );
+          final container = ProviderContainer(
+            overrides: [
+              workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              liftsClockProvider.overrideWithValue(() => today),
+              liftRepositoryProvider.overrideWithValue(const _FakeLiftRepo()),
+            ],
+          );
+          addTearDown(container.dispose);
+
+          await container
+              .read(activeWorkoutControllerProvider.notifier)
+              .start(const Routine(id: 'rt-1', name: 'Push', exercises: [ex]));
+          container
+              .read(activeWorkoutControllerProvider.notifier)
+              .setWeight(102.5);
+
+          await pumpAtScale(
+            tester,
+            const ActiveWorkoutScreen(),
+            width: c.w,
+            height: c.h,
+            textScale: c.scale,
+            container: container,
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+
+          final weightStepper = find.byType(NumberStepper).at(0);
+          final numFinder = find.descendant(
+            of: weightStepper,
+            matching: find.text('102.5'),
+          );
+          final numPara = tester.renderObject(numFinder) as RenderParagraph;
+          final boxes = numPara.getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: 5),
+          );
+          expect(
+            boxes.map((b) => b.top.round()).toSet().length,
+            1,
+            reason:
+                '"102.5" must stay on one line at '
+                '${c.w.toInt()}x${c.h.toInt()} @ ${c.scale}x',
+          );
+          final tp = TextPainter(
+            text: numPara.text,
+            textDirection: numPara.textDirection,
+            textScaler: numPara.textScaler,
+            maxLines: 1,
+          )..layout();
+          try {
+            expect(
+              tp.width,
+              lessThanOrEqualTo(numPara.constraints.maxWidth + 0.01),
+            );
+            expect(tp.width, lessThanOrEqualTo(numPara.size.width + 0.01));
+          } finally {
+            tp.dispose();
+          }
+        },
+      );
+    }
   });
 }
