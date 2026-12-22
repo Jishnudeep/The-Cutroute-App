@@ -140,7 +140,7 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
                     Text(
                       _weekdayInitial(date.weekday),
                       style: AppTypography.labelSmall.copyWith(
-                        fontSize: 10,
+                        fontSize: 12,
                         color: isToday
                             ? AppColors.primary
                             : AppColors.onSurfaceVariant,

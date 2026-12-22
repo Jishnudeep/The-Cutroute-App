@@ -306,9 +306,9 @@ void main() {
     await _pumpApp(tester, backend, now: today);
 
     final day = find.bySemanticsLabel('Tuesday 15 December, workout done');
+    // Tap twice before pumping so the second tap hits the handler while the
+    // chip is still enabled and only the _loadingDay guard can block it.
     await tester.tap(day);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
     await tester.tap(day);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));

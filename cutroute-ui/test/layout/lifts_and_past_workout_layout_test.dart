@@ -1,3 +1,6 @@
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/lifts/lift_models.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
@@ -122,6 +125,10 @@ void main() {
           );
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
+          expectMinTapTarget(tester, find.byTooltip('Back'));
+          for (final label in const ['4 weeks', '12 weeks', '1 year']) {
+            expectMinTapTarget(tester, find.widgetWithText(InkWell, label));
+          }
         },
       );
 
@@ -143,6 +150,7 @@ void main() {
           );
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
+          expectMinTapTarget(tester, find.byTooltip('Back'));
         },
       );
     }
@@ -165,13 +173,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final twelveWeeksNode = tester.getSemantics(find.text('12 weeks'));
-    expect(twelveWeeksNode.flagsCollection.isSelected, isNotNull);
+    expect(
+      tester.getSemantics(find.text('12 weeks')).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester.getSemantics(find.text('4 weeks')).flagsCollection.isSelected,
+      isNot(Tristate.isTrue),
+    );
     expect(
       find.bySemanticsLabel(RegExp('Heaviest weight.*2 sessions')),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel(RegExp('Volume.*2 sessions')), findsOneWidget);
+
+    await tester.tap(find.text('4 weeks'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSemantics(find.text('4 weeks')).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester.getSemantics(find.text('12 weeks')).flagsCollection.isSelected,
+      isNot(Tristate.isTrue),
+    );
     handle.dispose();
   });
 }

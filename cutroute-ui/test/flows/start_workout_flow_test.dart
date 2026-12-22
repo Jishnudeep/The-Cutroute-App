@@ -87,6 +87,18 @@ void main() {
     late MockRoutineRepository mockRoutineRepo;
     late MockWorkoutRepository mockWorkoutRepo;
 
+    setUpAll(() {
+      registerFallbackValue(
+        const LoggedSet(
+          clientId: 'fallback',
+          exerciseId: 'fallback',
+          setNumber: 1,
+          reps: 1,
+          weightKg: 0,
+        ),
+      );
+    });
+
     setUp(() {
       mockRoutineRepo = MockRoutineRepository();
       mockWorkoutRepo = MockWorkoutRepository();
@@ -1097,6 +1109,85 @@ void main() {
 
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
         expect(find.byType(ActiveWorkoutScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'finishing a workout marks today on the Workouts calendar after leaving feedback',
+      (tester) async {
+        final today = DateTime.now();
+        final localDate =
+            '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+        final session = WorkoutSession(
+          id: 'sess-cal',
+          routineId: 'r-push',
+          startTime: today.subtract(const Duration(minutes: 5)),
+          status: 'in_progress',
+          localDate: localDate,
+          sets: const [],
+        );
+        final finishResult = FinishResult(
+          session: session,
+          setsLogged: 1,
+          durationMinutes: 5,
+          muscleGroups: const [MuscleGroup.chest],
+        );
+        var finished = false;
+        when(() => mockWorkoutRepo.calendar(any())).thenAnswer(
+          (_) async =>
+              finished ? [DateTime(today.year, today.month, today.day)] : [],
+        );
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) async => [pushRoutine]);
+        when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).thenAnswer((_) async => session);
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.logSet(any(), any()),
+        ).thenAnswer((inv) async => inv.positionalArguments[1] as LoggedSet);
+        when(() => mockWorkoutRepo.finish('sess-cal')).thenAnswer((_) async {
+          finished = true;
+          return finishResult;
+        });
+
+        await tester.pumpWidget(buildApp());
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel(RegExp('${today.day} .*, workout done')),
+          findsNothing,
+        );
+
+        await tapRoutineCard(tester, 'Push Day');
+        await tester.tap(find.text('Start workout'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Log set 1'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('FINISH'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Finish workout'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutFeedbackScreen), findsOneWidget);
+        await tester.ensureVisible(find.text('Skip feedback'));
+        await tester.tap(find.text('Skip feedback'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('${today.day} .*, workout done')),
+          findsOneWidget,
+        );
       },
     );
   });

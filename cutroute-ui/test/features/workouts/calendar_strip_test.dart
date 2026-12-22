@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/workouts/calendar_strip.dart';
+import '../../test_utils/layout_harness.dart';
 
 void main() {
   group('calendarScrollOffset', () {
@@ -89,5 +90,51 @@ void main() {
       expect(tester.getCenter(find.text('1')).dx, inInclusiveRange(0, 360));
       expect(tester.getCenter(find.text('2')).dx, inInclusiveRange(0, 360));
     });
+
+    for (final size in const [(360.0, 640.0), (390.0, 844.0)]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets(
+          'calendar strip holds trained days at ${size.$1.toInt()}x${size.$2.toInt()} @ ${scale}x with 12sp weekday',
+          (tester) async {
+            final handle = tester.ensureSemantics();
+            await pumpAtScale(
+              tester,
+              Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: WorkoutCalendarStrip(
+                    today: DateTime(2026, 12, 15),
+                    workoutDays: const {14, 15, 16},
+                    onDayTap: (_) {},
+                  ),
+                ),
+              ),
+              width: size.$1,
+              height: size.$2,
+              textScale: scale,
+            );
+            await tester.pumpAndSettle();
+            expectNoOverflow(tester);
+
+            for (final label in const [
+              'Monday 14 December, workout done',
+              'Tuesday 15 December, workout done',
+              'Wednesday 16 December, workout done',
+            ]) {
+              expectMinTapTarget(tester, find.bySemanticsLabel(label));
+            }
+
+            final weekdayText = tester.widget<Text>(
+              find.descendant(
+                of: find.bySemanticsLabel('Tuesday 15 December, workout done'),
+                matching: find.text('T'),
+              ),
+            );
+            expect(weekdayText.style?.fontSize, greaterThanOrEqualTo(12));
+            handle.dispose();
+          },
+        );
+      }
+    }
   });
 }
