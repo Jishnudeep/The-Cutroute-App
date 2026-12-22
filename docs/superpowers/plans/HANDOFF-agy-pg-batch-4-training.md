@@ -33,3 +33,10 @@ Chips: **4 weeks**, **12 weeks** (default), **1 year**, filtering one fetch of `
 ## Tests
 
 Real screens through `FakeBackend`: every state above; chips; the average's exclusions; no comparison; grid navigation to an earlier month and across a year, opening a workout from an old month, the chooser for two sessions, double tap; lifts wording for each case, bodyweight, row tap into the detail and back keeping the chip and scroll; midnight and a Monday rollover with a fixed clock; two users; semantics; layout at 390 and 360 wide at 1.0, 1.3, 2.0.
+
+## 4. Learned from the last two reviews
+
+- A route pushed on top of Progress (`/workout/:id`, `/lifts/:exerciseId`, Workouts from an empty state) leaves these views alive. When it returns, reload what it may have changed.
+- Before committing, break each of these yourself and make sure a test goes red: a value left out of a chart's scale, bars or dots placed by list position instead of date, a provider not reloaded after a change, one of two sources of a value winning over the other.
+- Chart date labels are handled by the shared date row now. Do not give it a fixed height.
+- Check text fit with a realistic font, not the Ahem test font (see how `metric_charts_test.dart` loads Roboto).
