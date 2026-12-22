@@ -4,6 +4,7 @@ from supabase import AsyncClient
 
 from backend.schemas.common import Goal, ReviewType
 from backend.services.dates import local_day_end_utc
+from backend.services.workout_stats import filter_counted_sessions_and_sets, session_volume
 
 # PostgREST caps responses at 1,000 rows per request, so history queries order newest-first within this limit.
 MAX_HISTORY_ROWS = 1000
@@ -483,7 +484,7 @@ async def _build_weekly_snapshot(
     completed_sessions = sess_res.data or []
     completed_ids = [str(s["id"]) for s in completed_sessions]
 
-    sets_by_session: dict[str, list[dict[str, Any]]] = {}
+    raw_sets: list[dict[str, Any]] = []
     if completed_ids:
         sets_res = await (
             supabase_client.table("workout_sets_logged")
@@ -492,11 +493,9 @@ async def _build_weekly_snapshot(
             .in_("session_id", completed_ids)
             .execute()
         )
-        for s in sets_res.data or []:
-            if s.get("completed") is True:
-                sets_by_session.setdefault(str(s["session_id"]), []).append(s)
+        raw_sets = sets_res.data or []
 
-    active_sessions = [s for s in completed_sessions if sets_by_session.get(str(s["id"]))]
+    active_sessions, sets_by_session = filter_counted_sessions_and_sets(completed_sessions, raw_sets)
     active_session_ids = [str(s["id"]) for s in active_sessions]
 
     feedback_by_session: dict[str, int] = {}
@@ -598,9 +597,7 @@ async def _build_weekly_snapshot(
             sid = str(s["id"])
             s_sets = sets_by_session.get(sid, [])
             day_sets_count += len(s_sets)
-            for st in s_sets:
-                if st.get("reps") is not None and st.get("weight_kg") is not None:
-                    day_lifted += int(st["reps"]) * float(st["weight_kg"])
+            day_lifted += session_volume(s_sets)
             if sid in feedback_by_session:
                 day_efforts.append(feedback_by_session[sid])
 

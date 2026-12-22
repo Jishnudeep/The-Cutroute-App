@@ -128,7 +128,7 @@ async def test_log_steps_invalid_bounds_rejected_422(client, step_count):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("days", [0, 91])
+@pytest.mark.parametrize("days", [0, 401])
 async def test_cardio_get_days_out_of_bounds_rejected_422(client, days):
     assert (await client.get(f"/api/cardio/sessions?days={days}")).status_code == 422
     assert (await client.get(f"/api/cardio/steps?days={days}")).status_code == 422
@@ -375,3 +375,58 @@ async def test_cardio_window_days_1_and_missing_profile_defaults_to_utc(client, 
     res = await client.get("/api/cardio/sessions?days=1")
     assert res.status_code == 200
     assert [s["date"] for s in res.json()] == ["2026-03-02"]
+
+
+@pytest.mark.asyncio
+async def test_cardio_days_400_and_pages_over_1000_sessions(client, fake_db, monkeypatch):
+    from datetime import date as date_type, timedelta
+
+    fixed_utc = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(dates_service, "utc_now", lambda: fixed_utc)
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+
+    # 350 days * 3 sessions = 1050 sessions
+    start = date_type(2026, 12, 22) - timedelta(days=349)
+    for d_idx in range(350):
+        day_str = (start + timedelta(days=d_idx)).isoformat()
+        for s_idx in range(3):
+            fake_db.table("cardio_sessions").insert({
+                "id": str(uuid.uuid4()),
+                "user_id": "user-a",
+                "type": "running",
+                "activity_type": "running",
+                "intensity": "moderate",
+                "duration_minutes": 30,
+                "date": day_str,
+            })
+
+    res_sessions = await client.get("/api/cardio/sessions?days=400")
+    assert res_sessions.status_code == 200
+    assert len(res_sessions.json()) == 1050
+
+    res_steps = await client.get("/api/cardio/steps?days=400")
+    assert res_steps.status_code == 200
+    assert res_steps.json() == []
+
+
+@pytest.mark.asyncio
+async def test_cardio_steps_pages_over_1000_rows(client, fake_db, monkeypatch):
+    from datetime import date as date_type, timedelta
+
+    fixed_utc = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(dates_service, "utc_now", lambda: fixed_utc)
+    fake_db.table("profiles").insert({"id": "user-a", "email": "a@example.com", "timezone": "UTC"})
+
+    # Future rows have no upper bound, so we can exceed 1000 inside days=400 window
+    start = date_type(2026, 12, 22) - timedelta(days=300)
+    for i in range(1050):
+        fake_db.table("steps").insert({
+            "id": str(uuid.uuid4()),
+            "user_id": "user-a",
+            "step_count": 5000 + i,
+            "date": (start + timedelta(days=i)).isoformat(),
+        })
+
+    res = await client.get("/api/cardio/steps?days=400")
+    assert res.status_code == 200
+    assert len(res.json()) == 1050

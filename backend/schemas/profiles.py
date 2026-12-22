@@ -14,6 +14,7 @@ from backend.services.dates import validate_timezone
 
 
 WeeklyRateKg = Annotated[float, Field(gt=0.0, le=1.0, allow_inf_nan=False)]
+StepGoal = Annotated[int, Field(ge=1, le=100000)]
 
 
 class ProfileBase(BaseModel):
@@ -41,6 +42,7 @@ class ProfileBase(BaseModel):
 
 class ProfileUpdate(ProfileBase):
     weekly_rate_kg: WeeklyRateKg | None = None
+    step_goal: StepGoal | None = None
     onboarding_completed: bool | None = None
 
 

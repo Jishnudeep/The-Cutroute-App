@@ -16,8 +16,9 @@ from backend.schemas.workouts import (
     WorkoutDetailOut,
     WorkoutSessionOut,
     WorkoutStart,
+    WorkoutStatsOut,
 )
-from backend.services.dates import get_user_timezone, local_date, month_bounds, window_start_date
+from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in, window_start_date
 from backend.services.idempotency import idempotent_insert
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
@@ -26,6 +27,7 @@ from backend.services.recovery_service import (
 )
 from backend.services.workout_service import (
     compute_duration_minutes,
+    compute_workout_stats,
     fetch_routine_names,
     get_workout_detail,
     parse_datetime,
@@ -573,6 +575,22 @@ async def get_muscle_recovery(
             ))
 
     return response_list
+
+
+@router.get("/stats", response_model=WorkoutStatsOut)
+async def get_workout_stats(
+    weeks: int = Query(default=12, ge=1, le=53),
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    tz = await get_user_timezone(supabase_client, user_id)
+    return await compute_workout_stats(
+        supabase_client,
+        user_id,
+        today=today_in(tz),
+        weeks=weeks,
+    )
 
 
 @router.get("/{id}", response_model=WorkoutDetailOut)

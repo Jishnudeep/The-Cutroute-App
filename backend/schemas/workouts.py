@@ -131,3 +131,31 @@ class MuscleRecoveryStateOut(BaseModel):
 
 
 MuscleRecoveryStateResponse = MuscleRecoveryStateOut
+
+
+class WorkoutWeekStatsOut(BaseModel):
+    week_start: str
+    volume_kg: float
+    sets: int
+    minutes: int
+    sessions: int
+
+
+class WorkoutWindowTotalsOut(BaseModel):
+    volume_kg: float
+    sets: int
+    minutes: int
+    sessions: int
+
+
+class MuscleVolumeOut(BaseModel):
+    muscle_group: str
+    sets_7d: int
+    avg_sets_4w: float | None = None
+
+
+class WorkoutStatsOut(BaseModel):
+    weeks: list[WorkoutWeekStatsOut]
+    last_7_days: WorkoutWindowTotalsOut
+    muscles: list[MuscleVolumeOut]
+    first_workout_date: str | None = None

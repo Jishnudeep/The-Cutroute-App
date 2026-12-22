@@ -1,16 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from supabase import AsyncClient
 from backend.dependencies import get_current_user, get_supabase_client
-from backend.schemas.exercises import ExerciseCreate, ExerciseOut, ExerciseUpdate
+from backend.schemas.exercises import ExerciseCreate, ExerciseOut, ExerciseUpdate, LiftExerciseOut
 from backend.schemas.workouts import PreviousOut, PreviousSetOut
+from backend.services.dates import get_user_timezone, today_in
 from backend.services.exercise_names import name_key
-from backend.services.workout_service import MAX_QUERY_ROWS, parse_datetime, sort_sets_logged
+from backend.services.query import MAX_QUERY_ROWS
+from backend.services.workout_service import build_lifts_list, parse_datetime, sort_sets_logged
 from backend.services.workout_stats import (
     HistoryPoint,
     HistorySetOut,
     estimate_1rm,
     mark_prs,
     session_volume,
+    top_weight_and_reps,
 )
 
 router = APIRouter(prefix="/api/exercises", tags=["exercises"])
@@ -74,6 +77,16 @@ async def create_exercise(
 
     response.status_code = status.HTTP_201_CREATED
     return insert_res.data[0]
+
+
+@router.get("/lifts", response_model=list[LiftExerciseOut])
+async def get_exercises_lifts(
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    tz = await get_user_timezone(supabase_client, user_id)
+    return await build_lifts_list(supabase_client, user_id, today=today_in(tz))
 
 
 @router.get("/{exercise_id}/previous", response_model=PreviousOut | None)
@@ -191,8 +204,7 @@ async def get_exercise_history(
         sess_sets = sort_sets_logged(sets_by_sess.get(sid, []))
         if not sess_sets:
             continue
-        top_weight = max((float(s.get("weight_kg") or 0.0) for s in sess_sets), default=0.0)
-        top_reps = max((int(s.get("reps") or 0) for s in sess_sets), default=0)
+        top_weight, top_reps = top_weight_and_reps(sess_sets)
         est_1rm = max((estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0)) for s in sess_sets), default=0.0)
         vol = session_volume(sess_sets)
         points.append(HistoryPoint(

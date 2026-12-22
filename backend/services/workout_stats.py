@@ -40,6 +40,33 @@ def session_volume(sets: list[dict[str, Any]]) -> float:
     return round(total, 2)
 
 
+def filter_counted_sessions_and_sets(
+    sessions: list[dict[str, Any]],
+    sets: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    """Return completed sessions that have >= 1 completed set, and those sets by session id."""
+    completed_sessions = [s for s in sessions if s.get("status") == "completed"]
+    completed_ids = {str(s["id"]) for s in completed_sessions}
+
+    sets_by_session: dict[str, list[dict[str, Any]]] = {}
+    for s in sets:
+        if s.get("completed") is not True:
+            continue
+        sid = str(s.get("session_id") or "")
+        if sid in completed_ids:
+            sets_by_session.setdefault(sid, []).append(s)
+
+    active_sessions = [s for s in completed_sessions if sets_by_session.get(str(s["id"]))]
+    return active_sessions, sets_by_session
+
+
+def top_weight_and_reps(sets: list[dict[str, Any]]) -> tuple[float, int]:
+    """Return (heaviest weight_kg, highest reps) across a session's sets for one exercise."""
+    top_weight = max((float(s.get("weight_kg") or 0.0) for s in sets), default=0.0)
+    top_reps = max((int(s.get("reps") or 0) for s in sets), default=0)
+    return top_weight, top_reps
+
+
 def mark_prs(points: list[HistoryPoint]) -> list[HistoryPoint]:
     """Marks points as personal records (PRs) when est_1rm_kg strictly beats every earlier point.
 

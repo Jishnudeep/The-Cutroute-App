@@ -1706,3 +1706,69 @@ async def test_daily_workout_last_time_with_over_1000_older_sets_in_fewer_sessio
     sent = json.loads(ai_stub.calls[0]["text"])
     assert sent["sessions"][0]["exercises"][0]["last_time"]["days_before"] == 4
     assert sent["sessions"][0]["exercises"][0]["last_time"]["heaviest_weight_kg"] == 92.5
+
+
+@pytest.mark.asyncio
+async def test_reviews_quota_requires_auth_401():
+    saved = dict(app.dependency_overrides)
+    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            res = await ac.get("/api/reviews/quota")
+        assert res.status_code == 401
+    finally:
+        app.dependency_overrides.update(saved)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tz, before_utc, after_utc",
+    [
+        # Kolkata: 2026-12-22 23:59 -> 2026-12-23 00:01
+        (
+            "Asia/Kolkata",
+            datetime(2026, 12, 22, 18, 29, tzinfo=timezone.utc),
+            datetime(2026, 12, 22, 18, 31, tzinfo=timezone.utc),
+        ),
+        # LA: 2026-12-22 23:59 PST -> 2026-12-23 00:01 PST
+        (
+            "America/Los_Angeles",
+            datetime(2026, 12, 23, 7, 59, tzinfo=timezone.utc),
+            datetime(2026, 12, 23, 8, 1, tzinfo=timezone.utc),
+        ),
+    ],
+)
+async def test_reviews_quota_reads_without_consuming_and_resets_at_local_midnight(
+    client, fake_db, review_overrides, clock_state, as_user, tz, before_utc, after_utc
+):
+    fake_db.table("profiles").insert([
+        {"id": "user-a", "email": "a@example.com", "timezone": tz},
+        {"id": "user-b", "email": "b@example.com", "timezone": tz},
+    ])
+    clock_state["now"] = before_utc
+    limiter = review_overrides
+
+    # Fresh user has full quota; reading twice does not consume
+    r1 = await client.get("/api/reviews/quota")
+    r2 = await client.get("/api/reviews/quota")
+    assert r1.status_code == 200
+    assert r1.json() == {"daily_limit": 10, "remaining": 10}
+    assert r2.json() == {"daily_limit": 10, "remaining": 10}
+
+    # Reserve 3 reviews for user-a
+    for _ in range(3):
+        limiter.check_and_reserve("user-a", tz)
+
+    r3 = await client.get("/api/reviews/quota")
+    assert r3.json() == {"daily_limit": 10, "remaining": 7}
+
+    # Another user is unaffected
+    as_user("user-b")
+    rb = await client.get("/api/reviews/quota")
+    assert rb.json() == {"daily_limit": 10, "remaining": 10}
+    as_user("user-a")
+
+    # Cross midnight -> resets to full limit without reserving
+    clock_state["now"] = after_utc
+    r_after = await client.get("/api/reviews/quota")
+    assert r_after.json() == {"daily_limit": 10, "remaining": 10}

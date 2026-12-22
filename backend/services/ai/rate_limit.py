@@ -87,3 +87,12 @@ class EstimateRateLimiter:
         if self.per_minute is not None:
             usage.minute_hits.append(now)
         usage.day_count += 1
+
+    def remaining(self, user_id: str, tz_name: str) -> int:
+        """Return remaining daily quota for user_id without consuming a slot."""
+        now = self._clock()
+        today = local_date(now, tz_name)
+        usage = self._users.get(user_id)
+        if usage is None or usage.day != today:
+            return self.daily_cap
+        return max(0, self.daily_cap - usage.day_count)

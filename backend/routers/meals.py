@@ -9,8 +9,8 @@ from supabase import AsyncClient
 from backend.config import settings
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.meals import (
-    MealConsumed,
     MealCreate,
+    MealDailyOut,
     MealEstimateResponse,
     MealResponse,
     MealSummaryResponse,
@@ -26,9 +26,11 @@ from backend.services.ai.meal_estimate import (
     validate_estimate_request,
 )
 from backend.services.ai.rate_limit import EstimateRateLimiter, RateLimitExceeded
-from backend.services.dates import get_user_timezone, today_in, utc_now
+from backend.services.dates import get_user_timezone, today_in, utc_now, window_start_date
 from backend.services.exercise_names import name_key
 from backend.services.idempotency import idempotent_insert_by_id
+from backend.services.meal_stats import aggregate_meals_daily, summarize_meals_day
+from backend.services.query import fetch_all_rows
 
 logger = logging.getLogger("cutroute.meals")
 
@@ -136,6 +138,27 @@ async def get_recent_meals(
     return recent
 
 
+@router.get("/daily", response_model=list[MealDailyOut])
+async def get_meals_daily(
+    days: int = Query(default=30, ge=1, le=400),
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    start_date = await window_start_date(supabase_client, user_id, days)
+    meals = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("meals")
+            .select("id, date, calories, protein_g, carbs_g, fat_g, fiber_g")
+            .eq("user_id", user_id)
+            .gte("date", start_date)
+            .order("date")
+            .order("id")
+        )
+    )
+    return aggregate_meals_daily(meals)
+
+
 @router.get("/summary", response_model=MealSummaryResponse)
 async def get_daily_summary(
     date: date_type | None = Query(default=None),
@@ -166,14 +189,7 @@ async def get_daily_summary(
         .eq("date", str(date))
         .execute()
     )
-    meals = meals_res.data or []
-    consumed = MealConsumed(
-        calories=int(sum(m.get("calories") or 0 for m in meals)),
-        protein_g=round(sum(float(m.get("protein_g") or 0.0) for m in meals), 1),
-        carbs_g=round(sum(float(m.get("carbs_g") or 0.0) for m in meals), 1),
-        fat_g=round(sum(float(m.get("fat_g") or 0.0) for m in meals), 1),
-        fiber_g=round(sum(float(m.get("fiber_g") or 0.0) for m in meals), 1),
-    )
+    consumed = summarize_meals_day(meals_res.data or [])
     return MealSummaryResponse(date=date, targets=targets, consumed=consumed)
 
 

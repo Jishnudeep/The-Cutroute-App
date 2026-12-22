@@ -471,6 +471,8 @@ async def test_meal_summary_with_targets_rounding_and_fiber(client, fake_db):
         "carbs_g": 70.3,
         "fat_g": 25.5,
         "fiber_g": 7.4,
+        "meal_count": 2,
+        "fiber_meal_count": 2,
     }
     assert isinstance(data["consumed"]["calories"], int)
 
@@ -489,6 +491,8 @@ async def test_meal_summary_null_targets_no_profile_null_macros_and_empty_day(cl
             "carbs_g": 0.0,
             "fat_g": 0.0,
             "fiber_g": 0.0,
+            "meal_count": 0,
+            "fiber_meal_count": 0,
         },
     }
 
@@ -516,6 +520,8 @@ async def test_meal_summary_null_targets_no_profile_null_macros_and_empty_day(cl
         "carbs_g": 15.0,
         "fat_g": 5.0,
         "fiber_g": 2.0,
+        "meal_count": 2,
+        "fiber_meal_count": 1,
     }
 
     # 2. Profile exists with all-null targets (tracking only) -> targets=None
