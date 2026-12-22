@@ -319,10 +319,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('No weigh-ins in the last 30 days.'), findsOneWidget);
 
-      // Switch to Food placeholder and back -> chip selection persists
+      // Switch to Food and back -> chip selection persists
       await tester.tap(find.text('Food'));
       await tester.pumpAndSettle();
-      expect(find.text('Coming next.'), findsOneWidget);
+      expect(find.text('Log a meal to see your averages'), findsOneWidget);
 
       await tester.tap(find.text('Weight'));
       await tester.pumpAndSettle();

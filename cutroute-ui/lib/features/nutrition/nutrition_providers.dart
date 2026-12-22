@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
+import 'food_progress_logic.dart';
 import 'meal_repository.dart';
 import 'nutrition_logic.dart';
 import 'nutrition_models.dart';
@@ -12,6 +13,16 @@ typedef Clock = DateTime Function();
 /// Clock provider for local day calculations; tests override this to step past
 /// midnight or check suggested meal types.
 final nutritionClockProvider = Provider<Clock>((ref) => DateTime.now);
+
+/// Daily meal totals covering Monday 51 weeks before this week's Monday
+/// through today, so switching Food range chips never refetches.
+final dailyMealsProvider = FutureProvider.autoDispose<List<DailyMealTotal>>((
+  ref,
+) {
+  final today = stripTime(ref.watch(nutritionClockProvider)());
+  final days = foodDailyQueryDays(today);
+  return ref.watch(mealRepositoryProvider).getDaily(days: days);
+}, retry: (_, _) => null);
 
 class SelectedNutritionDateNotifier extends Notifier<DateTime> {
   bool _followingToday = true;
@@ -235,6 +246,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
 
   Future<void> refreshForDate(DateTime targetDate) {
     if (!_isMounted) return Future<void>.value();
+    ref.invalidate(dailyMealsProvider);
     final current = stripTime(ref.read(selectedNutritionDateProvider));
     final target = stripTime(targetDate);
     final wireDate = formatWireDate(target);
@@ -265,6 +277,7 @@ class NutritionDayController extends Notifier<NutritionDayState> {
       return;
     }
     if (!_isMounted) return;
+    ref.invalidate(dailyMealsProvider);
     await refresh();
   }
 }

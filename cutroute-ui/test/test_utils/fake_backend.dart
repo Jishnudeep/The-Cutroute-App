@@ -111,6 +111,9 @@ class FakeBackend implements HttpClientAdapter {
 
   /// Meal test hooks.
   bool failMealsGet = false;
+  bool failDailyMeals = false;
+  Completer<void>? holdDailyMeals;
+  final List<int> dailyMealsDaysQueries = [];
   bool failMealsSave = false;
   bool failMealDelete = false;
   bool failRecentMeals = false;
@@ -336,6 +339,8 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/meals':
         if (options.method == 'POST') return _createMeal(user, options);
         return _getMeals(user, options);
+      case '/api/meals/daily':
+        return _getMealsDaily(user, options);
       case '/api/meals/recent':
         return _getRecentMeals(user, options);
       case '/api/meals/summary':
@@ -703,12 +708,18 @@ class FakeBackend implements HttpClientAdapter {
     var carbs = 0.0;
     var fat = 0.0;
     var fiber = 0.0;
+    var mealCount = 0;
+    var fiberMealCount = 0;
     for (final m in dayMeals) {
+      mealCount++;
       calories += (m['calories'] as num?)?.toInt() ?? 0;
       protein += (m['protein_g'] as num?)?.toDouble() ?? 0.0;
       carbs += (m['carbs_g'] as num?)?.toDouble() ?? 0.0;
       fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
-      fiber += (m['fiber_g'] as num?)?.toDouble() ?? 0.0;
+      if (m['fiber_g'] != null) {
+        fiberMealCount++;
+        fiber += (m['fiber_g'] as num).toDouble();
+      }
     }
     final effectiveTargets =
         user.targets ??
@@ -730,8 +741,76 @@ class FakeBackend implements HttpClientAdapter {
         'carbs_g': _round1(carbs),
         'fat_g': _round1(fat),
         'fiber_g': _round1(fiber),
+        'meal_count': mealCount,
+        'fiber_meal_count': fiberMealCount,
       },
     });
+  }
+
+  Future<ResponseBody> _getMealsDaily(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '30').toString()) ??
+        30;
+    dailyMealsDaysQueries.add(days);
+    final hold = holdDailyMeals;
+    if (hold != null) await hold.future;
+    if (failDailyMeals) return _json({'detail': 'boom'}, 500);
+    if (days < 1 || days > 400) {
+      return _json({'detail': 'days must be between 1 and 400'}, 422);
+    }
+
+    final now = serverTodayOverride ?? DateTime.now();
+    final startDate = DateTime(now.year, now.month, now.day - (days - 1));
+    final byDay = <String, List<Map<String, dynamic>>>{};
+    for (final m in user.meals) {
+      final dateStr = m['date']?.toString();
+      if (dateStr == null) continue;
+      final parts = dateStr.split('-');
+      if (parts.length != 3) continue;
+      final d = DateTime(
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+        int.parse(parts[2]),
+      );
+      if (d.isBefore(startDate)) continue;
+      byDay.putIfAbsent(dateStr, () => []).add(m);
+    }
+
+    final sortedDates = byDay.keys.toList()..sort();
+    final result = <Map<String, dynamic>>[];
+    for (final dateStr in sortedDates) {
+      final dayMeals = byDay[dateStr]!;
+      var calories = 0;
+      var protein = 0.0;
+      var carbs = 0.0;
+      var fat = 0.0;
+      var fiber = 0.0;
+      var fiberMealCount = 0;
+      for (final m in dayMeals) {
+        calories += (m['calories'] as num?)?.toInt() ?? 0;
+        protein += (m['protein_g'] as num?)?.toDouble() ?? 0.0;
+        carbs += (m['carbs_g'] as num?)?.toDouble() ?? 0.0;
+        fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
+        if (m['fiber_g'] != null) {
+          fiberMealCount++;
+          fiber += (m['fiber_g'] as num).toDouble();
+        }
+      }
+      result.add({
+        'date': dateStr,
+        'calories': calories,
+        'protein_g': _round1(protein),
+        'carbs_g': _round1(carbs),
+        'fat_g': _round1(fat),
+        'fiber_g': fiberMealCount > 0 ? _round1(fiber) : null,
+        'meal_count': dayMeals.length,
+        'fiber_meal_count': fiberMealCount,
+      });
+    }
+    return _json(result);
   }
 
   Future<ResponseBody> _updateMeal(

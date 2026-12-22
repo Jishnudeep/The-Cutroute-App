@@ -9,6 +9,7 @@ import 'nutrition_models.dart';
 abstract class MealRepository {
   Future<List<Meal>> listForDate(String date);
   Future<DailySummary> summaryForDate(String date);
+  Future<List<DailyMealTotal>> getDaily({required int days});
   Future<List<Meal>> recent({int limit = 5});
   Future<Meal> create(MealDraft draft);
   Future<Meal> update(String id, Map<String, dynamic> fields);
@@ -42,6 +43,21 @@ class DefaultMealRepository implements MealRepository {
       query: {'date': date},
     );
     return DailySummary.fromJson(res);
+  }
+
+  @override
+  Future<List<DailyMealTotal>> getDaily({required int days}) async {
+    final res = await _client.getJson(
+      '/api/meals/daily',
+      query: {'days': days},
+    );
+    final data = res['data'] as List? ?? const [];
+    return data
+        .map(
+          (item) =>
+              DailyMealTotal.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
   }
 
   @override

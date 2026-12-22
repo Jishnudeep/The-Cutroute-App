@@ -365,34 +365,74 @@ class MetricLineChart extends StatelessWidget {
   }
 }
 
-/// Bar chart where earlier bars are grey and the latest bar is orange.
-/// Supports [showAxes] = false for compact sparkline use.
+/// One bar slot for [MetricBarChart.slots]. A null [value] renders a gap
+/// while preserving horizontal spacing.
+class MetricBarSlot {
+  final DateTime date;
+  final double? value;
+  final bool highlighted;
+
+  const MetricBarSlot({
+    required this.date,
+    required this.value,
+    this.highlighted = false,
+  });
+}
+
+/// Bar chart where earlier bars are grey and the latest (or highlighted) bars
+/// are orange. Supports [showAxes] = false for compact sparkline use, nullable
+/// [slots] for gaps, and an optional dashed [targetValue] line included in the
+/// y scale.
 class MetricBarChart extends StatelessWidget {
   final List<MetricChartPoint> points;
+  final List<MetricBarSlot>? slots;
   final String Function(double) formatAxisValue;
   final String Function(double) formatLatestLabel;
   final String semanticLabel;
   final bool showAxes;
+  final bool showLatestLabel;
+  final double? targetValue;
+  final String? targetLabel;
   final double height;
 
   const MetricBarChart({
     super.key,
-    required this.points,
+    this.points = const [],
+    this.slots,
     required this.formatAxisValue,
     required this.formatLatestLabel,
     required this.semanticLabel,
     this.showAxes = true,
+    this.showLatestLabel = true,
+    this.targetValue,
+    this.targetLabel,
     this.height = 152,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (points.isEmpty) return const SizedBox.shrink();
+    final effectiveSlots =
+        slots ??
+        [
+          for (var i = 0; i < points.length; i++)
+            MetricBarSlot(
+              date: points[i].date,
+              value: points[i].value,
+              highlighted: i == points.length - 1,
+            ),
+        ];
+    if (effectiveSlots.isEmpty) return const SizedBox.shrink();
 
-    final scale = computeNiceBarScale([for (final p in points) p.value]);
-    final lastIndex = points.length - 1;
-    final midIndex = points.length >= 3 ? lastIndex ~/ 2 : -1;
-    final latestLabel = formatLatestLabel(points.last.value);
+    final scaleValues = <double>[
+      for (final s in effectiveSlots) ?s.value,
+      ?targetValue,
+    ];
+    final scale = computeNiceBarScale(scaleValues);
+    final lastIndex = effectiveSlots.length - 1;
+    final midIndex = effectiveSlots.length >= 3 ? lastIndex ~/ 2 : -1;
+    final lastValue = effectiveSlots.last.value;
+    final hasLatestOverlay = showLatestLabel && lastValue != null;
+    final latestLabel = hasLatestOverlay ? formatLatestLabel(lastValue) : '';
 
     final textScaler = MediaQuery.textScalerOf(context);
     final textScale = textScaler.scale(1.0);
@@ -414,27 +454,39 @@ class MetricBarChart extends StatelessWidget {
         builder: (context, constraints) {
           final totalWidth = constraints.maxWidth;
           final plotWidth = math.max(24.0, totalWidth - reservedLeft);
-          final slotWidth = plotWidth / points.length;
+          final slotWidth = plotWidth / effectiveSlots.length;
           final barWidth = (slotWidth * 0.62).clamp(1.5, 22.0);
           final radius = barWidth >= 6 ? 4.0 : (barWidth / 2).clamp(0.5, 4.0);
 
           final barGroups = [
-            for (var i = 0; i < points.length; i++)
-              BarChartGroupData(
-                x: i,
-                barRods: [
-                  BarChartRodData(
-                    toY: points[i].value,
-                    width: barWidth,
-                    color: i == lastIndex
-                        ? OrangeColors.accent
-                        : OrangeColors.outline,
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(radius),
+            for (var i = 0; i < effectiveSlots.length; i++)
+              if (effectiveSlots[i].value == null)
+                BarChartGroupData(
+                  x: i,
+                  barRods: [
+                    BarChartRodData(
+                      toY: 0,
+                      width: barWidth,
+                      color: Colors.transparent,
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              else
+                BarChartGroupData(
+                  x: i,
+                  barRods: [
+                    BarChartRodData(
+                      toY: effectiveSlots[i].value!,
+                      width: barWidth,
+                      color: effectiveSlots[i].highlighted
+                          ? OrangeColors.accent
+                          : OrangeColors.outline,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(radius),
+                      ),
+                    ),
+                  ],
+                ),
           ];
 
           final chart = SizedBox(
@@ -443,14 +495,14 @@ class MetricBarChart extends StatelessWidget {
               BarChartData(
                 minY: scale.min,
                 maxY: scale.max,
-                alignment: points.length == 1
+                alignment: effectiveSlots.length == 1
                     ? BarChartAlignment.center
                     : BarChartAlignment.spaceBetween,
                 barTouchData: BarTouchData(enabled: false),
                 borderData: FlBorderData(show: false),
                 extraLinesData: showAxes
                     ? ExtraLinesData(
-                        extraLinesOnTop: false,
+                        extraLinesOnTop: targetValue != null,
                         horizontalLines: [
                           HorizontalLine(
                             y: scale.min,
@@ -462,6 +514,13 @@ class MetricBarChart extends StatelessWidget {
                             color: OrangeColors.divider,
                             strokeWidth: 1,
                           ),
+                          if (targetValue != null)
+                            HorizontalLine(
+                              y: targetValue!,
+                              color: OrangeColors.text,
+                              strokeWidth: 1.5,
+                              dashArray: [6, 4],
+                            ),
                         ],
                       )
                     : const ExtraLinesData(),
@@ -520,20 +579,27 @@ class MetricBarChart extends StatelessWidget {
           final effectiveLabelStyle = DefaultTextStyle.of(
             context,
           ).style.merge(OrangeTypography.chartLatest);
-          final labelSize = _measureText(
-            latestLabel,
-            effectiveLabelStyle,
-            textScaler,
-          );
-          final topPad = labelSize.height + 6.0;
+          final labelSize = hasLatestOverlay
+              ? _measureText(latestLabel, effectiveLabelStyle, textScaler)
+              : Size.zero;
+          final effectiveTargetStyle = DefaultTextStyle.of(
+            context,
+          ).style.merge(OrangeTypography.chartAxis);
+          final hasTargetLabel = targetValue != null && targetLabel != null;
+          final targetSize = hasTargetLabel
+              ? _measureText(targetLabel!, effectiveTargetStyle, textScaler)
+              : Size.zero;
+          final topPad = hasLatestOverlay
+              ? labelSize.height + 6.0
+              : (hasTargetLabel ? targetSize.height + 4.0 : 0.0);
           final totalHeight = topPad + effectiveHeight;
-          final barCenterX = points.length == 1
+          final barCenterX = effectiveSlots.length == 1
               ? reservedLeft + plotWidth / 2
               : totalWidth - barWidth / 2;
           final ySpan = scale.max - scale.min;
-          final yFrac = ySpan <= 0
+          final yFrac = (lastValue == null || ySpan <= 0)
               ? 0.0
-              : (scale.max - points.last.value) / ySpan;
+              : (scale.max - lastValue) / ySpan;
           final barTopY = topPad + yFrac * effectiveHeight;
           final labelLeft = (barCenterX - labelSize.width / 2)
               .clamp(0.0, math.max(0.0, totalWidth - labelSize.width))
@@ -557,16 +623,32 @@ class MetricBarChart extends StatelessWidget {
                       height: effectiveHeight,
                       child: chart,
                     ),
-                    Positioned(
-                      left: labelLeft,
-                      top: labelTop,
-                      child: Text(
-                        latestLabel,
-                        style: effectiveLabelStyle,
-                        maxLines: 1,
-                        softWrap: false,
+                    if (hasTargetLabel)
+                      Positioned(
+                        left: reservedLeft + 4,
+                        top: 0,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          color: OrangeColors.card,
+                          child: Text(
+                            targetLabel!,
+                            style: effectiveTargetStyle,
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                        ),
                       ),
-                    ),
+                    if (hasLatestOverlay)
+                      Positioned(
+                        left: labelLeft,
+                        top: labelTop,
+                        child: Text(
+                          latestLabel,
+                          style: effectiveLabelStyle,
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -576,12 +658,12 @@ class MetricBarChart extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.only(left: reservedLeft),
                   child: _DateAxisRow(
-                    first: formatMetricChartDate(points.first.date),
+                    first: formatMetricChartDate(effectiveSlots.first.date),
                     middle: midIndex >= 0
-                        ? formatMetricChartDate(points[midIndex].date)
+                        ? formatMetricChartDate(effectiveSlots[midIndex].date)
                         : null,
-                    last: points.length >= 2
-                        ? formatMetricChartDate(points.last.date)
+                    last: effectiveSlots.length >= 2
+                        ? formatMetricChartDate(effectiveSlots.last.date)
                         : null,
                   ),
                 ),

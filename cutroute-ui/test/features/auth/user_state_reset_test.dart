@@ -6,6 +6,7 @@ import 'package:cutroute/core/utils/consent_store.dart';
 import 'package:cutroute/features/auth/auth_controller.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
+import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/features/recovery/recovery_providers.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
@@ -59,6 +60,24 @@ void main() {
             'updated_at': '2026-12-22T08:00:00',
           },
         ],
+        meals: [
+          {
+            'id': 'ma-1',
+            'user_id': 'a@test.com',
+            'name': 'Alice Oats',
+            'calories': 500,
+            'protein_g': 20.0,
+            'carbs_g': 70.0,
+            'fat_g': 10.0,
+            'fiber_g': 8.0,
+            'meal_type': 'breakfast',
+            'date': '2026-12-21',
+            'source': 'manual',
+            'logged_at': '2026-12-21T08:00:00Z',
+            'created_at': '2026-12-21T08:00:00Z',
+            'updated_at': '2026-12-21T08:00:00Z',
+          },
+        ],
       );
       final userB = FakeUser(
         email: 'b@test.com',
@@ -102,9 +121,28 @@ void main() {
             'updated_at': '2026-12-22T09:00:00',
           },
         ],
+        meals: [
+          {
+            'id': 'mb-1',
+            'user_id': 'b@test.com',
+            'name': 'Bob Chicken',
+            'calories': 850,
+            'protein_g': 65.0,
+            'carbs_g': 80.0,
+            'fat_g': 20.0,
+            'fiber_g': 5.0,
+            'meal_type': 'lunch',
+            'date': '2026-12-21',
+            'source': 'manual',
+            'logged_at': '2026-12-21T12:00:00Z',
+            'created_at': '2026-12-21T12:00:00Z',
+            'updated_at': '2026-12-21T12:00:00Z',
+          },
+        ],
       );
 
-      final backend = FakeBackend([userA, userB]);
+      final backend = FakeBackend([userA, userB])
+        ..serverTodayOverride = DateTime(2026, 12, 22);
       final store = InMemoryTokenStore(
         const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
       );
@@ -120,6 +158,9 @@ void main() {
           ),
           mealPhotoDraftStoreProvider.overrideWithValue(
             InMemoryMealPhotoDraftStore(),
+          ),
+          nutritionClockProvider.overrideWithValue(
+            () => DateTime(2026, 12, 22, 10, 0),
           ),
         ],
       );
@@ -144,11 +185,13 @@ void main() {
         latestWeightLogProvider,
         (_, _) {},
       );
+      final dailyMealsSub = container.listen(dailyMealsProvider, (_, _) {});
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
       addTearDown(recoveryHistSub.close);
       addTearDown(weightTrendSub.close);
       addTearDown(latestWeightSub.close);
+      addTearDown(dailyMealsSub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -161,11 +204,13 @@ void main() {
       final aLatestWeight = await container.read(
         latestWeightLogProvider.future,
       );
+      final aDailyMeals = await container.read(dailyMealsProvider.future);
       expect(aHistory.single.est1rmKg, 175.0);
       expect(aDetail.routineName, 'Alice Push');
       expect(aRecHist.single.routineName, 'Alice Push');
       expect(aTrend.trendKg, 82.4);
       expect(aLatestWeight?.weightKg, 82.4);
+      expect(aDailyMeals.single.calories, 500);
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
@@ -182,11 +227,13 @@ void main() {
       final bLatestWeight = await container.read(
         latestWeightLogProvider.future,
       );
+      final bDailyMeals = await container.read(dailyMealsProvider.future);
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
       expect(bRecHist.single.routineName, 'Bob Legs');
       expect(bTrend.trendKg, 64.0);
       expect(bLatestWeight?.weightKg, 64.0);
+      expect(bDailyMeals.single.calories, 850);
     },
   );
 }

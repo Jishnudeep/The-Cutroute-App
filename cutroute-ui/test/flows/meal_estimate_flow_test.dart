@@ -105,6 +105,10 @@ class _IgnoredCancelMealRepository implements MealRepository {
       _inner.summaryForDate(date);
 
   @override
+  Future<List<DailyMealTotal>> getDaily({required int days}) =>
+      _inner.getDaily(days: days);
+
+  @override
   Future<Meal> update(String id, Map<String, dynamic> fields) =>
       _inner.update(id, fields);
 }
