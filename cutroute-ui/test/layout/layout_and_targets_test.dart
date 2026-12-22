@@ -960,17 +960,22 @@ void main() {
             ),
           ],
         );
+        final routineRepo = _MockRoutineRepository();
+        when(() => routineRepo.list()).thenAnswer((_) async => []);
+        when(() => repo.active()).thenAnswer((_) async => null);
+        when(
+          () => repo.history(days: any(named: 'days')),
+        ).thenAnswer((_) async => []);
         await pumpAtScale(
           tester,
           const MuscleRecoveryScreen(),
-          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(repo),
+            routineRepositoryProvider.overrideWithValue(routineRepo),
+          ],
         );
         await tester.pumpAndSettle();
-        for (final f in [
-          find.byKey(const Key('recovery-tab-anatomy')),
-          find.byKey(const Key('recovery-tab-breakdown')),
-          find.byTooltip('Back'),
-        ]) {
+        for (final f in [find.byTooltip('Back')]) {
           final data = tester.getSemantics(f).getSemanticsData();
           expect(
             data.hasAction(SemanticsAction.tap),
@@ -1073,6 +1078,7 @@ void main() {
 
   group('MuscleRecoveryScreen layout & targets (360x640)', () {
     late _MockWorkoutRepository mockWorkoutRepo;
+    late _MockRoutineRepository mockRoutineRepo;
 
     final recovery16 = MuscleGroup.values.map((mg) {
       return MuscleRecovery(
@@ -1087,9 +1093,15 @@ void main() {
 
     setUp(() {
       mockWorkoutRepo = _MockWorkoutRepository();
+      mockRoutineRepo = _MockRoutineRepository();
       when(
         () => mockWorkoutRepo.recovery(),
       ).thenAnswer((_) async => recovery16);
+      when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+      when(
+        () => mockWorkoutRepo.history(days: any(named: 'days')),
+      ).thenAnswer((_) async => []);
+      when(() => mockRoutineRepo.list()).thenAnswer((_) async => []);
     });
 
     for (final scale in scales) {
@@ -1100,6 +1112,7 @@ void main() {
           textScale: scale,
           overrides: [
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+            routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
           ],
         );
         await tester.pumpAndSettle();
@@ -1107,42 +1120,39 @@ void main() {
       });
     }
 
-    testWidgets(
-      'Breakdown tab is default, headline scales with system text, back and tabs >= 48 dp',
-      (tester) async {
-        await pumpAtScale(
-          tester,
-          const MuscleRecoveryScreen(),
-          textScale: 2.0,
-          overrides: [
-            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
-          ],
-        );
-        await tester.pumpAndSettle();
-        expectNoOverflow(tester);
+    testWidgets('headline scales with system text, back and button >= 48 dp', (
+      tester,
+    ) async {
+      await pumpAtScale(
+        tester,
+        const MuscleRecoveryScreen(),
+        textScale: 2.0,
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
 
-        // Breakdown is default
-        expect(find.text('ALL MUSCLE GROUPS'), findsOneWidget);
+      final headline = tester.renderObject<RenderParagraph>(
+        find.textContaining('Train '),
+      );
+      expect(headline.textScaler.scale(14.0), 28.0);
 
-        // Headline scales with system text (Text.rich, not RichText)
-        final headline = tester.renderObject<RenderParagraph>(
-          find.textContaining('Where you '),
-        );
-        expect(headline.textScaler.scale(14.0), 28.0);
+      expectMinTapTarget(tester, find.byTooltip('Back'), 48);
+      expectMinTapTarget(
+        tester,
+        find.widgetWithText(ElevatedButton, 'Build a routine'),
+        48,
+      );
 
-        // Back button and tabs >= 48 dp
-        expectMinTapTarget(tester, find.byTooltip('Back'), 48);
-        expectMinTapTarget(
-          tester,
-          find.byKey(const Key('recovery-tab-anatomy')),
-          48,
-        );
-        expectMinTapTarget(
-          tester,
-          find.byKey(const Key('recovery-tab-breakdown')),
-          48,
-        );
-      },
-    );
+      await tester.scrollUntilVisible(
+        find.text('Still recovering'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Still recovering'), findsOneWidget);
+    });
   });
 }

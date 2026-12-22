@@ -22,6 +22,7 @@ import '../features/workouts/workout_detail_logic.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_repository.dart';
+import '../features/workouts/workout_start_flow.dart';
 
 final activeWorkoutSessionProvider =
     FutureProvider.autoDispose<WorkoutSession?>((ref) async {
@@ -42,16 +43,15 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
   const WorkoutsRoutinesScreen({super.key});
 
   void _pushActiveWorkout(BuildContext context, WidgetRef ref) {
-    final router = GoRouter.maybeOf(context);
-    final Future<Object?> navFuture = router != null
-        ? router.push('/active-workout')
-        : Navigator.of(context).pushNamed('/active-workout');
-    navFuture.then((_) {
-      if (context.mounted) {
-        ref.invalidate(activeWorkoutSessionProvider);
-        ref.invalidate(workoutCalendarProvider);
-      }
-    });
+    unawaited(
+      pushActiveWorkoutRoute(
+        context,
+        onReturned: () {
+          ref.invalidate(activeWorkoutSessionProvider);
+          ref.invalidate(workoutCalendarProvider);
+        },
+      ),
+    );
   }
 
   /// Opens the editor on an empty draft, never on what someone left behind.
@@ -66,95 +66,22 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     context.push('/routine/${routine.id}');
   }
 
-  Routine? _findRoutineById(WidgetRef ref, String? routineId) {
-    if (routineId == null) return null;
-    final routines = ref.read(routineListControllerProvider).value;
-    if (routines == null) return null;
-    for (final r in routines) {
-      if (r.id == routineId) return r;
-    }
-    return null;
-  }
-
-  void _showUnfinishedWorkoutDialog(
+  void _showUnfinishedDialog(
     BuildContext context,
     WidgetRef ref,
     Routine newRoutine,
     WorkoutSession existingSession,
   ) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          backgroundColor: AppColors.surfaceContainer,
-          content: Text(
-            'You have an unfinished workout. Resume it, or discard it and start ${newRoutine.name}?',
-            style: AppTypography.bodyMedium.copyWith(
-              color: AppColors.onSurface,
-            ),
-          ),
-          actions: [
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                foregroundColor: AppColors.error,
-              ),
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                unawaited(
-                  ref
-                      .read(activeWorkoutControllerProvider.notifier)
-                      .discardAndStart(existingSession.id, newRoutine)
-                      .then((_) {
-                        if (context.mounted) {
-                          ref.invalidate(activeWorkoutSessionProvider);
-                        }
-                      }),
-                );
-                _pushActiveWorkout(context, ref);
-              },
-              child: const Text('Discard and start new'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size(0, 48),
-                backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.onPrimary,
-              ),
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-                final existingRoutine = _findRoutineById(
-                  ref,
-                  existingSession.routineId,
-                );
-                if (existingRoutine == null) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          "This workout's routine was deleted. You can discard it.",
-                        ),
-                      ),
-                    );
-                  }
-                  return;
-                }
-                unawaited(
-                  ref
-                      .read(activeWorkoutControllerProvider.notifier)
-                      .resume(existingRoutine, existingSession),
-                );
-                _pushActiveWorkout(context, ref);
-              },
-              child: const Text('Resume'),
-            ),
-          ],
-        );
+    showUnfinishedWorkoutDialog(
+      context,
+      ref,
+      newRoutine,
+      existingSession,
+      onPushActiveWorkout: () => _pushActiveWorkout(context, ref),
+      onDiscardedAndStarted: () {
+        if (context.mounted) {
+          ref.invalidate(activeWorkoutSessionProvider);
+        }
       },
     );
   }
@@ -185,12 +112,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         },
         onConflict: (existingSession) {
           if (screenContext.mounted) {
-            _showUnfinishedWorkoutDialog(
-              screenContext,
-              ref,
-              routine,
-              existingSession,
-            );
+            _showUnfinishedDialog(screenContext, ref, routine, existingSession);
           }
         },
       ),
@@ -871,25 +793,23 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
     if (_isStarting || _isDeleting) return;
     setState(() => _isStarting = true);
 
-    var navigated = false;
-    final result = await ref
-        .read(activeWorkoutControllerProvider.notifier)
-        .start(
-          widget.routine,
-          onReadyToNavigate: () {
-            navigated = true;
-            if (mounted) {
-              Navigator.of(context).pop();
-            }
-            widget.onNavigateToWorkout();
-          },
-        );
+    final navigated = await startRoutineWithConflictCheck(
+      ref: ref,
+      routine: widget.routine,
+      onReadyToNavigate: () {
+        if (mounted) {
+          Navigator.of(context).pop();
+        }
+        widget.onNavigateToWorkout();
+      },
+      onConflict: (existingSession) {
+        if (!mounted) return;
+        Navigator.of(context).pop();
+        widget.onConflict(existingSession);
+      },
+    );
 
-    if (!mounted) return;
-    if (result.hasConflict && !navigated) {
-      Navigator.of(context).pop();
-      widget.onConflict(result.conflictingSession!);
-    } else if (!navigated) {
+    if (mounted && !navigated) {
       setState(() => _isStarting = false);
     }
   }

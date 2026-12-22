@@ -7,6 +7,7 @@ import 'package:cutroute/features/auth/auth_controller.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
+import 'package:cutroute/features/recovery/recovery_providers.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import '../../test_utils/fake_backend.dart';
@@ -113,8 +114,13 @@ void main() {
         workoutDetailProvider('w-shared'),
         (_, _) {},
       );
+      final recoveryHistSub = container.listen(
+        recoveryHistoryProvider,
+        (_, _) {},
+      );
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
+      addTearDown(recoveryHistSub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -122,8 +128,10 @@ void main() {
       final aDetail = await container.read(
         workoutDetailProvider('w-shared').future,
       );
+      final aRecHist = await container.read(recoveryHistoryProvider.future);
       expect(aHistory.single.est1rmKg, 175.0);
       expect(aDetail.routineName, 'Alice Push');
+      expect(aRecHist.single.routineName, 'Alice Push');
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
@@ -135,8 +143,10 @@ void main() {
       final bDetail = await container.read(
         workoutDetailProvider('w-shared').future,
       );
+      final bRecHist = await container.read(recoveryHistoryProvider.future);
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
+      expect(bRecHist.single.routineName, 'Bob Legs');
     },
   );
 }

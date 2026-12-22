@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
 import '../cardio/cardio_providers.dart';
 import '../lifts/lift_providers.dart';
 import '../nutrition/nutrition_providers.dart';
 import '../profile/profile_repository.dart';
+import '../recovery/recovery_providers.dart';
 import '../reviews/review_providers.dart';
 import '../routines/routine_editor_controller.dart';
 import '../routines/routine_list_controller.dart';
@@ -26,6 +26,7 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(routineEditorControllerProvider);
   ref.invalidate(workoutCalendarProvider);
   ref.invalidate(muscleRecoveryProvider);
+  ref.invalidate(recoveryHistoryProvider);
   ref.invalidate(profileProvider);
   ref.invalidate(profilePlanControllerProvider);
   ref.invalidate(selectedNutritionDateProvider);

@@ -647,14 +647,18 @@ void main() {
             ),
         ],
       );
+      when(
+        () => workoutRepo.history(days: any(named: 'days')),
+      ).thenAnswer((_) async => []);
       await pumpAtScale(
         tester,
         const MuscleRecoveryScreen(),
         height: 1400,
-        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          routineRepositoryProvider.overrideWithValue(routineRepo),
+        ],
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recovery-tab-anatomy')));
       await tester.pumpAndSettle();
 
       expect(
@@ -665,7 +669,7 @@ void main() {
         find.semantics.byLabel('Lats, 90 percent recovered'),
         findsOneWidget,
       );
-      expect(find.semantics.byLabel('Quads, no data yet'), findsOneWidget);
+      expect(find.semantics.byLabel('Quads, no estimate yet'), findsOneWidget);
       handle.dispose();
     });
 
