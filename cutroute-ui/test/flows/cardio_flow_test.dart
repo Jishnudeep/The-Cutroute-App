@@ -68,6 +68,7 @@ void main() {
             FakeUser(email: 'b@example.com', accessToken: 'tok-b'),
           ],
     );
+    backend.serverTodayOverride = fakeNow;
     tokenStore = InMemoryTokenStore(
       const Tokens(access: 'tok-a', refresh: 'ref-a'),
     );
@@ -451,6 +452,7 @@ void main() {
 
         // Advance clock past midnight and trigger lifecycle resume
         fakeNow = DateTime(2026, 12, 15, 0, 1);
+        backend.serverTodayOverride = fakeNow;
         final holdOldSteps = Completer<void>();
         backend.holdStepsGet = holdOldSteps;
         tester.binding.handleAppLifecycleStateChanged(
@@ -460,6 +462,7 @@ void main() {
 
         // Switch day again while old request is pending -> old answer dropped
         fakeNow = DateTime(2026, 12, 16, 8, 0);
+        backend.serverTodayOverride = fakeNow;
         backend.holdStepsGet = null;
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,

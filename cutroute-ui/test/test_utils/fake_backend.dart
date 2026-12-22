@@ -462,7 +462,7 @@ class FakeBackend implements HttpClientAdapter {
   static double _round2(num v) => double.parse(v.toDouble().toStringAsFixed(2));
 
   String _todayWire() {
-    final now = DateTime.now();
+    final now = serverTodayOverride ?? DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
     final m = now.month.toString().padLeft(2, '0');
     final d = now.day.toString().padLeft(2, '0');
