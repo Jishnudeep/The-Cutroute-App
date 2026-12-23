@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/confirm_destructive.dart';
 import '../../test_utils/layout_harness.dart';
@@ -109,9 +108,9 @@ void main() {
     final fg = style.foregroundColor!.resolve({})!;
     final bg = style.backgroundColor!.resolve({})!;
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
-    expect(bg, AppColors.errorContainer);
-    expect(fg, AppColors.error);
-    expect(style.side!.resolve({})!.color, AppColors.error);
+    expect(bg, OrangeColors.errorContainer);
+    expect(fg, OrangeColors.error);
+    expect(style.side!.resolve({})!.color, OrangeColors.error);
     // Visibly different from Cancel.
     expect(bg, isNot(OrangeColors.card));
     expect(OrangeTheme.data, isNotNull);

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
@@ -136,8 +135,9 @@ class _FailingPlanProfileRepo extends FakeProfileRepository {
   Future<Profile> calculatePlan() async => throw planError;
 }
 
-/// Every color from the old [AppColors] palette except error, errorContainer
-/// and onError, mapped by 24-bit RGB so translucent variants are caught too.
+/// Every color from the deleted old AppColors palette except error,
+/// errorContainer and onError, mapped by 24-bit RGB so translucent variants
+/// are caught too.
 const Map<int, String> _oldPaletteRgb = {
   0x131313: 'background/surface/onGradient',
   0x0E0E0E: 'surfaceContainerLowest',
@@ -165,9 +165,9 @@ const Map<int, String> _oldPaletteRgb = {
 };
 
 const Set<int> _allowedErrorRgb = {
-  0xFFB4AB, // AppColors.error
-  0x93000A, // AppColors.errorContainer
-  0x690005, // AppColors.onError
+  0xFFB4AB, // OrangeColors.error
+  0x93000A, // OrangeColors.errorContainer
+  0x690005, // OrangeColors.onError
 };
 
 String? _matchOldColor(Color? color) {
@@ -465,10 +465,10 @@ List<String> findFilledOrangeButtons(WidgetTester tester) {
 }
 
 /// Returns human-readable violations for any error color ([OrangeColors.error]
-/// or [AppColors.errorContainer]) anywhere in the widget tree.
+/// or [OrangeColors.errorContainer]) anywhere in the widget tree.
 List<String> findErrorColorUsages(WidgetTester tester) {
   final errorRgb = OrangeColors.error.toARGB32() & 0x00FFFFFF;
-  final errorContainerRgb = AppColors.errorContainer.toARGB32() & 0x00FFFFFF;
+  final errorContainerRgb = OrangeColors.errorContainer.toARGB32() & 0x00FFFFFF;
   final found = <String>[];
 
   void checkColor(String where, Color? color) {
@@ -932,8 +932,6 @@ void main() {
     final theme = Theme.of(screenContext);
     expect(theme.colorScheme.primary, OrangeColors.accent);
     expect(theme.scaffoldBackgroundColor, OrangeColors.background);
-    // Keep AppColors referenced cleanly.
-    expect(AppColors.error, OrangeColors.error);
   });
 
   // Later restyle batches can add screens in one line each.
@@ -1564,7 +1562,7 @@ void main() {
       final redFound = <String>[];
       final errorRgb = OrangeColors.error.toARGB32() & 0x00FFFFFF;
       final errorContainerRgb =
-          AppColors.errorContainer.toARGB32() & 0x00FFFFFF;
+          OrangeColors.errorContainer.toARGB32() & 0x00FFFFFF;
       for (final element in tester.allElements) {
         final w = element.widget;
         Color? c;
@@ -1822,7 +1820,7 @@ void main() {
         const states = <WidgetState>{};
         expect(
           button.style?.backgroundColor?.resolve(states),
-          AppColors.errorContainer,
+          OrangeColors.errorContainer,
         );
         expect(
           button.style?.foregroundColor?.resolve(states),
@@ -1834,7 +1832,7 @@ void main() {
               .descendant(of: discardFinder, matching: find.byType(Material))
               .first,
         );
-        expect(material.color, AppColors.errorContainer);
+        expect(material.color, OrangeColors.errorContainer);
       },
     );
   });

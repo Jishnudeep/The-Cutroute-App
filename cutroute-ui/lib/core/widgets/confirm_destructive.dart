@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
 import '../theme/orange_theme.dart';
 
 /// Asks the person to confirm an action. Resolves to true only when they tap
@@ -41,7 +40,7 @@ Future<bool> confirmDestructive(
             style: isDestructive
                 ? ElevatedButton.styleFrom(
                     minimumSize: const Size(48, 48),
-                    backgroundColor: AppColors.errorContainer,
+                    backgroundColor: OrangeColors.errorContainer,
                     foregroundColor: OrangeColors.error,
                     side: const BorderSide(color: OrangeColors.error),
                     elevation: 0,

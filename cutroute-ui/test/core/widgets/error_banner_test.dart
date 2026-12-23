@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import '../../test_utils/layout_harness.dart';
@@ -8,7 +7,10 @@ import '../../test_utils/wcag_contrast.dart';
 
 void main() {
   test('old error pair (onError on errorContainer) fails WCAG 4.5:1', () {
-    final oldRatio = contrastRatio(AppColors.onError, AppColors.errorContainer);
+    final oldRatio = contrastRatio(
+      OrangeColors.onError,
+      OrangeColors.errorContainer,
+    );
     expect(oldRatio, lessThan(4.5));
   });
 

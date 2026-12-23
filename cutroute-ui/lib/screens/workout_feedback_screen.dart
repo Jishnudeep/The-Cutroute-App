@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
 import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
@@ -332,7 +331,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                         const SizedBox(height: 24),
                         ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.errorContainer,
+                            backgroundColor: OrangeColors.errorContainer,
                             foregroundColor: OrangeColors.error,
                             minimumSize: const Size(double.infinity, 50),
                             shape: const StadiumBorder(),

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'colors.dart';
 
-/// Colour tokens for the orange look (used only by the four redesigned screens
-/// and dialogs/sheets opened from them).
+/// Colour tokens for the app theme.
 class OrangeColors {
   static const Color background = Color(0xFF15130F);
   static const Color navBar = Color(0xFF1D1A15);
@@ -22,8 +20,9 @@ class OrangeColors {
   static const Color recoveryResting = Color(0xFF8A5229);
   static const Color recoveryNone = Color(0xFF3D372E);
 
-  /// Reuses the shared error token (verified >= 4.5:1 on both background and card).
-  static const Color error = AppColors.error;
+  static const Color error = Color(0xFFFFB4AB);
+  static const Color errorContainer = Color(0xFF93000A);
+  static const Color onError = Color(0xFF690005);
 }
 
 class OrangeTypography {
@@ -196,8 +195,8 @@ class OrangeTheme {
         outline: OrangeColors.outline,
         outlineVariant: OrangeColors.divider,
         error: OrangeColors.error,
-        onError: AppColors.onError,
-        errorContainer: AppColors.errorContainer,
+        onError: OrangeColors.onError,
+        errorContainer: OrangeColors.errorContainer,
       ),
       textTheme: OrangeTypography.getTextTheme(),
       shadowColor: Colors.transparent,
@@ -361,7 +360,7 @@ class OrangeTheme {
   }
 }
 
-/// Wraps one of the redesigned screens in the orange theme.
+/// Wraps a widget subtree in [OrangeTheme.data].
 class OrangeThemeScope extends StatelessWidget {
   final Widget child;
 

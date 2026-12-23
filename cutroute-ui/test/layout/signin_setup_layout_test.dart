@@ -100,6 +100,73 @@ Future<void> _expectActionReachable(WidgetTester tester, Finder finder) async {
   expect(rect.top, greaterThanOrEqualTo(-0.5));
 }
 
+Future<void> _expectMinTapTargets(WidgetTester tester) async {
+  // Check every interactive button widget and tappable InkWell/ListTile
+  // regardless of scroll offset (androidTapTargetGuideline skips nodes
+  // touching or scrolled past a viewport/scroll edge).
+  final buttonTypes = <Type>[
+    TextButton,
+    ElevatedButton,
+    OutlinedButton,
+    FilledButton,
+    IconButton,
+    KineticButton,
+  ];
+  for (final type in buttonTypes) {
+    final finder = find.byType(type);
+    for (final element in finder.evaluate()) {
+      final box = element.renderObject;
+      if (box is! RenderBox || !box.hasSize) continue;
+      final size = box.size;
+      expect(
+        size.width,
+        greaterThanOrEqualTo(48.0),
+        reason: '$type width ${size.width} < 48 dp (${element.widget})',
+      );
+      expect(
+        size.height,
+        greaterThanOrEqualTo(48.0),
+        reason: '$type height ${size.height} < 48 dp (${element.widget})',
+      );
+    }
+  }
+  for (final element in find.byType(InkWell).evaluate()) {
+    final inkWell = element.widget as InkWell;
+    if (inkWell.onTap == null && inkWell.onLongPress == null) continue;
+    // Skip internal ripple InkWells inside Material buttons/IconButtons whose
+    // outer 48x48 tap targets are checked above.
+    final insideCheckedButton = find
+        .ancestor(
+          of: find.byWidget(inkWell),
+          matching: find.byWidgetPredicate(
+            (w) => w is ButtonStyleButton || w is IconButton,
+          ),
+        )
+        .evaluate()
+        .isNotEmpty;
+    if (insideCheckedButton) continue;
+    final box = element.renderObject;
+    if (box is! RenderBox || !box.hasSize) continue;
+    final size = box.size;
+    expect(
+      size.width,
+      greaterThanOrEqualTo(48.0),
+      reason: 'InkWell width ${size.width} < 48 dp ($inkWell)',
+    );
+    expect(
+      size.height,
+      greaterThanOrEqualTo(48.0),
+      reason: 'InkWell height ${size.height} < 48 dp ($inkWell)',
+    );
+  }
+  final handle = tester.ensureSemantics();
+  try {
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+  } finally {
+    handle.dispose();
+  }
+}
+
 void main() {
   setUpAll(() async {
     await loadSdkFonts();
@@ -138,6 +205,7 @@ void main() {
         await tester.pump();
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'SplashScreen@${scale}x');
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('WelcomeScreen at ${scale}x', (tester) async {
@@ -154,6 +222,7 @@ void main() {
         _expectNoTruncatedText(tester, 'WelcomeScreen@${scale}x');
         _expectNoMidWordBreak(tester, find.text('Track your workouts'));
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('SignInScreen at ${scale}x (incl. wrong password)', (
@@ -175,6 +244,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'SignInScreen@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
 
         await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
@@ -184,6 +254,7 @@ void main() {
         _expectNoTruncatedText(tester, 'SignInScreen error@${scale}x');
         expect(find.text('Email or password is wrong.'), findsOneWidget);
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('SignUpScreen at ${scale}x (incl. failed save)', (
@@ -203,6 +274,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'SignUpScreen@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
 
         await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
@@ -213,6 +285,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'SignUpScreen error@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('ConfirmEmailScreen at ${scale}x', (tester) async {
@@ -227,6 +300,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'ConfirmEmailScreen@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('OnboardingScreen at ${scale}x (incl. failed save)', (
@@ -246,6 +320,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'OnboardingScreen@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
 
         await tester.enterText(find.byType(TextField).at(0), '30');
         await tester.ensureVisible(find.byType(KineticButton));
@@ -254,6 +329,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'OnboardingScreen error@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('AppPurposeScreen at ${scale}x (incl. failed save)', (
@@ -279,6 +355,7 @@ void main() {
             )
             .first;
         await _expectActionReachable(tester, trackingCard);
+        if (scale == 1.0) await _expectMinTapTargets(tester);
 
         await tester.tap(find.text('Tracking only'));
         await tester.pumpAndSettle();
@@ -288,6 +365,7 @@ void main() {
           tester,
           find.widgetWithText(TextButton, 'Try again'),
         );
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('GoalDetailsScreen at ${scale}x (incl. failed save)', (
@@ -307,6 +385,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'GoalDetailsScreen@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
 
         await tester.ensureVisible(find.byType(KineticButton));
         await tester.tap(find.byType(KineticButton));
@@ -314,6 +393,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'GoalDetailsScreen error@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('DailyTargetsScreen with targets at ${scale}x', (
@@ -333,6 +413,7 @@ void main() {
         expectNoOverflow(tester);
         _expectNoTruncatedText(tester, 'DailyTargetsScreen targets@${scale}x');
         await _expectActionReachable(tester, find.byType(KineticButton));
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
 
       testWidgets('DailyTargetsScreen missing details at ${scale}x', (
@@ -355,6 +436,7 @@ void main() {
           tester,
           find.widgetWithText(KineticButton, 'Add details'),
         );
+        if (scale == 1.0) await _expectMinTapTargets(tester);
       });
     }
   });

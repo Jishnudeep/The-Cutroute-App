@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
@@ -281,7 +281,7 @@ void main() {
       );
 
       final overText = tester.widget<Text>(find.text('120 kcal over'));
-      expect(overText.style?.color, isNot(equals(AppColors.error)));
+      expect(overText.style?.color, isNot(equals(OrangeColors.error)));
       expect(find.text('2,120 of 2,000 kcal eaten'), findsOneWidget);
     });
 

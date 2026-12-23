@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
@@ -296,7 +295,7 @@ void main() {
         final reasonWidget = tester.widget<Text>(reasonFinder);
         expect(reasonWidget.style?.fontSize ?? 0, greaterThanOrEqualTo(14.0));
         expect(
-          contrastRatio(reasonWidget.style!.color!, AppColors.background),
+          contrastRatio(reasonWidget.style!.color!, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
 

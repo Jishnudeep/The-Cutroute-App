@@ -8,7 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
@@ -445,8 +445,8 @@ void main() {
 
         final textWidget = tester.widget<Text>(errorFinder);
         expect(
-          textWidget.style?.color == AppColors.error ||
-              textWidget.style?.color == AppColors.onSurface,
+          textWidget.style?.color == OrangeColors.error ||
+              textWidget.style?.color == OrangeColors.text,
           isTrue,
         );
 

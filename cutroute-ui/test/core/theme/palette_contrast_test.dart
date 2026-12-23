@@ -1,5 +1,4 @@
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
@@ -40,269 +39,122 @@ Color _compositeOver(Color fg, Color bg) {
 }
 
 void main() {
-  final navSurface = _compositeOver(
-    AppColors.surfaceContainerHigh.withValues(alpha: 0.8),
-    AppColors.background,
-  );
-
-  final cases = <_ContrastCase>[
-    const _ContrastCase(
-      'onGradient on primary (button start)',
-      AppColors.onGradient,
-      AppColors.primary,
+  const cases = <_ContrastCase>[
+    _ContrastCase(
+      'text on background',
+      OrangeColors.text,
+      OrangeColors.background,
+      4.5,
+    ),
+    _ContrastCase('text on card', OrangeColors.text, OrangeColors.card, 4.5),
+    _ContrastCase(
+      'text on raised',
+      OrangeColors.text,
+      OrangeColors.raised,
       4.5,
     ),
     _ContrastCase(
-      'onGradient on primary gradient midpoint',
-      AppColors.onGradient,
-      Color.lerp(AppColors.primary, AppColors.primaryContainer, 0.5)!,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onGradient on primaryContainer (button end / CTA)',
-      AppColors.onGradient,
-      AppColors.primaryContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onGradient on tertiary (cardio button start)',
-      AppColors.onGradient,
-      AppColors.tertiary,
+      'text on navBar',
+      OrangeColors.text,
+      OrangeColors.navBar,
       4.5,
     ),
     _ContrastCase(
-      'onGradient on tertiary gradient midpoint',
-      AppColors.onGradient,
-      Color.lerp(AppColors.tertiary, AppColors.tertiaryContainer, 0.5)!,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onGradient on tertiaryContainer (cardio button end)',
-      AppColors.onGradient,
-      AppColors.tertiaryContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurface on background (secondary button & body)',
-      AppColors.onSurface,
-      AppColors.background,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurfaceVariant on background (secondary text, RPE numerals, drag hint)',
-      AppColors.onSurfaceVariant,
-      AppColors.background,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurfaceVariant on surfaceContainerHigh (card secondary text)',
-      AppColors.onSurfaceVariant,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'hint on surfaceContainerHighest (input hint)',
-      AppColors.hint,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'hint on surfaceContainerHigh (picker search hint)',
-      AppColors.hint,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'error on surfaceContainerHigh (ErrorBanner)',
-      AppColors.error,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'error on errorContainer (zero-set Discard workout)',
-      AppColors.error,
-      AppColors.errorContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onPrimary on primary (Log set, Finish, selected chip)',
-      AppColors.onPrimary,
-      AppColors.primary,
-      4.5,
-    ),
-    const _ContrastCase(
-      'primary on background (links, FINISH)',
-      AppColors.primary,
-      AppColors.background,
+      'textSecondary on background',
+      OrangeColors.textSecondary,
+      OrangeColors.background,
       4.5,
     ),
     _ContrastCase(
-      'onSurfaceVariant on nav bar (unselected bottom nav label)',
-      AppColors.onSurfaceVariant,
-      navSurface,
+      'textSecondary on card',
+      OrangeColors.textSecondary,
+      OrangeColors.card,
       4.5,
     ),
     _ContrastCase(
-      'primary on nav bar (selected bottom nav label & icon)',
-      AppColors.primary,
-      navSurface,
+      'textSecondary on raised',
+      OrangeColors.textSecondary,
+      OrangeColors.raised,
       4.5,
     ),
-    const _ContrastCase(
-      'outline on background (input border, secondary button border)',
-      AppColors.outline,
-      AppColors.background,
+    _ContrastCase(
+      'textSecondary on navBar',
+      OrangeColors.textSecondary,
+      OrangeColors.navBar,
+      4.5,
+    ),
+    _ContrastCase(
+      'accent on background',
+      OrangeColors.accent,
+      OrangeColors.background,
+      4.5,
+    ),
+    _ContrastCase(
+      'accent on card',
+      OrangeColors.accent,
+      OrangeColors.card,
+      4.5,
+    ),
+    _ContrastCase(
+      'accent on raised',
+      OrangeColors.accent,
+      OrangeColors.raised,
+      4.5,
+    ),
+    _ContrastCase(
+      'accent on navBar',
+      OrangeColors.accent,
+      OrangeColors.navBar,
+      4.5,
+    ),
+    _ContrastCase(
+      'onAccent on accent',
+      OrangeColors.onAccent,
+      OrangeColors.accent,
+      4.5,
+    ),
+    _ContrastCase(
+      'error on background',
+      OrangeColors.error,
+      OrangeColors.background,
+      4.5,
+    ),
+    _ContrastCase('error on card', OrangeColors.error, OrangeColors.card, 4.5),
+    _ContrastCase(
+      'error on raised',
+      OrangeColors.error,
+      OrangeColors.raised,
+      4.5,
+    ),
+    _ContrastCase(
+      'error on errorContainer',
+      OrangeColors.error,
+      OrangeColors.errorContainer,
+      4.5,
+    ),
+    _ContrastCase(
+      'onError on error',
+      OrangeColors.onError,
+      OrangeColors.error,
+      4.5,
+    ),
+    _ContrastCase(
+      'outline on background',
+      OrangeColors.outline,
+      OrangeColors.background,
       3.0,
     ),
-    const _ContrastCase(
-      'outline on surfaceContainerHigh (card input border)',
-      AppColors.outline,
-      AppColors.surfaceContainerHigh,
+    _ContrastCase(
+      'outline on card',
+      OrangeColors.outline,
+      OrangeColors.card,
       3.0,
-    ),
-    const _ContrastCase(
-      'outline on surfaceContainerLow (sheet input border)',
-      AppColors.outline,
-      AppColors.surfaceContainerLow,
-      3.0,
-    ),
-    const _ContrastCase(
-      'onGradient on secondary (nutrition button start)',
-      AppColors.onGradient,
-      AppColors.secondary,
-      4.5,
     ),
     _ContrastCase(
-      'onGradient on secondary gradient midpoint',
-      AppColors.onGradient,
-      Color.lerp(AppColors.secondary, AppColors.secondaryGradientEnd, 0.5)!,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onGradient on secondaryGradientEnd (nutrition button end)',
-      AppColors.onGradient,
-      AppColors.secondaryGradientEnd,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on surfaceContainerLow (Nutrition app bar title)',
-      AppColors.secondary,
-      AppColors.surfaceContainerLow,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on surfaceContainerHigh (meal kcal & estimate total)',
-      AppColors.secondary,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on secondaryContainer (Estimate badge & selected meal type chip)',
-      AppColors.secondary,
-      AppColors.secondaryContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on background (meal form estimate buttons)',
-      AppColors.secondary,
-      AppColors.background,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on surfaceContainer (Daily targets kcal)',
-      AppColors.secondary,
-      AppColors.surfaceContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'secondary on surfaceContainerHighest (Daily targets protein tile)',
-      AppColors.secondary,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'primary on surfaceContainerHighest (Daily targets carbs tile)',
-      AppColors.primary,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'tertiary on surfaceContainerHighest (Daily targets fat tile)',
-      AppColors.tertiary,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'primary on surfaceContainer (Daily targets floor note)',
-      AppColors.primary,
-      AppColors.surfaceContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurfaceVariant on surfaceContainer (Daily targets disclaimer & labels)',
-      AppColors.onSurfaceVariant,
-      AppColors.surfaceContainer,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSecondary on secondary (photo notice & replace dialog confirm button)',
-      AppColors.onSecondary,
-      AppColors.secondary,
-      4.5,
-    ),
-    const _ContrastCase(
-      'tertiary on surfaceContainerLow (Cardio app bar title)',
-      AppColors.tertiary,
-      AppColors.surfaceContainerLow,
-      4.5,
-    ),
-    const _ContrastCase(
-      'tertiary on surfaceContainerHigh (7-day steps text & steps button)',
-      AppColors.tertiary,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'tertiary on surfaceContainerHighest (Today row label & steps)',
-      AppColors.tertiary,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'tertiary on background (Change day button)',
-      AppColors.tertiary,
-      AppColors.background,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurface on surfaceContainerHighest (Today row minutes)',
-      AppColors.onSurface,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurfaceVariant on surfaceContainerHighest (Today row empty text)',
-      AppColors.onSurfaceVariant,
-      AppColors.surfaceContainerHighest,
-      4.5,
-    ),
-    const _ContrastCase(
-      'primary on surfaceContainerLow (AI Reviews app bar title)',
-      AppColors.primary,
-      AppColors.surfaceContainerLow,
-      4.5,
-    ),
-    const _ContrastCase(
-      'primary on surfaceContainerHigh (AI Reviews row icons & day labels)',
-      AppColors.primary,
-      AppColors.surfaceContainerHigh,
-      4.5,
-    ),
-    const _ContrastCase(
-      'onSurface on surfaceContainerHigh (AI Reviews card titles & notices)',
-      AppColors.onSurface,
-      AppColors.surfaceContainerHigh,
-      4.5,
+      'outline on raised',
+      OrangeColors.outline,
+      OrangeColors.raised,
+      3.0,
     ),
   ];
 
@@ -320,7 +172,7 @@ void main() {
   });
 
   group('Screen widget color contrast', () {
-    testWidgets('WelcomeScreen logo icon meets >=3.0:1 on gradient', (
+    testWidgets('WelcomeScreen logo icon meets >=3.0:1 on solid accent', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -332,15 +184,14 @@ void main() {
         ),
       );
 
-      final icon = tester.widget<Icon>(find.byIcon(Icons.route_outlined));
-      expect(
-        contrastRatio(icon.color!, AppColors.primary),
-        greaterThanOrEqualTo(3.0),
+      final iconFinder = find.byIcon(Icons.route_outlined);
+      final icon = tester.widget<Icon>(iconFinder);
+      final container = tester.widget<Container>(
+        find.ancestor(of: iconFinder, matching: find.byType(Container)).first,
       );
-      expect(
-        contrastRatio(icon.color!, AppColors.primaryContainer),
-        greaterThanOrEqualTo(3.0),
-      );
+      final bg = (container.decoration! as BoxDecoration).color!;
+      expect(bg, OrangeColors.accent);
+      expect(contrastRatio(icon.color!, bg), greaterThanOrEqualTo(3.0));
     });
 
     testWidgets(
