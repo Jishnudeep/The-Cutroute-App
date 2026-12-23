@@ -20,6 +20,7 @@ __all__ = [
     "sort_sets_logged",
     "compute_duration_minutes",
     "fetch_routine_names",
+    "filter_counted_completed_sessions",
     "compute_record_exercise_ids",
     "get_workout_detail",
     "compute_workout_stats",
@@ -85,6 +86,30 @@ async def fetch_routine_names(
         for row in (res.data or [])
         if row.get("id") and row.get("name") is not None
     }
+
+
+async def filter_counted_completed_sessions(
+    supabase_client: AsyncClient,
+    user_id: str,
+    sessions: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return completed sessions from ``sessions`` that have at least one completed set."""
+    completed_sessions = [s for s in sessions if s.get("status") == "completed"]
+    if not completed_sessions:
+        return []
+    completed_sets = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("workout_sets_logged")
+            .select("id, session_id, completed")
+            .eq("user_id", user_id)
+            .eq("completed", True)
+            .order("id")
+        )
+    )
+    active_sessions, _ = filter_counted_sessions_and_sets(
+        completed_sessions, completed_sets
+    )
+    return active_sessions
 
 
 async def compute_record_exercise_ids(

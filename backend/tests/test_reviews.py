@@ -919,6 +919,73 @@ async def test_too_little_data_messages_no_model_call_no_cap_and_keeps_existing(
         app.dependency_overrides.pop(get_review_rate_limiter, None)
 
 
+@pytest.mark.asyncio
+async def test_daily_workout_review_refused_for_empty_or_unticked_workout(
+    client, fake_db, clock_state, ai_stub, monkeypatch
+):
+    monkeypatch.setattr("backend.services.dates.utc_now", lambda: clock_state["now"])
+    monkeypatch.setattr("backend.routers.reviews.utc_now", lambda: clock_state["now"])
+    limiter = EstimateRateLimiter(
+        daily_cap=2,
+        per_minute=None,
+        daily_message="You've used today's {daily_cap} reviews. You can ask for more tomorrow.",
+        clock=lambda: clock_state["now"],
+    )
+    app.dependency_overrides[meals_get_ai_provider] = lambda: ai_stub
+    app.dependency_overrides[get_review_rate_limiter] = lambda: limiter
+    try:
+        fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+        fake_db.tables["workout_sessions"] = [
+            {
+                "id": "s-empty",
+                "user_id": "user-a",
+                "status": "completed",
+                "local_date": "2026-12-14",
+                "start_time": "2026-12-14T10:00:00+00:00",
+                "end_time": "2026-12-14T10:05:00+00:00",
+            },
+            {
+                "id": "s-unticked",
+                "user_id": "user-a",
+                "status": "completed",
+                "local_date": "2026-12-13",
+                "start_time": "2026-12-13T10:00:00+00:00",
+                "end_time": "2026-12-13T10:20:00+00:00",
+            },
+        ]
+        fake_db.tables["workout_sets_logged"] = [
+            {
+                "id": "set-u1",
+                "user_id": "user-a",
+                "session_id": "s-unticked",
+                "exercise_id": "ex-1",
+                "exercise_name": "Bench Press",
+                "set_number": 1,
+                "reps": 8,
+                "weight_kg": 80.0,
+                "completed": False,
+            }
+        ]
+
+        r_empty = await client.post(
+            "/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"}
+        )
+        assert r_empty.status_code == 422
+        assert r_empty.json()["detail"] == "No workouts logged today. Log one, then come back for a review."
+
+        r_unticked = await client.post(
+            "/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-13"}
+        )
+        assert r_unticked.status_code == 422
+        assert r_unticked.json()["detail"] == "No workouts logged that day. Log one, then come back for a review."
+
+        assert len(ai_stub.calls) == 0
+        assert limiter.remaining("user-a", "UTC") == 2
+    finally:
+        app.dependency_overrides.pop(meals_get_ai_provider, None)
+        app.dependency_overrides.pop(get_review_rate_limiter, None)
+
+
 # --- Existing review, redo, failure preservation, concurrency ---
 
 @pytest.mark.asyncio

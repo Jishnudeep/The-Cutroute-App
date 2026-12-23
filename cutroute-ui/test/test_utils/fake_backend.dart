@@ -190,6 +190,11 @@ class FakeBackend implements HttpClientAdapter {
   int workoutStatsCallCount = 0;
   final List<int> workoutStatsWeeksQueries = [];
   final List<String> workoutCalendarMonthQueries = [];
+  final List<String> workoutDeleteCalls = [];
+  bool failWorkoutDelete = false;
+  Completer<void>? holdWorkoutDelete;
+  int workoutHistoryCallCount = 0;
+  int workoutRecoveryCallCount = 0;
   bool failWorkoutHistory = false;
   Completer<void>? holdWorkoutHistory;
   final List<String?> workoutHistoryMonthQueries = [];
@@ -399,6 +404,7 @@ class FakeBackend implements HttpClientAdapter {
         ]..sort();
         return _json({'dates': filtered});
       case '/api/workouts/history':
+        workoutHistoryCallCount++;
         final month = options.queryParameters['month']?.toString();
         if (month != null) {
           workoutHistoryMonthQueries.add(month);
@@ -435,6 +441,7 @@ class FakeBackend implements HttpClientAdapter {
               },
         ]);
       case '/api/workouts/recovery':
+        workoutRecoveryCallCount++;
         return _json({'data': user.recovery});
       case '/api/meals':
         if (options.method == 'POST') return _createMeal(user, options);
@@ -491,6 +498,22 @@ class FakeBackend implements HttpClientAdapter {
         return ResponseBody.fromString('', 204);
       }
       if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
+    }
+    if (path.startsWith('/api/workouts/') && options.method == 'DELETE') {
+      final id = path.substring('/api/workouts/'.length);
+      if (!id.contains('/')) {
+        workoutDeleteCalls.add(id);
+        final hold = holdWorkoutDelete;
+        if (hold != null) await hold.future;
+        if (failWorkoutDelete) return _json({'detail': 'boom'}, 500);
+        for (final s in user.workoutSessions) {
+          if (s['id'] == id) {
+            s['status'] = 'cancelled';
+            return _json({'status': 'cancelled'});
+          }
+        }
+        return _json({'status': 'cancelled'});
+      }
     }
     if (path.startsWith('/api/workouts/') && options.method == 'GET') {
       final id = path.substring('/api/workouts/'.length);

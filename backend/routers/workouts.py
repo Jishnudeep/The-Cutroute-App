@@ -30,9 +30,11 @@ from backend.services.workout_service import (
     compute_duration_minutes,
     compute_workout_stats,
     fetch_routine_names,
+    filter_counted_completed_sessions,
     get_workout_detail,
     parse_datetime,
 )
+from backend.services.workout_stats import filter_counted_sessions_and_sets
 
 logger = logging.getLogger("cutroute.workouts")
 
@@ -274,9 +276,10 @@ async def finish_workout(
         .execute()
     )
     sets = sets_res.data or []
-    sets_logged = len(sets)
+    completed_sets = [s for s in sets if s.get("completed") is True]
+    sets_logged = len(completed_sets)
 
-    exercise_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
+    exercise_ids = list({s["exercise_id"] for s in completed_sets if s.get("exercise_id")})
     muscle_groups = []
     if exercise_ids:
         exs_res = await (
@@ -337,11 +340,24 @@ async def cancel_workout(
     if not sess_res.data:
         raise HTTPException(status_code=404, detail="Workout not found")
     session = sess_res.data[0]
-    if session.get("status") == "completed":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot cancel a completed workout session",
+    session_status = session.get("status")
+    if session_status == "cancelled":
+        return {"status": "cancelled"}
+    if session_status == "completed":
+        completed_sets_res = await (
+            supabase_client.table("workout_sets_logged")
+            .select("id, completed")
+            .eq("user_id", user_id)
+            .eq("session_id", id)
+            .eq("completed", True)
+            .limit(1)
+            .execute()
         )
+        if any(s.get("completed") is True for s in (completed_sets_res.data or [])):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot cancel a completed workout session",
+            )
 
     await (
         supabase_client.table("workout_sessions")
@@ -368,16 +384,24 @@ async def get_workout_calendar(
             detail=f"Invalid month format: {str(e)}",
         ) from e
 
-    res = await (
-        supabase_client.table("workout_sessions")
-        .select("local_date")
-        .eq("user_id", user_id)
-        .eq("status", "completed")
-        .gte("local_date", first_date.isoformat())
-        .lte("local_date", last_date.isoformat())
-        .execute()
+    first_iso = first_date.isoformat()
+    last_iso = last_date.isoformat()
+    sessions = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("workout_sessions")
+            .select("id, local_date, status")
+            .eq("user_id", user_id)
+            .eq("status", "completed")
+            .gte("local_date", first_iso)
+            .lte("local_date", last_iso)
+            .order("local_date")
+            .order("id")
+        )
     )
-    dates = sorted(list({r["local_date"] for r in (res.data or []) if r.get("local_date")}))
+    active_sessions = await filter_counted_completed_sessions(
+        supabase_client, user_id, sessions
+    )
+    dates = sorted({r["local_date"] for r in active_sessions if r.get("local_date")})
     return {"dates": dates}
 
 
@@ -422,6 +446,15 @@ async def get_workout_history(
                 .order("id")
             )
         )
+    active_completed = await filter_counted_completed_sessions(
+        supabase_client, user_id, data
+    )
+    counted_ids = {str(s["id"]) for s in active_completed}
+    data = [
+        item
+        for item in data
+        if item.get("status") != "completed" or str(item["id"]) in counted_ids
+    ]
     routine_names = await fetch_routine_names(
         supabase_client, user_id, [item.get("routine_id") for item in data]
     )
@@ -469,15 +502,19 @@ async def submit_workout_feedback(
             detail="Feedback already exists for this workout session",
         )
 
-    # Derive affected muscle groups from logged sets via catalog
+    # Derive affected muscle groups from completed sets via catalog
     sets_res = await (
         supabase_client.table("workout_sets_logged")
-        .select("exercise_id")
+        .select("session_id, exercise_id, completed")
         .eq("user_id", user_id)
         .eq("session_id", id)
+        .eq("completed", True)
         .execute()
     )
-    sets = sets_res.data or []
+    _, counted_by_session = filter_counted_sessions_and_sets(
+        [session], sets_res.data or []
+    )
+    sets = counted_by_session.get(str(session["id"]), [])
     ex_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
     affected_muscles = []
     if ex_ids:

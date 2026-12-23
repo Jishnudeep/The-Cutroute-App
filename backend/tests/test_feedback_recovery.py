@@ -71,7 +71,7 @@ async def test_recovery_pct_and_muscles_derived_from_logged_sets(client, fake_db
         "local_date": "2026-03-01",
     })
     fake_db.table("workout_sets_logged").insert([
-        {"id": "s-q1", "user_id": "user-a", "session_id": "sess-quads", "exercise_id": "ex-quads", "exercise_name": "Leg Extension", "set_number": 1, "reps": 12, "weight_kg": 50.0},
+        {"id": "s-q1", "user_id": "user-a", "session_id": "sess-quads", "exercise_id": "ex-quads", "exercise_name": "Leg Extension", "set_number": 1, "reps": 12, "weight_kg": 50.0, "completed": True},
     ])
 
     # Submit feedback with RPE 8
@@ -113,7 +113,7 @@ async def test_recovery_at_half_time_is_50_percent(client, fake_db):
         "local_date": "2026-03-01",
     })
     fake_db.table("workout_sets_logged").insert([
-        {"id": "s-c1", "user_id": "user-a", "session_id": "sess-c", "exercise_id": "ex-c", "exercise_name": "Push Up", "set_number": 1, "reps": 20, "weight_kg": 0.0},
+        {"id": "s-c1", "user_id": "user-a", "session_id": "sess-c", "exercise_id": "ex-c", "exercise_name": "Push Up", "set_number": 1, "reps": 20, "weight_kg": 0.0, "completed": True},
     ])
 
     # Chest base is 48. RPE 8 multiplier is 1.2. Effective hours = 57.6h.
@@ -142,7 +142,7 @@ async def test_newer_session_replaces_recovery_clock(client, fake_db):
         "id": "sess-1", "user_id": "user-a", "start_time": T1.isoformat(), "end_time": T1.isoformat(), "status": "completed", "local_date": "2026-03-01",
     })
     fake_db.table("workout_sets_logged").insert([
-        {"id": "s-b1", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex-b", "exercise_name": "Pull Up", "set_number": 1, "reps": 10, "weight_kg": 0.0},
+        {"id": "s-b1", "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex-b", "exercise_name": "Pull Up", "set_number": 1, "reps": 10, "weight_kg": 0.0, "completed": True},
     ])
     await client.post("/api/workouts/sess-1/feedback", json={"rpe": 7})
 
@@ -152,7 +152,7 @@ async def test_newer_session_replaces_recovery_clock(client, fake_db):
         "id": "sess-2", "user_id": "user-a", "start_time": T2.isoformat(), "end_time": T2.isoformat(), "status": "completed", "local_date": "2026-03-03",
     })
     fake_db.table("workout_sets_logged").insert([
-        {"id": "s-b2", "user_id": "user-a", "session_id": "sess-2", "exercise_id": "ex-b", "exercise_name": "Pull Up", "set_number": 1, "reps": 12, "weight_kg": 0.0},
+        {"id": "s-b2", "user_id": "user-a", "session_id": "sess-2", "exercise_id": "ex-b", "exercise_name": "Pull Up", "set_number": 1, "reps": 12, "weight_kg": 0.0, "completed": True},
     ])
     await client.post("/api/workouts/sess-2/feedback", json={"rpe": 9})
 

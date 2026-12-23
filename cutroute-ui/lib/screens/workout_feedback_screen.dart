@@ -7,8 +7,11 @@ import '../core/theme/colors.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
+import '../features/recovery/recovery_providers.dart';
 import '../features/workouts/workout_models.dart';
+import '../features/workouts/workout_progress_providers.dart';
 import '../features/workouts/workout_repository.dart';
+import 'workouts_routines_screen.dart';
 
 class RpeLevel {
   final String tag;
@@ -40,6 +43,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
   int _selectedRpe = 7;
   final TextEditingController _notesController = TextEditingController();
   bool _isSaving = false;
+  bool _isConfirmingDiscard = false;
   bool _isDiscarding = false;
   String? _errorMessage;
 
@@ -194,18 +198,25 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
   }
 
   Future<void> _confirmAndDiscardEmptyWorkout() async {
-    if (_isDiscarding) return;
-    final confirmed = await confirmDestructive(
-      context,
-      title: 'Discard this workout?',
-      message: "You didn't log any sets. This can't be undone.",
-      confirmLabel: 'Discard workout',
-    );
+    if (_isDiscarding || _isConfirmingDiscard) return;
+    _isConfirmingDiscard = true;
+    final bool confirmed;
+    try {
+      confirmed = await confirmDestructive(
+        context,
+        title: 'Discard this workout?',
+        message: "You didn't log any sets. This can't be undone.",
+        confirmLabel: 'Discard workout',
+      );
+    } finally {
+      _isConfirmingDiscard = false;
+    }
     if (!confirmed || !mounted) return;
     await _discardEmptyWorkout();
   }
 
-  /// Deletes the empty workout. On failure the screen stays and says why.
+  /// Marks the empty workout cancelled. On failure the screen stays and says
+  /// why.
   Future<void> _discardEmptyWorkout() async {
     if (_isDiscarding) return;
     setState(() {
@@ -217,6 +228,11 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
           .read(workoutRepositoryProvider)
           .discard(widget.finishResult.session.id);
       if (mounted) {
+        ref.invalidate(workoutCalendarProvider);
+        ref.invalidate(workoutMonthCalendarProvider);
+        ref.invalidate(workoutStatsProvider);
+        ref.invalidate(recoveryHistoryProvider);
+        ref.invalidate(muscleRecoveryProvider);
         _navigateAway();
       }
     } catch (e) {

@@ -46,9 +46,24 @@ async def test_calendar_month_filters_by_local_date(client, fake_db):
     })
 
     # Start and finish workout on 2026-01-31T18:30:00Z -> local_date 2026-02-01
+    fake_db.table("exercises").insert({
+        "id": "ex-cal",
+        "user_id": "user-a",
+        "name": "Squat",
+        "name_key": "squat",
+        "muscle_group": "quads",
+    })
     sess = await client.post("/api/workouts/start", json={
         "client_id": "cid-cal-1",
         "start_time": "2026-01-31T18:30:00Z",
+    })
+    await client.post(f"/api/workouts/{sess.json()['id']}/sets", json={
+        "client_id": "set-cal-1",
+        "exercise_id": "ex-cal",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 60.0,
+        "completed": True,
     })
     await client.put(f"/api/workouts/{sess.json()['id']}/finish")
 
@@ -198,9 +213,10 @@ async def test_finish_workout_idempotent_zero_sets_and_refuses_cancel(client, fa
     assert data2 == data1
     assert data2["session"]["end_time"] == end_time_1
 
-    # Attempting to delete (cancel) a completed session returns 409
+    # Discarding a completed workout with zero completed sets cancels it (returns 200)
     del_res = await client.delete(f"/api/workouts/{s}")
-    assert del_res.status_code == 409
+    assert del_res.status_code == 200
+    assert del_res.json() == {"status": "cancelled"}
 
 
 @pytest.mark.asyncio
@@ -396,6 +412,17 @@ async def test_workout_history_window_respects_timezone(
             "status": "completed",
             "local_date": day,
         })
+        fake_db.table("workout_sets_logged").insert({
+            "id": f"set-hist-{idx}",
+            "user_id": "user-a",
+            "session_id": f"sess-hist-{idx}",
+            "exercise_id": "ex-hist",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 60.0,
+            "completed": True,
+        })
 
     res = await client.get("/api/workouts/history?days=7")
     assert res.status_code == 200
@@ -412,6 +439,10 @@ async def test_workout_history_days_bounds_1_to_365(client, fake_db, monkeypatch
     fake_db.table("workout_sessions").insert([
         {"id": "s-yday", "user_id": "user-a", "start_time": "2026-03-01T10:00:00Z", "status": "completed", "local_date": "2026-03-01"},
         {"id": "s-today", "user_id": "user-a", "start_time": "2026-03-02T10:00:00Z", "status": "completed", "local_date": "2026-03-02"},
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {"id": "st-yday", "user_id": "user-a", "session_id": "s-yday", "exercise_id": "ex-b", "exercise_name": "Row", "set_number": 1, "reps": 8, "weight_kg": 50.0, "completed": True},
+        {"id": "st-today", "user_id": "user-a", "session_id": "s-today", "exercise_id": "ex-b", "exercise_name": "Row", "set_number": 1, "reps": 8, "weight_kg": 50.0, "completed": True},
     ])
 
     assert (await client.get("/api/workouts/history?days=0")).status_code == 422
@@ -435,10 +466,19 @@ async def test_workout_calendar_uses_stored_local_dates_regardless_of_utc_clock(
     monkeypatch.setattr(dates_service, "utc_now", lambda: datetime(2026, 3, 31, 20, 0, 0, tzinfo=timezone.utc))
 
     # Session at 2026-02-28T20:00:00Z -> local_date 2026-03-01
+    fake_db.table("exercises").insert({
+        "id": "ex-cal-tz", "user_id": "user-a", "name": "Squat", "name_key": "squat", "muscle_group": "quads",
+    })
     s_mar = await client.post("/api/workouts/start", json={"client_id": "cid-cal-mar", "start_time": "2026-02-28T20:00:00Z"})
+    await client.post(f"/api/workouts/{s_mar.json()['id']}/sets", json={
+        "client_id": "set-cal-mar", "exercise_id": "ex-cal-tz", "set_number": 1, "reps": 5, "weight_kg": 60.0, "completed": True,
+    })
     await client.put(f"/api/workouts/{s_mar.json()['id']}/finish")
     # Session at 2026-03-31T20:00:00Z -> local_date 2026-04-01
     s_apr = await client.post("/api/workouts/start", json={"client_id": "cid-cal-apr", "start_time": "2026-03-31T20:00:00Z"})
+    await client.post(f"/api/workouts/{s_apr.json()['id']}/sets", json={
+        "client_id": "set-cal-apr", "exercise_id": "ex-cal-tz", "set_number": 1, "reps": 5, "weight_kg": 60.0, "completed": True,
+    })
     await client.put(f"/api/workouts/{s_apr.json()['id']}/finish")
 
     cal_mar = await client.get("/api/workouts/calendar?month=2026-03")
@@ -799,6 +839,17 @@ async def test_workout_calendar_counts_completed_sessions_only(client, fake_db):
             "local_date": "2026-03-07",
         },
     ])
+    fake_db.table("workout_sets_logged").insert({
+        "id": "set-cal-comp",
+        "user_id": "user-a",
+        "session_id": "cal-comp",
+        "exercise_id": "ex-cal",
+        "exercise_name": "Squat",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 80.0,
+        "completed": True,
+    })
 
     res = await client.get("/api/workouts/calendar?month=2026-03")
     assert res.status_code == 200
@@ -1048,6 +1099,20 @@ async def test_workout_history_includes_routine_names_in_single_query(client, fa
         {"id": "h3", "user_id": "user-a", "routine_id": "rt-gone", "start_time": "2026-12-13T10:00:00Z", "status": "completed", "local_date": "2026-12-13"},
         {"id": "h4", "user_id": "user-a", "routine_id": "rt-other", "start_time": "2026-12-12T10:00:00Z", "status": "completed", "local_date": "2026-12-12"},
         {"id": "h5", "user_id": "user-a", "routine_id": None, "start_time": "2026-12-11T10:00:00Z", "status": "completed", "local_date": "2026-12-11"},
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": f"set-{sid}",
+            "user_id": "user-a",
+            "session_id": sid,
+            "exercise_id": "ex-h",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 80.0,
+            "completed": True,
+        }
+        for sid in ("h1", "h2", "h3", "h4", "h5")
     ])
     fake_db.select_history.clear()
 
@@ -1421,6 +1486,20 @@ async def test_workout_history_month_filters_old_month_and_ignores_days(client, 
         {"id": "m-after", "user_id": "user-a", "start_time": "2024-12-01T00:01:00Z", "status": "completed", "local_date": "2024-12-01"},
         {"id": "m-today", "user_id": "user-a", "start_time": "2026-12-22T09:00:00Z", "status": "completed", "local_date": "2026-12-22"},
     ])
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": f"set-{sid}",
+            "user_id": "user-b" if sid == "m-other-user" else "user-a",
+            "session_id": sid,
+            "exercise_id": "ex-m",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 80.0,
+            "completed": True,
+        }
+        for sid in ("m-before", "m-first", "m-last", "m-other-user", "m-after", "m-today")
+    ])
 
     res = await client.get("/api/workouts/history?month=2024-11&days=7")
     assert res.status_code == 200
@@ -1461,6 +1540,20 @@ async def test_workout_history_month_pages_over_1000_sessions(client, fake_db):
         for i in range(1005)
     ]
     fake_db.table("workout_sessions").insert(rows)
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": f"set-{i:04d}",
+            "user_id": "user-a",
+            "session_id": f"sess-{i:04d}",
+            "exercise_id": "ex-p",
+            "exercise_name": "Curl",
+            "set_number": 1,
+            "reps": 10,
+            "weight_kg": 10.0,
+            "completed": True,
+        }
+        for i in range(1005)
+    ])
 
     res = await client.get("/api/workouts/history?month=2025-03")
     assert res.status_code == 200
@@ -1468,3 +1561,337 @@ async def test_workout_history_month_pages_over_1000_sessions(client, fake_db):
     assert len(body) == 1005
     assert body[0]["id"] == "sess-1004"
     assert body[-1]["id"] == "sess-0000"
+
+
+@pytest.mark.asyncio
+async def test_empty_and_real_workout_same_day_calendar_and_history(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    monkeypatch.setattr(
+        dates_service, "utc_now", lambda: datetime(2026, 3, 20, 12, 0, 0, tzinfo=timezone.utc)
+    )
+    fake_db.table("exercises").insert({
+        "id": "ex-1",
+        "user_id": "user-a",
+        "name": "Squat",
+        "name_key": "squat",
+        "muscle_group": "quads",
+    })
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "s-real",
+            "user_id": "user-a",
+            "start_time": "2026-03-10T08:00:00Z",
+            "end_time": "2026-03-10T09:00:00Z",
+            "status": "completed",
+            "local_date": "2026-03-10",
+        },
+        {
+            "id": "s-empty-same-day",
+            "user_id": "user-a",
+            "start_time": "2026-03-10T10:00:00Z",
+            "end_time": "2026-03-10T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-10",
+        },
+        {
+            "id": "s-empty-only",
+            "user_id": "user-a",
+            "start_time": "2026-03-11T10:00:00Z",
+            "end_time": "2026-03-11T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-11",
+        },
+        {
+            "id": "s-running",
+            "user_id": "user-a",
+            "start_time": "2026-03-12T10:00:00Z",
+            "status": "in_progress",
+            "local_date": "2026-03-12",
+        },
+        {
+            "id": "s-cancelled",
+            "user_id": "user-a",
+            "start_time": "2026-03-13T10:00:00Z",
+            "status": "cancelled",
+            "local_date": "2026-03-13",
+        },
+    ])
+    fake_db.table("workout_sets_logged").insert({
+        "id": "set-real-1",
+        "user_id": "user-a",
+        "session_id": "s-real",
+        "exercise_id": "ex-1",
+        "exercise_name": "Squat",
+        "set_number": 1,
+        "reps": 5,
+        "weight_kg": 100.0,
+        "completed": True,
+    })
+
+    cal_res = await client.get("/api/workouts/calendar?month=2026-03")
+    assert cal_res.status_code == 200
+    assert cal_res.json()["dates"] == ["2026-03-10"]
+
+    hist_days = await client.get("/api/workouts/history?days=30")
+    assert hist_days.status_code == 200
+    assert [r["id"] for r in hist_days.json()] == ["s-cancelled", "s-running", "s-real"]
+
+    hist_month = await client.get("/api/workouts/history?month=2026-03")
+    assert hist_month.status_code == 200
+    assert [r["id"] for r in hist_month.json()] == ["s-cancelled", "s-running", "s-real"]
+
+
+@pytest.mark.asyncio
+async def test_unticked_sets_only_workout_excluded_from_counts_and_recovery(client, fake_db, monkeypatch):
+    from backend.services import dates as dates_service
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    monkeypatch.setattr(
+        dates_service, "utc_now", lambda: datetime(2026, 3, 20, 12, 0, 0, tzinfo=timezone.utc)
+    )
+    fake_db.table("exercises").insert({
+        "id": "ex-chest",
+        "user_id": "user-a",
+        "name": "Bench Press",
+        "name_key": "bench press",
+        "muscle_group": "chest",
+    })
+
+    s_id = (await client.post("/api/workouts/start", json={
+        "client_id": "cid-unticked",
+        "start_time": "2026-03-15T10:00:00Z",
+    })).json()["id"]
+    await client.post(f"/api/workouts/{s_id}/sets", json={
+        "client_id": "set-u1",
+        "exercise_id": "ex-chest",
+        "set_number": 1,
+        "reps": 8,
+        "weight_kg": 80.0,
+        "completed": False,
+    })
+
+    # Finish reports 0 sets and no muscles
+    fin = await client.put(f"/api/workouts/{s_id}/finish")
+    assert fin.status_code == 200
+    assert fin.json()["sets_logged"] == 0
+    assert fin.json()["muscle_groups"] == []
+
+    # Calendar and history exclude it
+    cal = await client.get("/api/workouts/calendar?month=2026-03")
+    assert cal.status_code == 200
+    assert cal.json()["dates"] == []
+
+    hist_days = await client.get("/api/workouts/history?days=30")
+    assert hist_days.status_code == 200
+    assert hist_days.json() == []
+
+    hist_month = await client.get("/api/workouts/history?month=2026-03")
+    assert hist_month.status_code == 200
+    assert hist_month.json() == []
+
+    # Feedback starts no recovery timer
+    fb = await client.post(f"/api/workouts/{s_id}/feedback", json={"rpe": 8})
+    assert fb.status_code in (200, 201)
+    assert fb.json()["affected_muscle_groups"] == []
+    assert fake_db.tables.get("muscle_recovery_state", []) == []
+
+    # Can be discarded (marked cancelled, row kept)
+    del_res = await client.delete(f"/api/workouts/{s_id}")
+    assert del_res.status_code == 200
+    row = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == s_id)
+    assert row["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_discard_workout_matrix(client, as_user, fake_db):
+    fake_db.table("profiles").insert([
+        {"id": "user-a", "timezone": "UTC"},
+        {"id": "user-b", "timezone": "UTC"},
+    ])
+    fake_db.table("exercises").insert({
+        "id": "ex-a",
+        "user_id": "user-a",
+        "name": "Row",
+        "name_key": "row",
+        "muscle_group": "back",
+    })
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "d-empty-comp",
+            "user_id": "user-a",
+            "start_time": "2026-03-01T10:00:00Z",
+            "end_time": "2026-03-01T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-01",
+        },
+        {
+            "id": "d-real-comp",
+            "user_id": "user-a",
+            "start_time": "2026-03-02T10:00:00Z",
+            "end_time": "2026-03-02T10:45:00Z",
+            "status": "completed",
+            "local_date": "2026-03-02",
+        },
+        {
+            "id": "d-other-user",
+            "user_id": "user-b",
+            "start_time": "2026-03-03T10:00:00Z",
+            "end_time": "2026-03-03T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-03",
+        },
+        {
+            "id": "d-running",
+            "user_id": "user-a",
+            "start_time": "2026-03-04T10:00:00Z",
+            "status": "in_progress",
+            "local_date": "2026-03-04",
+        },
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": "set-d1",
+            "user_id": "user-a",
+            "session_id": "d-real-comp",
+            "exercise_id": "ex-a",
+            "exercise_name": "Row",
+            "set_number": 1,
+            "reps": 8,
+            "weight_kg": 60.0,
+            "completed": True,
+        },
+        {
+            "id": "set-d2",
+            "user_id": "user-a",
+            "session_id": "d-real-comp",
+            "exercise_id": "ex-a",
+            "exercise_name": "Row",
+            "set_number": 2,
+            "reps": 8,
+            "weight_kg": 60.0,
+            "completed": False,
+        },
+    ])
+
+    # 1. Empty completed -> 200 cancelled, row kept
+    r_empty = await client.delete("/api/workouts/d-empty-comp")
+    assert r_empty.status_code == 200
+    assert r_empty.json() == {"status": "cancelled"}
+    row_empty = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == "d-empty-comp")
+    assert row_empty["status"] == "cancelled"
+    first_updated_at = row_empty["updated_at"]
+
+    # 2. Second discard -> 200 and changes nothing
+    r_empty_2 = await client.delete("/api/workouts/d-empty-comp")
+    assert r_empty_2.status_code == 200
+    assert r_empty_2.json() == {"status": "cancelled"}
+    row_empty_after = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == "d-empty-comp")
+    assert row_empty_after["status"] == "cancelled"
+    assert row_empty_after["updated_at"] == first_updated_at
+
+    # 3. Completed with any completed set -> 409, unchanged
+    r_real = await client.delete("/api/workouts/d-real-comp")
+    assert r_real.status_code == 409
+    row_real = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == "d-real-comp")
+    assert row_real["status"] == "completed"
+
+    # 4. Another user's workout -> 404, unchanged
+    r_other = await client.delete("/api/workouts/d-other-user")
+    assert r_other.status_code == 404
+    row_other = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == "d-other-user")
+    assert row_other["status"] == "completed"
+
+    # 5. Running workout -> 200 cancelled
+    r_run = await client.delete("/api/workouts/d-running")
+    assert r_run.status_code == 200
+    row_run = next(r for r in fake_db.tables["workout_sessions"] if r["id"] == "d-running")
+    assert row_run["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_calendar_pages_over_1000_sets_in_month(client, fake_db):
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    fake_db.table("exercises").insert({
+        "id": "ex-p",
+        "user_id": "user-a",
+        "name": "Curl",
+        "name_key": "curl",
+        "muscle_group": "biceps",
+    })
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "p-day-1",
+            "user_id": "user-a",
+            "start_time": "2026-03-01T10:00:00Z",
+            "end_time": "2026-03-01T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-03-01",
+        },
+        {
+            "id": "p-day-10-empty",
+            "user_id": "user-a",
+            "start_time": "2026-03-10T10:00:00Z",
+            "end_time": "2026-03-10T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-10",
+        },
+        {
+            "id": "p-day-15-unticked",
+            "user_id": "user-a",
+            "start_time": "2026-03-15T10:00:00Z",
+            "end_time": "2026-03-15T10:20:00Z",
+            "status": "completed",
+            "local_date": "2026-03-15",
+        },
+        {
+            "id": "p-day-20",
+            "user_id": "user-a",
+            "start_time": "2026-03-20T10:00:00Z",
+            "end_time": "2026-03-20T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-03-20",
+        },
+    ])
+    sets = [
+        {
+            "id": f"set-a-{i:04d}",
+            "user_id": "user-a",
+            "session_id": "p-day-1",
+            "exercise_id": "ex-p",
+            "exercise_name": "Curl",
+            "set_number": i + 1,
+            "reps": 10,
+            "weight_kg": 10.0,
+            "completed": True,
+        }
+        for i in range(1004)
+    ]
+    sets.append({
+        "id": "set-z-0001",
+        "user_id": "user-a",
+        "session_id": "p-day-20",
+        "exercise_id": "ex-p",
+        "exercise_name": "Curl",
+        "set_number": 1,
+        "reps": 10,
+        "weight_kg": 12.0,
+        "completed": True,
+    })
+    sets.append({
+        "id": "set-m-unticked",
+        "user_id": "user-a",
+        "session_id": "p-day-15-unticked",
+        "exercise_id": "ex-p",
+        "exercise_name": "Curl",
+        "set_number": 1,
+        "reps": 10,
+        "weight_kg": 12.0,
+        "completed": False,
+    })
+    fake_db.table("workout_sets_logged").insert(sets)
+
+    res = await client.get("/api/workouts/calendar?month=2026-03")
+    assert res.status_code == 200
+    assert res.json()["dates"] == ["2026-03-01", "2026-03-20"]
