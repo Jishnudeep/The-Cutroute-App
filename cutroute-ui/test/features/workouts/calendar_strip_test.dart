@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/workouts/calendar_strip.dart';
 import '../../test_utils/layout_harness.dart';
 
@@ -90,6 +91,30 @@ void main() {
       expect(tester.getCenter(find.text('1')).dx, inInclusiveRange(0, 360));
       expect(tester.getCenter(find.text('2')).dx, inInclusiveRange(0, 360));
     });
+
+    testWidgets(
+      'shows the workout dot on a workout day and not on a day without a workout',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+
+        await pumpStrip(tester, DateTime(2026, 10, 21));
+
+        Finder dotInside(String label) => find.descendant(
+          of: find.bySemanticsLabel(label),
+          matching: find.byWidgetPredicate((w) {
+            if (w is! Container) return false;
+            final dec = w.decoration;
+            return dec is BoxDecoration &&
+                dec.shape == BoxShape.circle &&
+                dec.color == OrangeColors.accent;
+          }),
+        );
+
+        expect(dotInside('Tuesday 20 October, workout done'), findsOneWidget);
+        expect(dotInside('Wednesday 21 October, no workout'), findsNothing);
+        handle.dispose();
+      },
+    );
 
     for (final size in const [(360.0, 640.0), (390.0, 844.0)]) {
       for (final scale in const [1.0, 1.3, 2.0]) {

@@ -15,6 +15,7 @@ import '../core/widgets/kinetic_card.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/cardio/cardio_providers.dart';
+import '../features/profile/profile_repository.dart';
 import 'steps_sheet.dart';
 
 class CardioTrackingScreen extends ConsumerStatefulWidget {
@@ -103,6 +104,10 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(cardioControllerProvider);
+    final profileAsync = ref.watch(profileProvider);
+    final cardioAddsToBudget = (profileAsync.isLoading || profileAsync.hasError)
+        ? null
+        : profileAsync.value?.cardioAddsToBudget;
 
     return Scaffold(
       appBar: AppBar(
@@ -137,6 +142,7 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
                       const SizedBox(height: 16),
                       _LastSevenDaysSection(
                         state: state,
+                        cardioAddsToBudget: cardioAddsToBudget,
                         onTapDaySteps: (day) =>
                             _openStepsSheet(day.date, existingSteps: day.steps),
                       ),
@@ -248,10 +254,12 @@ class _StepsTodaySection extends StatelessWidget {
 
 class _LastSevenDaysSection extends StatefulWidget {
   final CardioState state;
+  final bool? cardioAddsToBudget;
   final void Function(CardioDaySummary day) onTapDaySteps;
 
   const _LastSevenDaysSection({
     required this.state,
+    required this.cardioAddsToBudget,
     required this.onTapDaySteps,
   });
 
@@ -302,6 +310,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
         ? formatWeekCaloriesCopy(
             caloriesTotal: summary.caloriesBurnedTotal,
             sessionCount: summary.caloriesSessionCount,
+            cardioAddsToBudget: widget.cardioAddsToBudget,
           )
         : null;
 
@@ -438,7 +447,7 @@ class _WeekDayDisplay {
         context,
         OrangeTypography.chartAxis.copyWith(
           color: day.steps != null
-              ? OrangeColors.accent
+              ? OrangeColors.text
               : OrangeColors.textSecondary,
         ),
       ),

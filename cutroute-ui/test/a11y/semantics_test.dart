@@ -782,6 +782,9 @@ void main() {
           height: 1200,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -820,6 +823,9 @@ void main() {
           height: 1400,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );

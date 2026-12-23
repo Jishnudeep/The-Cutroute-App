@@ -476,6 +476,7 @@ void main() {
     ).thenAnswer((_) async => sessions);
     return [
       cardioRepositoryProvider.overrideWithValue(cardioRepo),
+      profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
       cardioClockProvider.overrideWithValue(() => fixedNow),
     ];
   }

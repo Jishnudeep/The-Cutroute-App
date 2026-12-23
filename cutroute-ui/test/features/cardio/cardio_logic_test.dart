@@ -328,12 +328,40 @@ void main() {
         expect(formatWeekStepsSummary(0, 1), '0 steps over 1 day');
         expect(formatWeekStepsSummary(0, 0), 'No steps typed in.');
         expect(
-          formatWeekCaloriesCopy(caloriesTotal: 420, sessionCount: 2),
+          formatWeekCaloriesCopy(
+            caloriesTotal: 420,
+            sessionCount: 2,
+            cardioAddsToBudget: false,
+          ),
           "Calories burned: 420 kcal (from the 2 sessions where you entered them). This doesn't change your food allowance.",
         );
         expect(
-          formatWeekCaloriesCopy(caloriesTotal: 200, sessionCount: 1),
+          formatWeekCaloriesCopy(
+            caloriesTotal: 200,
+            sessionCount: 1,
+            cardioAddsToBudget: false,
+          ),
           "Calories burned: 200 kcal (from the 1 session where you entered them). This doesn't change your food allowance.",
+        );
+        expect(
+          formatWeekCaloriesCopy(
+            caloriesTotal: 420,
+            sessionCount: 2,
+            cardioAddsToBudget: true,
+          ),
+          "Calories burned: 420 kcal (from the 2 sessions where you entered them). They raise that day's calorie budget.",
+        );
+        expect(
+          formatWeekCaloriesCopy(
+            caloriesTotal: 200,
+            sessionCount: 1,
+            cardioAddsToBudget: null,
+          ),
+          'Calories burned: 200 kcal (from the 1 session where you entered them).',
+        );
+        expect(
+          formatWeekCaloriesCopy(caloriesTotal: 420, sessionCount: 2),
+          'Calories burned: 420 kcal (from the 2 sessions where you entered them).',
         );
         expect(
           formatWeekCaloriesCopy(caloriesTotal: 0, sessionCount: 0),
