@@ -690,5 +690,56 @@ void main() {
         );
       },
     );
+
+    testWidgets('photo buttons stay on the same row at 390 wide and 1x text', (
+      tester,
+    ) async {
+      await loadSdkFonts();
+      await pumpAtScale(
+        tester,
+        MealFormScreen(
+          args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+        ),
+        width: 390,
+        height: 844,
+        textScale: 1.0,
+        overrides: [
+          mealRepositoryProvider.overrideWithValue(repo),
+          nutritionClockProvider.overrideWithValue(() => fixedNow),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
+
+      final takeBtn = find.widgetWithText(OutlinedButton, 'Take a photo');
+      final chooseBtn = find.widgetWithText(OutlinedButton, 'Choose a photo');
+      await tester.ensureVisible(takeBtn);
+      await tester.pumpAndSettle();
+
+      final takeRect = tester.getRect(takeBtn);
+      final chooseRect = tester.getRect(chooseBtn);
+      expect(
+        takeRect.top,
+        chooseRect.top,
+        reason: 'Take a photo and Choose a photo must sit on the same row',
+      );
+      expect(takeRect.bottom, chooseRect.bottom);
+      expect(takeRect.right, lessThanOrEqualTo(chooseRect.left));
+
+      // Themed padding must not replace OutlinedButton.icon's own horizontal
+      // padding (16 leading, 24 trailing at 1x); with 24/24 forced, the pair
+      // is 16 dp wider (349.4 dp of 350 under Roboto, wrapping under Inter).
+      for (final finder in [takeBtn, chooseBtn]) {
+        final buttonPadding = tester
+            .widget<Padding>(
+              find.descendant(of: finder, matching: find.byType(Padding)).first,
+            )
+            .padding;
+        expect(
+          buttonPadding,
+          const EdgeInsetsDirectional.fromSTEB(16, 0, 24, 0),
+        );
+      }
+    });
   });
 }

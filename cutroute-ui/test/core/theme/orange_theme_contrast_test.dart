@@ -199,4 +199,187 @@ void main() {
       },
     );
   });
+
+  group('Orange theme button padding', () {
+    Widget buildButtons(double textScale, ThemeData theme) {
+      return MaterialApp(
+        theme: theme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton(
+                key: const Key('tb'),
+                onPressed: () {},
+                child: const Text('Add'),
+              ),
+              TextButton.icon(
+                key: const Key('tbi'),
+                onPressed: () {},
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('Add'),
+              ),
+              ElevatedButton(
+                key: const Key('eb'),
+                onPressed: () {},
+                child: const Text('Add'),
+              ),
+              ElevatedButton.icon(
+                key: const Key('ebi'),
+                onPressed: () {},
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('Add'),
+              ),
+              OutlinedButton(
+                key: const Key('ob'),
+                onPressed: () {},
+                child: const Text('Add exercise'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('obi'),
+                onPressed: () {},
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add exercise'),
+              ),
+              FilledButton(
+                key: const Key('fb'),
+                onPressed: () {},
+                child: const Text('Save'),
+              ),
+              FilledButton.icon(
+                key: const Key('fbi'),
+                onPressed: () {},
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Save'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    ThemeData withoutForegroundBuilder(ThemeData base) {
+      ButtonStyle strip(ButtonStyle? s) => ButtonStyle(
+        foregroundColor: s?.foregroundColor,
+        backgroundColor: s?.backgroundColor,
+        minimumSize: s?.minimumSize,
+        shape: s?.shape,
+        textStyle: s?.textStyle,
+      );
+      return base.copyWith(
+        textButtonTheme: TextButtonThemeData(
+          style: strip(base.textButtonTheme.style),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: strip(base.elevatedButtonTheme.style),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: strip(base.outlinedButtonTheme.style),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: strip(base.filledButtonTheme.style),
+        ),
+      );
+    }
+
+    testWidgets(
+      'matches pre-padding button sizes and horizontal paddings at 1x',
+      (tester) async {
+        final theme = OrangeTheme.data;
+        final baselineTheme = withoutForegroundBuilder(theme);
+        final keys = ['tb', 'tbi', 'eb', 'ebi', 'ob', 'obi', 'fb', 'fbi'];
+
+        await tester.pumpWidget(buildButtons(1.0, baselineTheme));
+        final baselineSizes = <String, Size>{
+          for (final k in keys) k: tester.getSize(find.byKey(Key(k))),
+        };
+        final baselinePaddings = <String, EdgeInsetsGeometry>{
+          for (final k in keys)
+            k: tester
+                .widget<Padding>(
+                  find
+                      .descendant(
+                        of: find.byKey(Key(k)),
+                        matching: find.byType(Padding),
+                      )
+                      .first,
+                )
+                .padding,
+        };
+
+        await tester.pumpWidget(buildButtons(1.0, theme));
+        for (final k in keys) {
+          expect(
+            tester.getSize(find.byKey(Key(k))),
+            baselineSizes[k],
+            reason: 'Button $k size changed at 1x',
+          );
+          final pad = tester
+              .widget<Padding>(
+                find
+                    .descendant(
+                      of: find.byKey(Key(k)),
+                      matching: find.byType(Padding),
+                    )
+                    .first,
+              )
+              .padding;
+          expect(
+            pad,
+            baselinePaddings[k],
+            reason: 'Button $k padding changed at 1x',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'gives wrapped TextButton label >= 8 dp vertical room at 2x text',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OrangeTheme.data,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SizedBox(
+                width: 240,
+                child: TextButton(
+                  onPressed: () {},
+                  child: const Text('Estimate from this description'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final btn = find.byType(TextButton);
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Estimate from this description'),
+        );
+        final btnRect = tester.getRect(btn);
+        final labelRect = tester.getRect(label);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
+      },
+    );
+  });
 }

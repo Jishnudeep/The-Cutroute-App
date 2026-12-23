@@ -240,7 +240,7 @@ class OrangeTheme {
         style: TextButton.styleFrom(
           foregroundColor: OrangeColors.accent,
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          foregroundBuilder: _textButtonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -250,7 +250,7 @@ class OrangeTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -260,7 +260,7 @@ class OrangeTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -273,7 +273,7 @@ class OrangeTheme {
           backgroundColor: OrangeColors.accent,
           foregroundColor: OrangeColors.onAccent,
           minimumSize: const Size(48, 48),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          foregroundBuilder: _buttonVerticalLabelPadding,
           shape: const StadiumBorder(),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
@@ -405,4 +405,35 @@ Future<T?> showOrangeDialog<T>({
     barrierDismissible: barrierDismissible,
     builder: (dialogContext) => OrangeThemeScope(child: builder(dialogContext)),
   );
+}
+
+Widget _buttonVerticalLabelPadding(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) {
+  if (child == null) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: child,
+  );
+}
+
+Widget _textButtonVerticalLabelPadding(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) {
+  if (child == null) return const SizedBox.shrink();
+  // TextButton's default padding already has 8 dp vertical at 1x and lerps
+  // to 0 at 2x; add only the missing portion so 1x height is unchanged.
+  final double effectiveTextScale =
+      MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
+  final double extraVertical = 8.0 * (effectiveTextScale - 1.0).clamp(0.0, 1.0);
+  return extraVertical > 0
+      ? Padding(
+          padding: EdgeInsets.symmetric(vertical: extraVertical),
+          child: child,
+        )
+      : child;
 }
