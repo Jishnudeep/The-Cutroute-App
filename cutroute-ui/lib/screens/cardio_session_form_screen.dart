@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/number_parsing.dart';
 import '../core/utils/uuid.dart';
 import '../core/widgets/confirm_destructive.dart';
@@ -256,18 +255,9 @@ class _CardioSessionFormScreenState
       canPop: _closing || (!_isSaving && !_isDirty),
       onPopInvokedWithResult: (didPop, _) => _onPopInvoked(didPop),
       child: Scaffold(
-        backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.surfaceContainerLow,
           scrolledUnderElevation: 0,
-          elevation: 0,
-          title: Text(
-            'Log a session',
-            style: AppTypography.titleLarge.copyWith(
-              fontWeight: FontWeight.bold,
-              color: AppColors.tertiary,
-            ),
-          ),
+          title: Text('Log a session', style: OrangeTypography.screenTitle),
         ),
         body: SafeArea(
           child: LayoutBuilder(
@@ -288,16 +278,14 @@ class _CardioSessionFormScreenState
                             children: [
                               Text(
                                 'Day: $dayLabel',
-                                style: AppTypography.titleMedium.copyWith(
-                                  color: AppColors.onSurface,
-                                ),
+                                style: OrangeTypography.cardTitle,
                               ),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size(48, 48),
-                                  foregroundColor: AppColors.tertiary,
+                                  foregroundColor: OrangeColors.text,
                                   side: const BorderSide(
-                                    color: AppColors.outline,
+                                    color: OrangeColors.outline,
                                   ),
                                 ),
                                 onPressed: _isSaving ? null : _pickDate,
@@ -312,8 +300,8 @@ class _CardioSessionFormScreenState
                             children: [
                               Text(
                                 'Activity',
-                                style: AppTypography.titleMedium.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                style: OrangeTypography.cardTitle.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -321,7 +309,6 @@ class _CardioSessionFormScreenState
                                 ChoiceTile(
                                   label: type.label,
                                   selected: _activityType == type,
-                                  accentColor: AppColors.tertiary,
                                   onTap: () =>
                                       setState(() => _activityType = type),
                                 ),
@@ -346,8 +333,8 @@ class _CardioSessionFormScreenState
                             children: [
                               Text(
                                 'Intensity',
-                                style: AppTypography.titleMedium.copyWith(
-                                  fontWeight: FontWeight.bold,
+                                style: OrangeTypography.cardTitle.copyWith(
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -356,7 +343,6 @@ class _CardioSessionFormScreenState
                                   label: level.label,
                                   description: level.description,
                                   selected: _intensity == level,
-                                  accentColor: AppColors.tertiary,
                                   onTap: () =>
                                       setState(() => _intensity = level),
                                 ),

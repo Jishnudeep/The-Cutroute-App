@@ -40,14 +40,14 @@ void main() {
       await tester.pumpWidget(createTestWidget());
 
       expect(find.text('No exercises added yet'), findsOneWidget);
-      expect(find.text('Add Exercise'), findsOneWidget);
+      expect(find.text('Add exercise'), findsOneWidget);
     });
 
     testWidgets('has one Save button and says what is missing', (tester) async {
       await tester.pumpWidget(createTestWidget());
 
       expect(find.text('Save'), findsNothing);
-      expect(find.text('Save Routine'), findsOneWidget);
+      expect(find.text('Save routine'), findsOneWidget);
       expect(
         find.text('Add a name and at least one exercise to save.'),
         findsOneWidget,
@@ -68,14 +68,14 @@ void main() {
         );
 
         await tester.pumpWidget(createTestWidget());
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add exercise'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Incline DB Press'));
         await tester.pumpAndSettle();
 
         expect(find.text('No exercises added yet'), findsNothing);
         expect(find.text('Incline DB Press'), findsOneWidget);
-        expect(find.text('Add Exercise'), findsOneWidget);
+        expect(find.text('Add exercise'), findsOneWidget);
       },
     );
 
@@ -95,7 +95,7 @@ void main() {
       await tester.pumpWidget(createTestWidget());
 
       // Tap "Add Exercise"
-      await tester.tap(find.text('Add Exercise').first);
+      await tester.tap(find.text('Add exercise').first);
       await tester.pumpAndSettle();
 
       // Enter search text
@@ -124,7 +124,7 @@ void main() {
         await tester.pumpWidget(createTestWidget());
 
         // Open picker
-        await tester.tap(find.text('Add Exercise').first);
+        await tester.tap(find.text('Add exercise').first);
         await tester.pumpAndSettle();
 
         // Type unknown name
@@ -137,9 +137,9 @@ void main() {
         await tester.pumpAndSettle();
 
         // Confirm button should be disabled initially
-        final confirmBtnFinder = find.widgetWithText(ElevatedButton, 'Confirm');
+        final confirmBtnFinder = find.widgetWithText(FilledButton, 'Confirm');
         if (confirmBtnFinder.evaluate().isNotEmpty) {
-          final btn = tester.widget<ElevatedButton>(confirmBtnFinder);
+          final btn = tester.widget<FilledButton>(confirmBtnFinder);
           expect(btn.onPressed, isNull);
         }
 
@@ -148,7 +148,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Now confirm button is enabled
-        final enabledBtn = tester.widget<ElevatedButton>(confirmBtnFinder);
+        final enabledBtn = tester.widget<FilledButton>(confirmBtnFinder);
         expect(enabledBtn.onPressed, isNotNull);
 
         // Confirm creation
@@ -170,13 +170,13 @@ void main() {
           ).thenThrow(const ApiException(500, 'Failed to load exercises'));
 
           await tester.pumpWidget(createTestWidget());
-          await tester.tap(find.text('Add Exercise').first);
+          await tester.tap(find.text('Add exercise').first);
           await tester.pumpAndSettle();
 
           const serverMsg =
               'Something went wrong on our side. Please try again in a moment.';
           expect(find.text(serverMsg), findsOneWidget);
-          final retryFinder = find.widgetWithText(ElevatedButton, 'Try again');
+          final retryFinder = find.widgetWithText(FilledButton, 'Try again');
           expect(retryFinder, findsOneWidget);
 
           final retrySize = tester.getSize(retryFinder);
@@ -214,7 +214,7 @@ void main() {
         when(() => mockRepo.searchExercises(any())).thenAnswer((_) async => []);
 
         await tester.pumpWidget(createTestWidget());
-        await tester.tap(find.text('Add Exercise').first);
+        await tester.tap(find.text('Add exercise').first);
         await tester.pumpAndSettle();
 
         expect(find.text('No exercises found'), findsOneWidget);
@@ -239,7 +239,7 @@ void main() {
         ).thenThrow(const ApiException(500, 'Could not save exercise'));
 
         await tester.pumpWidget(createTestWidget());
-        await tester.tap(find.text('Add Exercise').first);
+        await tester.tap(find.text('Add exercise').first);
         await tester.pumpAndSettle();
 
         await tester.enterText(find.byType(TextField).last, 'Dragon Flag');
@@ -249,7 +249,7 @@ void main() {
 
         await tester.tap(find.text('Abs'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Confirm'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
         await tester.pumpAndSettle();
 
         const serverMsg =
@@ -316,7 +316,7 @@ void main() {
         expect(tester.widget<KineticButton>(buttonFinder).onPressed, isNull);
 
         // Add exercise -> reason hidden and Save Routine enabled
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add exercise'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Bench Press'));
         await tester.pumpAndSettle();

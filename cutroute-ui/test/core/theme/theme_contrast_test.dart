@@ -259,7 +259,7 @@ void main() {
         );
 
         // Open exercise picker and check search field
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add exercise'));
         await tester.pumpAndSettle();
 
         const searchHint = 'Search or type exercise name...';

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
@@ -6,15 +8,19 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
 import 'package:cutroute/features/cardio/cardio_repository.dart';
+import 'package:cutroute/features/nutrition/meal_image_picker.dart';
+import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/core/utils/consent_store.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/reviews/review_models.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
 import 'package:cutroute/features/reviews/review_repository.dart';
+import 'package:cutroute/features/routines/routine_editor_controller.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
@@ -22,12 +28,16 @@ import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
+import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
 import 'package:cutroute/screens/review_detail_screen.dart';
+import 'package:cutroute/screens/routine_editor_screen.dart';
 import 'package:cutroute/screens/steps_sheet.dart';
 import 'package:cutroute/screens/welcome_screen.dart';
+import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import 'package:cutroute/screens/your_details_screen.dart';
 import 'package:flutter/material.dart';
@@ -47,6 +57,25 @@ class _MockMealRepo extends Mock implements MealRepository {}
 class _MockCardioRepo extends Mock implements CardioRepository {}
 
 class _MockReviewRepo extends Mock implements ReviewRepository {}
+
+class _FixedMealPicker implements MealImagePicker {
+  final PickedMealImage image;
+  _FixedMealPicker(this.image);
+
+  @override
+  Future<PickedMealImage?> pick(MealImageSource source) async => image;
+
+  @override
+  Future<PickedMealImage?> retrieveLost() async => null;
+}
+
+class _SeededRoutineEditorController extends RoutineEditorController {
+  final RoutineDraft _initial;
+  _SeededRoutineEditorController(this._initial);
+
+  @override
+  RoutineDraft build() => _initial;
+}
 
 class _SignedOutAuthRepo implements AuthRepository {
   final TokenStore _store = InMemoryTokenStore();
@@ -555,6 +584,117 @@ void main() {
     ];
   }
 
+  const sampleEstimate = MealEstimate(
+    dishes: [
+      EstimatedDish(
+        name: 'Chicken breast',
+        calories: 320,
+        proteinG: 45,
+        carbsG: 0,
+        fatG: 14,
+      ),
+    ],
+    total: EstimatedTotals(calories: 320, proteinG: 45, carbsG: 0, fatG: 14),
+    confidence: EstimateConfidence.medium,
+    source: MealSource.photo,
+  );
+
+  List<Override> mealFormOverrides({
+    bool consentAccepted = true,
+    List<Meal> recents = const [],
+  }) {
+    final mealRepo = _MockMealRepo();
+    when(
+      () => mealRepo.recent(limit: any(named: 'limit')),
+    ).thenAnswer((_) async => recents);
+    when(
+      () => mealRepo.estimate(
+        text: any(named: 'text'),
+        imageBytes: any(named: 'imageBytes'),
+        mimeType: any(named: 'mimeType'),
+        cancelToken: any(named: 'cancelToken'),
+      ),
+    ).thenAnswer((_) async => sampleEstimate);
+    final picker = _FixedMealPicker(
+      PickedMealImage(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02])),
+    );
+    return [
+      mealRepositoryProvider.overrideWithValue(mealRepo),
+      nutritionClockProvider.overrideWithValue(() => fixedNow),
+      mealImagePickerProvider.overrideWithValue(picker),
+      photoConsentStoreProvider.overrideWithValue(
+        InMemoryPhotoConsentStore(accepted: consentAccepted),
+      ),
+      mealPhotoDraftStoreProvider.overrideWithValue(
+        InMemoryMealPhotoDraftStore(),
+      ),
+    ];
+  }
+
+  List<Override> routineEditorOverrides({
+    List<Routine> routines = const [],
+    List<Exercise> exercises = const [],
+  }) {
+    final routineRepo = _MockRoutineRepo();
+    when(() => routineRepo.list()).thenAnswer((_) async => routines);
+    when(
+      () => routineRepo.searchExercises(any()),
+    ).thenAnswer((_) async => exercises);
+    return [
+      routineRepositoryProvider.overrideWithValue(routineRepo),
+      routineEditorControllerProvider.overrideWith(
+        () => _SeededRoutineEditorController(
+          routines.isEmpty
+              ? const RoutineDraft(name: '')
+              : const RoutineDraft(
+                  name: 'Upper Body',
+                  notes: 'Warm up first.',
+                  exercises: [
+                    RoutineExerciseDraft(
+                      exerciseId: 'ex-1',
+                      name: 'Bench Press',
+                      muscleGroup: MuscleGroup.chest,
+                      sortOrder: 0,
+                      targetSets: 3,
+                      targetRepsMin: 8,
+                      targetRepsMax: 12,
+                      startWeightKg: 60,
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    ];
+  }
+
+  final sampleFinishResult = FinishResult(
+    session: WorkoutSession(
+      id: 'sess-fb',
+      startTime: DateTime.utc(2026, 12, 14, 11, 45),
+      status: 'completed',
+      localDate: '2026-12-14',
+    ),
+    setsLogged: 6,
+    durationMinutes: 40,
+    muscleGroups: const [
+      MuscleGroup.chest,
+      MuscleGroup.shoulders,
+      MuscleGroup.triceps,
+    ],
+  );
+
+  final zeroSetsFinishResult = FinishResult(
+    session: WorkoutSession(
+      id: 'sess-empty',
+      startTime: DateTime.utc(2026, 12, 14, 12),
+      status: 'completed',
+      localDate: '2026-12-14',
+    ),
+    setsLogged: 0,
+    durationMinutes: 5,
+    muscleGroups: const [],
+  );
+
   testWidgets('CutRouteApp provides OrangeTheme.data to screens', (
     tester,
   ) async {
@@ -751,6 +891,175 @@ void main() {
         await tester.tap(find.text('Redo'));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Meal form with recents, estimate, and hint',
+      screen: MealFormScreen(
+        args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+      ),
+      overrides: mealFormOverrides(recents: [sampleMeal]),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Take a photo'));
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+        // Enter calories that mismatch macros to display the advisory hint.
+        await tester.ensureVisible(find.byType(TextField).at(1));
+        await tester.enterText(find.byType(TextField).at(1), '900');
+        await tester.pump(const Duration(milliseconds: 800));
+        await tester.pumpAndSettle();
+        expect(find.text('Estimate'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Meal form AI photo consent dialog',
+      screen: MealFormScreen(
+        args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+      ),
+      overrides: mealFormOverrides(consentAccepted: false),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Take a photo'));
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Photos are sent to Google'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Meal form replace numbers dialog',
+      screen: MealFormScreen(
+        args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+      ),
+      overrides: mealFormOverrides(consentAccepted: true),
+      interact: (tester) async {
+        await tester.ensureVisible(find.byType(TextField).at(1));
+        await tester.enterText(find.byType(TextField).at(1), '500');
+        await tester.ensureVisible(find.text('Take a photo'));
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Replace your numbers with the estimate?'),
+          findsOneWidget,
+        );
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Meal form discard dialog',
+      screen: MealFormScreen(
+        args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+      ),
+      overrides: mealFormOverrides(),
+      interact: (tester) async {
+        await tester.enterText(find.byType(TextField).at(0), 'Oats');
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Routine editor empty',
+      screen: const RoutineEditorScreen(),
+      overrides: routineEditorOverrides(),
+    ),
+    _OrangeLookCase(
+      name: 'Routine editor with exercises',
+      screen: const RoutineEditorScreen(routineId: 'r-1'),
+      overrides: routineEditorOverrides(
+        routines: const [sampleRoutine],
+        exercises: const [
+          Exercise(
+            id: 'ex-1',
+            name: 'Bench Press',
+            muscleGroup: MuscleGroup.chest,
+          ),
+        ],
+      ),
+    ),
+    _OrangeLookCase(
+      name: 'Routine editor exercise picker sheet',
+      screen: const RoutineEditorScreen(),
+      overrides: routineEditorOverrides(
+        exercises: const [
+          Exercise(
+            id: 'ex-1',
+            name: 'Bench Press',
+            muscleGroup: MuscleGroup.chest,
+          ),
+        ],
+      ),
+      interact: (tester) async {
+        await tester.tap(find.textContaining(RegExp(r'Add [Ee]xercise')).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Bench Press'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Routine editor exercise picker custom create',
+      screen: const RoutineEditorScreen(),
+      overrides: routineEditorOverrides(exercises: const []),
+      interact: (tester) async {
+        await tester.tap(find.textContaining(RegExp(r'Add [Ee]xercise')).first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'Cable Fly');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text("Create 'Cable Fly'"));
+        await tester.pumpAndSettle();
+        expect(find.text('Chest'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Routine editor discard dialog',
+      screen: const RoutineEditorScreen(),
+      overrides: routineEditorOverrides(),
+      interact: (tester) async {
+        await tester.enterText(find.byType(TextFormField).first, 'Push');
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Cardio session form',
+      screen: const CardioSessionFormScreen(),
+      overrides: cardioOverrides(steps: const [], sessions: const []),
+    ),
+    _OrangeLookCase(
+      name: 'Cardio session form discard dialog',
+      screen: const CardioSessionFormScreen(),
+      overrides: cardioOverrides(steps: const [], sessions: const []),
+      interact: (tester) async {
+        await tester.tap(find.text('Running'));
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Workout feedback screen',
+      screen: WorkoutFeedbackScreen(finishResult: sampleFinishResult),
+      overrides: [
+        workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepo()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Workout feedback zero sets',
+      screen: WorkoutFeedbackScreen(finishResult: zeroSetsFinishResult),
+      overrides: [
+        workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepo()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Workout feedback discard dialog',
+      screen: WorkoutFeedbackScreen(finishResult: zeroSetsFinishResult),
+      overrides: [
+        workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepo()),
+      ],
+      interact: (tester) async {
+        await tester.tap(find.text('Discard workout'));
+        await tester.pumpAndSettle();
+        expect(find.text('Discard this workout?'), findsOneWidget);
       },
     ),
   ];

@@ -420,31 +420,33 @@ void main() {
 
         final rpe01 = tester.widget<Text>(find.text('01'));
         expect(
-          contrastRatio(rpe01.style!.color!, AppColors.background),
+          contrastRatio(rpe01.style!.color!, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
 
         final dragHint = tester.widget<Text>(find.text('drag or tap'));
         final effectiveDragColor = _compositeOver(
           dragHint.style!.color!,
-          AppColors.background,
+          OrangeColors.background,
         );
         expect(
-          contrastRatio(effectiveDragColor, AppColors.background),
+          contrastRatio(effectiveDragColor, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
 
-        final saveBtn = tester.widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'Save & Begin Recovery'),
+        final saveBtnFinder = find.widgetWithText(
+          FilledButton,
+          'Save & begin recovery',
         );
-        final saveBg = saveBtn.style!.backgroundColor!.resolve({})!;
-        final saveText = tester.widget<Text>(
-          find.text('Save & Begin Recovery'),
-        );
-        expect(
-          contrastRatio(saveText.style!.color!, saveBg),
-          greaterThanOrEqualTo(4.5),
-        );
+        final saveBtn = tester.widget<FilledButton>(saveBtnFinder);
+        final themeStyle = OrangeTheme.data.filledButtonTheme.style!;
+        final saveBg =
+            (saveBtn.style?.backgroundColor ?? themeStyle.backgroundColor)!
+                .resolve({})!;
+        final saveFg =
+            (saveBtn.style?.foregroundColor ?? themeStyle.foregroundColor)!
+                .resolve({})!;
+        expect(contrastRatio(saveFg, saveBg), greaterThanOrEqualTo(4.5));
 
         // Zero-sets Discard workout button
         await tester.pumpWidget(

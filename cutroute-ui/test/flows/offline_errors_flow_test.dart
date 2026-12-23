@@ -205,19 +205,19 @@ void main() {
         );
 
         await tester.enterText(find.byType(TextField).first, 'Push Day');
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add exercise'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Bench Press'));
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Save Routine'));
-        await tester.tap(find.text('Save Routine'));
+        await tester.ensureVisible(find.text('Save routine'));
+        await tester.tap(find.text('Save routine'));
         await tester.pumpAndSettle();
 
         _expectBannerHasReadableContrast(tester, offlineMsg);
 
-        await tester.ensureVisible(find.text('Save Routine'));
-        await tester.tap(find.text('Save Routine'));
+        await tester.ensureVisible(find.text('Save routine'));
+        await tester.tap(find.text('Save routine'));
         await tester.pumpAndSettle();
 
         expect(find.textContaining('[{'), findsNothing);
@@ -246,7 +246,7 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Add Exercise'));
+      await tester.tap(find.text('Add exercise'));
       await tester.pumpAndSettle();
 
       expect(find.text(offlineMsg), findsOneWidget);
@@ -577,8 +577,8 @@ void main() {
         await tester.pumpAndSettle();
 
         final saveBtn = find.widgetWithText(
-          ElevatedButton,
-          'Save & Begin Recovery',
+          FilledButton,
+          'Save & begin recovery',
         );
         await tester.ensureVisible(saveBtn);
         await tester.tap(saveBtn);

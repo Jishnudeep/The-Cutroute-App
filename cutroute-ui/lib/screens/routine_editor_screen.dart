@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/models/muscle_group.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
@@ -108,13 +107,9 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 
   Future<void> _showExercisePicker() async {
-    final selectedExercise = await showModalBottomSheet<Exercise>(
+    final selectedExercise = await showOrangeModalBottomSheet<Exercise>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (context) => const _ExercisePickerSheet(),
     );
 
@@ -204,9 +199,10 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   ) {
     return Scaffold(
       appBar: AppBar(
+        scrolledUnderElevation: 0,
         title: Text(
-          widget.routineId != null ? 'Edit Routine' : 'New Routine',
-          style: AppTypography.titleLarge.copyWith(fontWeight: FontWeight.bold),
+          widget.routineId != null ? 'Edit routine' : 'New routine',
+          style: OrangeTypography.screenTitle,
         ),
       ),
       body: SafeArea(
@@ -220,8 +216,8 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                 const SizedBox(height: 16),
               ],
               KineticInput(
-                label: 'Routine Name',
-                hintText: 'e.g., Upper Body Hypertrophy',
+                label: 'Routine name',
+                hintText: 'e.g., Upper body hypertrophy',
                 controller: _nameController,
                 onChanged: (val) => ref
                     .read(routineEditorControllerProvider.notifier)
@@ -229,7 +225,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
               ),
               const SizedBox(height: 16),
               KineticInput(
-                label: 'Notes (Optional)',
+                label: 'Notes (optional)',
                 hintText: 'e.g., Warm up with band dislocates',
                 controller: _notesController,
                 onChanged: (val) => ref
@@ -246,12 +242,8 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                   runSpacing: 4,
                   children: [
                     Text(
-                      'EXERCISES (${draft.exercises.length})',
-                      style: AppTypography.labelSmall.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.5,
-                      ),
+                      'Exercises (${draft.exercises.length})',
+                      style: OrangeTypography.cardTitle,
                     ),
                     // While the list is empty, the empty state below has the button.
                     if (draft.exercises.isNotEmpty)
@@ -261,7 +253,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                         ),
                         onPressed: _showExercisePicker,
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Add Exercise'),
+                        label: const Text('Add exercise'),
                       ),
                   ],
                 ),
@@ -278,43 +270,39 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.1),
+                          color: OrangeColors.accent.withValues(alpha: 0.14),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.fitness_center_outlined,
-                          color: AppColors.primary,
+                          color: OrangeColors.accent,
                           size: 32,
                         ),
                       ),
                       const SizedBox(height: 16),
                       Text(
                         'No exercises added yet',
-                        style: AppTypography.titleMedium.copyWith(
-                          fontWeight: FontWeight.bold,
+                        style: OrangeTypography.cardTitle.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         'Add your first exercise to build this routine.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
+                        style: OrangeTypography.cardSubtitle,
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 20),
-                      ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: Colors.black,
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: OrangeColors.text,
+                          side: const BorderSide(color: OrangeColors.outline),
                           minimumSize: const Size(48, 48),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                          shape: const StadiumBorder(),
                         ),
                         onPressed: _showExercisePicker,
                         icon: const Icon(Icons.add),
-                        label: const Text('Add Exercise'),
+                        label: const Text('Add exercise'),
                       ),
                     ],
                   ),
@@ -349,14 +337,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                 Text(
                   saveDisabledReason,
                   textAlign: TextAlign.center,
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
+                  style: OrangeTypography.bodyMuted,
                 ),
                 const SizedBox(height: 12),
               ],
               KineticButton(
-                text: _isSaving ? 'Saving...' : 'Save Routine',
+                text: _isSaving ? 'Saving...' : 'Save routine',
                 isLoading: _isSaving,
                 onPressed: saveDisabledReason != null ? null : _handleSave,
               ),
@@ -407,9 +393,9 @@ class _RoutineExerciseItemCard extends StatelessWidget {
             children: [
               Text(
                 '${index + 1}.',
-                style: AppTypography.titleMedium.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
+                style: OrangeTypography.cardTitle.copyWith(
+                  color: OrangeColors.accent,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(width: 8),
@@ -419,16 +405,12 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                   children: [
                     Text(
                       exercise.name ?? 'Exercise',
-                      style: AppTypography.titleMedium.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: OrangeTypography.cardTitle,
                     ),
                     if (exercise.muscleGroup != null)
                       Text(
                         exercise.muscleGroup!.label,
-                        style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
+                        style: OrangeTypography.chartAxis,
                       ),
                   ],
                 ),
@@ -436,7 +418,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
               IconButton(
                 icon: const Icon(
                   Icons.delete_outline,
-                  color: AppColors.error,
+                  color: OrangeColors.error,
                   size: 20,
                 ),
                 tooltip: 'Remove exercise',
@@ -453,7 +435,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
                     child: Center(
                       child: Icon(
                         Icons.drag_handle,
-                        color: AppColors.onSurfaceVariant,
+                        color: OrangeColors.textSecondary,
                       ),
                     ),
                   ),
@@ -482,7 +464,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: _NumberField(
-                  label: 'Min Reps',
+                  label: 'Min reps',
                   accessibleName:
                       'Minimum reps for ${exercise.name ?? 'exercise'}',
                   initialValue: _textFor(
@@ -503,7 +485,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _NumberField(
-                  label: 'Max Reps',
+                  label: 'Max reps',
                   accessibleName:
                       'Maximum reps for ${exercise.name ?? 'exercise'}',
                   initialValue: _textFor(
@@ -565,12 +547,7 @@ class _NumberField extends StatelessWidget {
         // The visible label is read as part of the field (see below), not
         // twice.
         ExcludeSemantics(
-          child: Text(
-            label,
-            style: AppTypography.labelSmall.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
-          ),
+          child: Text(label, style: OrangeTypography.cardSubtitle),
         ),
         const SizedBox(height: 4),
         Semantics(
@@ -590,7 +567,9 @@ class _NumberField extends StatelessWidget {
                     LengthLimitingTextInputFormatter(7),
                   ],
             textAlign: TextAlign.center,
-            style: AppTypography.bodyMedium,
+            style: OrangeTypography.body.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
             decoration: InputDecoration(
               constraints: const BoxConstraints(minHeight: 48),
               errorText: errorText,
@@ -598,40 +577,6 @@ class _NumberField extends StatelessWidget {
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 12,
                 vertical: 12,
-              ),
-              filled: true,
-              fillColor: AppColors.surfaceContainerHighest,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: AppColors.outline,
-                  width: 1,
-                ),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: AppColors.outline,
-                  width: 1,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: AppColors.primary,
-                  width: 1.5,
-                ),
-              ),
-              errorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(
-                  color: AppColors.error,
-                  width: 1.5,
-                ),
-              ),
-              focusedErrorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: const BorderSide(color: AppColors.error, width: 2),
               ),
             ),
             onChanged: onChanged,
@@ -764,17 +709,15 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.onSurfaceVariant.withValues(alpha: 0.3),
+                      color: OrangeColors.divider,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  _isCreatingCustom ? 'Select Muscle Group' : 'Add Exercise',
-                  style: AppTypography.titleLarge.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  _isCreatingCustom ? 'Select muscle group' : 'Add exercise',
+                  style: OrangeTypography.screenTitle.copyWith(fontSize: 20),
                 ),
                 const SizedBox(height: 16),
                 if (!_isCreatingCustom) ...[
@@ -783,32 +726,9 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                     child: TextField(
                       controller: _searchController,
                       autofocus: true,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         hintText: 'Search or type exercise name...',
-                        prefixIcon: const Icon(Icons.search),
-                        filled: true,
-                        fillColor: AppColors.surfaceContainerHigh,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(
-                            color: AppColors.outline,
-                            width: 1,
-                          ),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(
-                            color: AppColors.outline,
-                            width: 1,
-                          ),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(16),
-                          borderSide: const BorderSide(
-                            color: AppColors.primary,
-                            width: 1.5,
-                          ),
-                        ),
+                        prefixIcon: Icon(Icons.search),
                       ),
                       onChanged: (val) => _performSearch(val),
                     ),
@@ -816,7 +736,11 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                   const SizedBox(height: 16),
                   Expanded(
                     child: _isLoading
-                        ? const Center(child: CircularProgressIndicator())
+                        ? const Center(
+                            child: CircularProgressIndicator(
+                              color: OrangeColors.accent,
+                            ),
+                          )
                         : _searchError != null
                         ? Center(
                             child: SingleChildScrollView(
@@ -830,18 +754,15 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                         liveRegion: true,
                                         child: Text(
                                           _searchError!,
-                                          style: AppTypography.bodyMedium
-                                              .copyWith(color: AppColors.error),
+                                          style: OrangeTypography.bodyMuted
+                                              .copyWith(
+                                                color: OrangeColors.error,
+                                              ),
                                           textAlign: TextAlign.center,
                                         ),
                                       ),
                                       const SizedBox(height: 16),
-                                      ElevatedButton(
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: AppColors.primary,
-                                          foregroundColor: Colors.black,
-                                          minimumSize: const Size(48, 48),
-                                        ),
+                                      FilledButton(
                                         onPressed: () => _performSearch(
                                           _searchController.text,
                                         ),
@@ -857,9 +778,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                         ? Center(
                             child: Text(
                               'No exercises found',
-                              style: AppTypography.bodyMedium.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                              ),
+                              style: OrangeTypography.bodyMuted,
                               textAlign: TextAlign.center,
                             ),
                           )
@@ -871,14 +790,14 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   leading: Container(
                                     padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
-                                      color: AppColors.primary.withValues(
-                                        alpha: 0.1,
+                                      color: OrangeColors.accent.withValues(
+                                        alpha: 0.14,
                                       ),
                                       shape: BoxShape.circle,
                                     ),
                                     child: const Icon(
                                       Icons.add,
-                                      color: AppColors.primary,
+                                      color: OrangeColors.accent,
                                     ),
                                   ),
                                   title: Text("Create '$query'"),
@@ -900,9 +819,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   ),
                                   child: Text(
                                     'No matching exercises found',
-                                    style: AppTypography.bodyMedium.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
+                                    style: OrangeTypography.bodyMuted,
                                     textAlign: TextAlign.center,
                                   ),
                                 ),
@@ -911,13 +828,13 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   leading: Container(
                                     padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
-                                      color: AppColors.surfaceContainerHighest,
+                                      color: OrangeColors.raised,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: const Icon(
                                       Icons.fitness_center,
                                       size: 20,
-                                      color: AppColors.primary,
+                                      color: OrangeColors.accent,
                                     ),
                                   ),
                                   title: Text(exercise.name),
@@ -944,7 +861,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                         children: [
                           Text(
                             "Choose target muscle group for '$query':",
-                            style: AppTypography.bodyMedium,
+                            style: OrangeTypography.bodyMuted,
                           ),
                           const SizedBox(height: 16),
                           Wrap(
@@ -955,12 +872,21 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                               return ChoiceChip(
                                 label: Text(group.label),
                                 selected: isSelected,
-                                selectedColor: AppColors.primary,
-                                checkmarkColor: AppColors.onPrimary,
-                                labelStyle: AppTypography.labelLarge.copyWith(
+                                selectedColor: OrangeColors.accent,
+                                backgroundColor: OrangeColors.raised,
+                                checkmarkColor: OrangeColors.onAccent,
+                                side: BorderSide(
                                   color: isSelected
-                                      ? AppColors.onPrimary
-                                      : AppColors.onSurfaceVariant,
+                                      ? OrangeColors.accent
+                                      : OrangeColors.outline,
+                                ),
+                                labelStyle: OrangeTypography.chip.copyWith(
+                                  color: isSelected
+                                      ? OrangeColors.onAccent
+                                      : OrangeColors.text,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
                                 ),
                                 onSelected: (selected) {
                                   setState(() {
@@ -986,6 +912,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                         TextButton(
                           style: TextButton.styleFrom(
                             minimumSize: const Size(48, 48),
+                            foregroundColor: OrangeColors.textSecondary,
                           ),
                           onPressed: () {
                             setState(() {
@@ -995,12 +922,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                           },
                           child: const Text('Back'),
                         ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.black,
-                            minimumSize: const Size(48, 48),
-                          ),
+                        FilledButton(
                           onPressed: _selectedGroup == null || _isLoading
                               ? null
                               : () => _createAndReturnExercise(query),
@@ -1010,6 +932,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   height: 16,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
+                                    color: OrangeColors.onAccent,
                                   ),
                                 )
                               : const Text('Confirm'),

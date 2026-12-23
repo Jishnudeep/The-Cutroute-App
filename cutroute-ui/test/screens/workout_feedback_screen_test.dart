@@ -93,8 +93,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final saveButton = find.widgetWithText(
-        ElevatedButton,
-        'Save & Begin Recovery',
+        FilledButton,
+        'Save & begin recovery',
       );
       expect(saveButton, findsOneWidget);
       await tester.ensureVisible(saveButton);
@@ -134,8 +134,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final saveButton = find.widgetWithText(
-        ElevatedButton,
-        'Save & Begin Recovery',
+        FilledButton,
+        'Save & begin recovery',
       );
       await tester.ensureVisible(saveButton);
       await tester.tap(saveButton);
@@ -231,7 +231,7 @@ void main() {
 
         expect(find.text('No sets logged'), findsOneWidget);
         expect(find.text('Discard workout'), findsOneWidget);
-        expect(find.text('Save & Begin Recovery'), findsNothing);
+        expect(find.text('Save & begin recovery'), findsNothing);
       },
     );
   });

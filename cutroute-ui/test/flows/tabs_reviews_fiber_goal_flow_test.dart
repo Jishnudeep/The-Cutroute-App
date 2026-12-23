@@ -804,7 +804,7 @@ void main() {
 
         // Invalid: 0
         await tester.enterText(find.byType(TextField), '0');
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
         await tester.pumpAndSettle();
         expect(
           find.text('Enter a step goal from 1 to 100,000.'),
@@ -815,7 +815,7 @@ void main() {
         // Server failure keeps dialog open with typed value
         backend.failProfileUpdate = true;
         await tester.enterText(find.byType(TextField), '12,000');
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
         expect(find.text('12,000'), findsOneWidget);
@@ -823,7 +823,7 @@ void main() {
         // Save succeeds -> sends only step_goal, never calls calculate-plan
         backend.failProfileUpdate = false;
         backend.profileUpdateBodies.clear();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
         expect(backend.profileUpdateBodies, [
@@ -901,7 +901,7 @@ void main() {
         expect(field.controller?.text, '10000');
 
         await tester.enterText(fieldFinder, '${field.controller!.text}0');
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
         await tester.pumpAndSettle();
 
         expect(find.byType(AlertDialog), findsNothing);

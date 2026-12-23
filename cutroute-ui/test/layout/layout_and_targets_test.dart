@@ -496,7 +496,7 @@ void main() {
           }
 
           // Labels not clipped
-          for (final label in ['Sets', 'Min Reps', 'Max Reps', 'Start (kg)']) {
+          for (final label in ['Sets', 'Min reps', 'Max reps', 'Start (kg)']) {
             final labelFinder = find.text(label).first;
             final paragraph = tester.renderObject<RenderParagraph>(labelFinder);
             expect(paragraph.didExceedMaxLines, isFalse);
@@ -518,9 +518,9 @@ void main() {
           await tester.pumpAndSettle();
 
           // At large text the empty-state button sits below the fold.
-          await tester.ensureVisible(find.text('Add Exercise').first);
+          await tester.ensureVisible(find.text('Add exercise').first);
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Add Exercise').first);
+          await tester.tap(find.text('Add exercise').first);
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
 
@@ -544,7 +544,7 @@ void main() {
           );
           expectFullyInViewport(
             tester,
-            find.widgetWithText(ElevatedButton, 'Confirm'),
+            find.widgetWithText(FilledButton, 'Confirm'),
           );
         },
       );
@@ -909,6 +909,41 @@ void main() {
         );
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
+      });
+    }
+
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('large numbers and primary action reachable at ${scale}x', (
+        tester,
+      ) async {
+        final bigResult = FinishResult(
+          session: WorkoutSession(
+            id: 'sess-big',
+            startTime: DateTime.now().subtract(const Duration(minutes: 999)),
+            status: 'completed',
+            localDate: '2026-12-12',
+          ),
+          setsLogged: 99,
+          durationMinutes: 999,
+          muscleGroups: MuscleGroup.values.take(6).toList(),
+        );
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: bigResult),
+          textScale: scale,
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+        final saveBtn = find.widgetWithText(
+          FilledButton,
+          'Save & begin recovery',
+        );
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        expectMinTapTarget(tester, saveBtn, 48);
       });
     }
 

@@ -259,11 +259,11 @@ void main() {
       );
       expect(
         _labelOf(tester, find.byType(TextField).at(0)),
-        contains('Routine Name'),
+        contains('Routine name'),
       );
       expect(_labelOf(tester, find.byType(TextField).at(1)), contains('Notes'));
 
-      await tester.tap(find.text('Add Exercise'));
+      await tester.tap(find.text('Add exercise'));
       await tester.pumpAndSettle();
       expect(
         _labelOf(tester, find.byType(TextField).last),

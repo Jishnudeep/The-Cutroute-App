@@ -128,7 +128,7 @@ void main() {
         await tester.tap(editBtn);
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
-        expectMinTapTarget(tester, find.widgetWithText(ElevatedButton, 'Save'));
+        expectMinTapTarget(tester, find.widgetWithText(FilledButton, 'Save'));
         expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Cancel'));
         expectMinTapTarget(
           tester,

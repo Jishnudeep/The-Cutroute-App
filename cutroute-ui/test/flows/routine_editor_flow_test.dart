@@ -85,7 +85,7 @@ void main() {
   }
 
   Future<void> addBenchPress(WidgetTester tester) async {
-    await tester.tap(find.text('Add Exercise').first);
+    await tester.tap(find.text('Add exercise').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bench Press'));
     await tester.pumpAndSettle();
@@ -118,7 +118,7 @@ void main() {
         await openNewRoutine(tester);
         await tester.enterText(nameField(), 'Push Day');
         await addBenchPress(tester);
-        await tester.tap(find.text('Save Routine'));
+        await tester.tap(find.text('Save routine'));
         await tester.pumpAndSettle();
 
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
@@ -143,7 +143,7 @@ void main() {
       await tester.enterText(nameField(), 'Push Day');
       await addBenchPress(tester);
 
-      await tester.tap(find.text('Save Routine'));
+      await tester.tap(find.text('Save routine'));
       await tester.pump();
       await tester.tap(find.byType(KineticButton), warnIfMissed: false);
       await tester.pump();
@@ -181,7 +181,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(RoutineEditorScreen), findsOneWidget);
-      expect(find.text('Edit Routine'), findsOneWidget);
+      expect(find.text('Edit routine'), findsOneWidget);
       expect(textOf(tester, nameField()), 'Push A');
       expect(find.text('Bench Press'), findsOneWidget);
       expect(textOf(tester, numberField(0)), '4');
@@ -190,7 +190,7 @@ void main() {
       await tester.enterText(nameField(), 'Push B');
       await tester.enterText(numberField(0), '5');
       await tester.pump();
-      await tester.tap(find.text('Save Routine'));
+      await tester.tap(find.text('Save routine'));
       await tester.pumpAndSettle();
 
       expect(backend.createBodies, isEmpty);
@@ -398,7 +398,7 @@ void main() {
       await tester.pump();
       expect(find.textContaining('Use 0 to 1000'), findsNothing);
 
-      await tester.tap(find.text('Save Routine'));
+      await tester.tap(find.text('Save routine'));
       await tester.pumpAndSettle();
 
       final sent = backend.createBodies.single['exercises'] as List;
@@ -425,7 +425,7 @@ void main() {
       await openWithExercise(tester);
       await tester.enterText(numberField(0), '25');
       await tester.pump();
-      await tester.tap(find.text('Add Exercise').first);
+      await tester.tap(find.text('Add exercise').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Squat'));
       await tester.pumpAndSettle();
@@ -440,7 +440,7 @@ void main() {
       await openWithExercise(tester);
       backend.failRoutineSaveWith422 = true;
 
-      await tester.tap(find.text('Save Routine'));
+      await tester.tap(find.text('Save routine'));
       await tester.pumpAndSettle();
 
       expect(
