@@ -188,13 +188,31 @@ void main() {
       final backend = FakeBackend([_user(cardioAddsToBudget: false)]);
       await _pumpApp(tester, backend, today: today);
 
-      // Initially OFF: budget is 2,100
+      // Initially OFF on both Today and Nutrition: budget is 2,100
       expect(find.text('kcal left of 2,100'), findsOneWidget);
       expect(find.text('includes 140\u00A0kcal from cardio'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Nutrition'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+      expect(find.textContaining('2,100'), findsWidgets);
+      expect(find.textContaining('140 kcal from cardio'), findsNothing);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(BottomNavigationBar),
+          matching: find.text('Today'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-      // Turn ON in Profile
+      // Turn ON in Profile (Today stays mounted offstage beneath Profile).
       await tester.tap(find.byTooltip('Profile'));
       await tester.pumpAndSettle();
+      expect(find.byType(TodayScreen, skipOffstage: false), findsOneWidget);
       await tester.tap(find.byKey(const Key('cardio-budget-switch')));
       await tester.pumpAndSettle();
       expect(backend.profileUpdateBodies.last, {'cardio_adds_to_budget': true});

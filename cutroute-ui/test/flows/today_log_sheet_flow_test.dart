@@ -377,8 +377,11 @@ void main() {
 
       // Double tap + opens only one sheet
       final fab = find.byKey(const Key('today-log-fab'));
-      await tester.tap(fab);
-      await tester.tap(fab, warnIfMissed: false);
+      final fabInkWell = tester.widget<InkWell>(
+        find.descendant(of: fab, matching: find.byType(InkWell)),
+      );
+      fabInkWell.onTap!();
+      fabInkWell.onTap!();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('today-log-sheet')), findsOneWidget);
       expect(find.text('No weigh-in yet'), findsOneWidget);
@@ -410,6 +413,89 @@ void main() {
 
       // Dismiss active session via back/leave so we check Weight & Cardio
       // Wait: back without sets still asks; just pump a fresh tree for no-routines + cardio date.
+    },
+  );
+
+  testWidgets(
+    'past day + sheet saves weight, saves meal, and prefills steps for that day',
+    (tester) async {
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: _profile(weightKg: 82.4),
+        routines: [_routine()],
+        steps: [
+          {
+            'id': 'st-today',
+            'user_id': 'a@test.com',
+            'step_count': 6240,
+            'date': '2026-12-23',
+          },
+          {
+            'id': 'st-yday',
+            'user_id': 'a@test.com',
+            'step_count': 9100,
+            'date': '2026-12-22',
+          },
+        ],
+      );
+      final backend = FakeBackend([user]);
+      await _pumpToday(
+        tester,
+        backend,
+        clock: () => DateTime(2026, 12, 23, 14, 0),
+        size: const Size(390, 1200),
+      );
+
+      // Navigate to yesterday (2026-12-22)
+      await tester.tap(find.byTooltip('Previous day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Yesterday'), findsOneWidget);
+
+      // Past weight carries yesterday's date.
+      await tester.tap(find.byKey(const Key('today-log-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-sheet-row-weight')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LogWeightSheet), findsOneWidget);
+      await tester.tap(find.byKey(const Key('log-weight-save-button')));
+      await tester.pumpAndSettle();
+      expect(backend.weightLogBodies.last['date'], '2026-12-22');
+      // Dismiss any save snackbar so it does not cover Save meal below.
+      ScaffoldMessenger.of(
+        tester.element(find.byType(TodayScreen)),
+      ).hideCurrentSnackBar();
+      await tester.pumpAndSettle();
+
+      // Past meal opens form for yesterday and saves with yesterday's date.
+      await tester.tap(find.byKey(const Key('today-log-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-sheet-row-meal')));
+      await tester.pumpAndSettle();
+      expect(find.byType(MealFormScreen), findsOneWidget);
+      final mealForm = tester.widget<MealFormScreen>(
+        find.byType(MealFormScreen),
+      );
+      expect(mealForm.args.mode, MealFormMode.add);
+      expect(mealForm.args.date, DateTime(2026, 12, 22));
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'Yesterday oats');
+      await tester.enterText(fields.at(1), '400');
+      await tester.enterText(fields.at(2), '25');
+      await tester.enterText(fields.at(3), '50');
+      await tester.enterText(fields.at(4), '10');
+      await tester.tap(find.text('Save meal'));
+      await tester.pumpAndSettle();
+      expect(backend.mealCreateBodies.last['date'], '2026-12-22');
+
+      // Past steps prefills yesterday's count (9100), not today's (6240).
+      await tester.tap(find.byKey(const Key('today-log-fab')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('log-sheet-row-steps')));
+      await tester.pumpAndSettle();
+      expect(find.byType(StepsSheet), findsOneWidget);
+      final stepsField = tester.widget<TextField>(find.byType(TextField).last);
+      expect(stepsField.controller?.text, '9100');
     },
   );
 
