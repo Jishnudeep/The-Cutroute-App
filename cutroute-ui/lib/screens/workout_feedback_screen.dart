@@ -519,17 +519,28 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                                     mainAxisSize: MainAxisSize.min,
                                     mainAxisAlignment: MainAxisAlignment.end,
                                     children: [
-                                      Text(
-                                        level.toString().padLeft(2, '0'),
-                                        style: OrangeTypography.chartAxis
-                                            .copyWith(
-                                              fontWeight: isSelected
-                                                  ? FontWeight.w700
-                                                  : FontWeight.w400,
-                                              color: isSelected
-                                                  ? OrangeColors.accent
-                                                  : OrangeColors.textSecondary,
-                                            ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            level.toString().padLeft(2, '0'),
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            style: OrangeTypography.chartAxis
+                                                .copyWith(
+                                                  fontWeight: isSelected
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w400,
+                                                  color: isSelected
+                                                      ? OrangeColors.accent
+                                                      : OrangeColors
+                                                            .textSecondary,
+                                                ),
+                                          ),
+                                        ),
                                       ),
                                       const SizedBox(height: 6),
                                       Container(
@@ -650,7 +661,6 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                         Flexible(
                           child: Text(
                             _isSaving ? 'Saving...' : 'Save & begin recovery',
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 8),

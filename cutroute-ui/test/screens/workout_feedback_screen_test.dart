@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -8,6 +9,7 @@ import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
+import '../test_utils/layout_harness.dart';
 
 class MockWorkoutRepository extends Mock implements WorkoutRepository {}
 
@@ -232,6 +234,91 @@ void main() {
         expect(find.text('No sets logged'), findsOneWidget);
         expect(find.text('Discard workout'), findsOneWidget);
         expect(find.text('Save & begin recovery'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'scale numerals stay single-line and separated at 360 wide 2x text and keep 12 sp at 1x',
+      (tester) async {
+        final ladderFinder = find.byKey(const Key('rpe-ladder'));
+
+        // At 1x every numeral keeps 12 sp without being scaled down.
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: testFinishResult),
+          width: 360,
+          height: 640,
+          textScale: 1.0,
+          overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(ladderFinder);
+        await tester.pumpAndSettle();
+
+        for (var level = 1; level <= 10; level++) {
+          final numFinder = find.descendant(
+            of: ladderFinder,
+            matching: find.text(level.toString().padLeft(2, '0')),
+          );
+          expect(numFinder, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(numFinder);
+          expect(paragraph.text.style?.fontSize, 12.0);
+          final renderedHeight = tester.getSize(numFinder).height;
+          expect(
+            renderedHeight,
+            closeTo(paragraph.size.height, 0.5),
+            reason: 'Level $level numeral must not scale down at 1x',
+          );
+        }
+
+        // At 2x (Ahem is wider than real fonts, matching Inter's tight slots)
+        // each numeral must stay on one line with space between neighbours.
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: testFinishResult),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+        await tester.ensureVisible(ladderFinder);
+        await tester.pumpAndSettle();
+
+        final rects = <Rect>[];
+        for (var level = 1; level <= 10; level++) {
+          final label = level.toString().padLeft(2, '0');
+          final numFinder = find.descendant(
+            of: ladderFinder,
+            matching: find.text(label),
+          );
+          expect(numFinder, findsOneWidget);
+          final paragraph = tester.renderObject<RenderParagraph>(numFinder);
+          final lineTops = paragraph
+              .getBoxesForSelection(
+                TextSelection(baseOffset: 0, extentOffset: label.length),
+              )
+              .map((b) => b.top.round())
+              .toSet();
+          expect(
+            lineTops.length,
+            1,
+            reason: 'Ladder numeral $label must stay on one line at 2x',
+          );
+          expect(paragraph.didExceedMaxLines, isFalse);
+          rects.add(tester.getRect(numFinder));
+        }
+
+        for (var i = 0; i < rects.length - 1; i++) {
+          final gap = rects[i + 1].left - rects[i].right;
+          expect(
+            gap,
+            greaterThanOrEqualTo(4.0),
+            reason:
+                'Ladder numerals ${i + 1} and ${i + 2} are too close or touching (gap: $gap)',
+          );
+        }
       },
     );
   });

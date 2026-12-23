@@ -948,6 +948,47 @@ void main() {
     }
 
     testWidgets(
+      'save button label wraps without truncation at 360 wide and 2x text',
+      (tester) async {
+        await loadSdkFonts();
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: finishResult),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final saveBtn = find.widgetWithText(
+          FilledButton,
+          'Save & begin recovery',
+        );
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+
+        final labelFinder = find.descendant(
+          of: saveBtn,
+          matching: find.text('Save & begin recovery'),
+        );
+        expect(labelFinder, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(labelFinder);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
+        expect(paragraph.overflow, isNot(TextOverflow.fade));
+
+        final btnRect = tester.getRect(saveBtn);
+        final labelRect = tester.getRect(labelFinder);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
+      },
+    );
+
+    testWidgets(
       'headline scales with system text; ladder >= 48 dp supports tap and horizontal drag',
       (tester) async {
         await pumpAtScale(

@@ -240,6 +240,7 @@ class OrangeTheme {
         style: TextButton.styleFrom(
           foregroundColor: OrangeColors.accent,
           minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -249,6 +250,7 @@ class OrangeTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -258,6 +260,7 @@ class OrangeTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -270,6 +273,7 @@ class OrangeTheme {
           backgroundColor: OrangeColors.accent,
           foregroundColor: OrangeColors.onAccent,
           minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
           shape: const StadiumBorder(),
           textStyle: GoogleFonts.inter(
             fontSize: 15,

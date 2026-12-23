@@ -913,8 +913,15 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                               children: [
                                 for (final recent in _recents)
                                   ActionChip(
-                                    label: Text(
-                                      '${recent.name} (${formatCommaInt(recent.calories)} kcal)',
+                                    label: Builder(
+                                      builder: (chipContext) => DefaultTextStyle(
+                                        style: DefaultTextStyle.of(
+                                          chipContext,
+                                        ).style,
+                                        child: Text(
+                                          '${recent.name} (${formatCommaInt(recent.calories)} kcal)',
+                                        ),
+                                      ),
                                     ),
                                     backgroundColor: OrangeColors.card,
                                     side: const BorderSide(
