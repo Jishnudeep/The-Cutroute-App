@@ -190,7 +190,9 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/cardio/session',
-    builder: (context, state) => const CardioSessionFormScreen(),
+    builder: (context, state) => CardioSessionFormScreen(
+      initialDate: state.extra is DateTime ? state.extra as DateTime : null,
+    ),
   ),
   GoRoute(
     path: '/ai-reviews',

@@ -20,7 +20,9 @@ import '../features/cardio/cardio_validation.dart';
 import '../features/profile/onboarding_widgets.dart';
 
 class CardioSessionFormScreen extends ConsumerStatefulWidget {
-  const CardioSessionFormScreen({super.key});
+  final DateTime? initialDate;
+
+  const CardioSessionFormScreen({super.key, this.initialDate});
 
   @override
   ConsumerState<CardioSessionFormScreen> createState() =>
@@ -30,7 +32,9 @@ class CardioSessionFormScreen extends ConsumerStatefulWidget {
 class _CardioSessionFormScreenState
     extends ConsumerState<CardioSessionFormScreen> {
   String _draftId = generateUuidV4();
-  late final DateTime _initialDate = stripTime(ref.read(cardioClockProvider)());
+  late final DateTime _initialDate = stripTime(
+    widget.initialDate ?? ref.read(cardioClockProvider)(),
+  );
   late DateTime _selectedDate = _initialDate;
 
   CardioType? _activityType;

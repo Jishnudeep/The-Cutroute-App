@@ -7,6 +7,7 @@ import '../core/api/api_exception.dart';
 import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
+import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/nutrition/nutrition_logic.dart';
 import '../features/nutrition/nutrition_models.dart';
@@ -25,6 +26,7 @@ import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_orange_widgets.dart';
+import '../features/workouts/workout_progress_providers.dart';
 import '../features/workouts/workout_start_flow.dart';
 import 'log_weight_sheet.dart';
 import 'steps_sheet.dart';
@@ -49,6 +51,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   bool _openingRoutineEditor = false;
   bool _openingWeightSheet = false;
   bool _openingStepsSheet = false;
+  bool _openingCardioForm = false;
+  bool _openingLogSheet = false;
   bool _isStartingWorkout = false;
 
   @override
@@ -337,22 +341,104 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     }
   }
 
-  Future<void> _openStepsSheet(DateTime today, int? currentSteps) async {
+  Future<void> _openStepsSheet({
+    required DateTime day,
+    required DateTime today,
+    required int? currentSteps,
+    bool followClock = false,
+    bool fetchInitialIfMissing = false,
+  }) async {
     if (_openingStepsSheet) return;
     _openingStepsSheet = true;
     try {
       final saved = await showStepsSheet(
         context,
-        day: today,
+        day: day,
         today: today,
         initialSteps: currentSteps,
         orangeTheme: true,
+        followClock: followClock,
+        fetchInitialIfMissing: fetchInitialIfMissing,
       );
       if (saved && mounted) {
         ref.invalidate(todayStepsProvider);
       }
     } finally {
       _openingStepsSheet = false;
+    }
+  }
+
+  Future<void> _openCardioForm(DateTime day) async {
+    if (_openingCardioForm) return;
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    _openingCardioForm = true;
+    try {
+      await router.push('/cardio/session', extra: day);
+      if (!mounted) return;
+      ref.invalidate(todayCardioSessionsProvider);
+      ref.invalidate(todaySummaryProvider);
+      ref.invalidate(progressCardioHistoryProvider);
+    } finally {
+      _openingCardioForm = false;
+    }
+  }
+
+  Future<void> _openLogSheet() async {
+    if (_openingLogSheet) return;
+    _openingLogSheet = true;
+    try {
+      final action = await showOrangeModalBottomSheet<_LogSheetAction>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        builder: (_) => const _TodayLogSheet(),
+      );
+      if (!mounted || action == null) return;
+      final dateState = ref.read(selectedTodayDateProvider);
+      final today = dateState.today;
+      final selectedDay = dateState.selectedDay;
+      final isToday = selectedDay == today;
+      switch (action.kind) {
+        case _LogSheetActionKind.meal:
+          await _openMealForm(
+            MealFormArgs(mode: MealFormMode.add, date: selectedDay),
+          );
+        case _LogSheetActionKind.weight:
+          await _openWeightSheet(isToday ? null : selectedDay);
+        case _LogSheetActionKind.workout:
+          final workout = action.workout;
+          if (workout == null) return;
+          switch (workout.kind) {
+            case TodayWorkoutNextKind.resume:
+              if (workout.activeSession != null) {
+                await _resumeWorkout(workout.activeSession!);
+              }
+            case TodayWorkoutNextKind.start:
+              if (workout.routine != null) {
+                await _startRoutine(workout.routine!);
+              }
+            case TodayWorkoutNextKind.buildRoutine:
+              await _openBuildRoutine();
+          }
+        case _LogSheetActionKind.cardio:
+          await _openCardioForm(selectedDay);
+        case _LogSheetActionKind.steps:
+          final stepsAsync = ref.read(todayStepsProvider);
+          final loadedSteps = stepsAsync.asData?.value;
+          final currentSteps = loadedSteps != null
+              ? stepsForDay(loadedSteps, stripTime(selectedDay))
+              : null;
+          await _openStepsSheet(
+            day: selectedDay,
+            today: today,
+            currentSteps: currentSteps,
+            followClock: isToday,
+            fetchInitialIfMissing: !isToday && loadedSteps == null,
+          );
+      }
+    } finally {
+      _openingLogSheet = false;
     }
   }
 
@@ -461,7 +547,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             onRefresh: _onRefresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 32),
+              padding: const EdgeInsets.only(bottom: 96),
               children: [
                 const SizedBox(height: 12),
                 _TodayHeader(
@@ -554,7 +640,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                         presetMealType: mealType,
                       ),
                     ),
-                    onAddSteps: (steps) => _openStepsSheet(today, steps),
+                    onAddSteps: (steps) => _openStepsSheet(
+                      day: today,
+                      today: today,
+                      currentSteps: steps,
+                      followClock: true,
+                    ),
                     onOpenReviews: _openReviews,
                     onRetryWeight: () => ref.invalidate(weightHistoryProvider),
                     onRetryRoutines: () => ref
@@ -664,6 +755,36 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             ),
           ),
         ),
+        floatingActionButton: Semantics(
+          key: const Key('today-log-fab'),
+          button: true,
+          label: 'Log',
+          excludeSemantics: true,
+          child: SizedBox(
+            width: 56,
+            height: 56,
+            child: Tooltip(
+              message: 'Log',
+              child: Material(
+                color: OrangeColors.text,
+                elevation: 4,
+                shadowColor: Colors.black.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: _openLogSheet,
+                  child: const Center(
+                    child: Icon(
+                      Icons.add,
+                      size: 28,
+                      color: OrangeColors.onAccent,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
         bottomNavigationBar: const KineticBottomNav(
           currentIndex: 0,
           orangeStyle: true,
@@ -678,6 +799,251 @@ class _SourceError {
   final VoidCallback onRetry;
 
   const _SourceError({required this.message, required this.onRetry});
+}
+
+enum _LogSheetActionKind { meal, weight, workout, cardio, steps }
+
+class _LogSheetAction {
+  final _LogSheetActionKind kind;
+  final TodayWorkoutNextData? workout;
+
+  const _LogSheetAction(this.kind, {this.workout});
+}
+
+class _TodayLogSheet extends ConsumerStatefulWidget {
+  const _TodayLogSheet();
+
+  @override
+  ConsumerState<_TodayLogSheet> createState() => _TodayLogSheetState();
+}
+
+class _TodayLogSheetState extends ConsumerState<_TodayLogSheet> {
+  bool _picked = false;
+
+  void _pick(_LogSheetAction action) {
+    if (_picked) return;
+    _picked = true;
+    Navigator.of(context).pop(action);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dateState = ref.watch(selectedTodayDateProvider);
+    final today = dateState.today;
+    final selectedDay = dateState.selectedDay;
+    final isToday = selectedDay == today;
+
+    final weightHistoryAsync = ref.watch(weightHistoryProvider);
+    final latestWeightAsync = ref.watch(latestWeightLogProvider);
+    final routinesAsync = ref.watch(routineListControllerProvider);
+    final activeSessionAsync = ref.watch(activeWorkoutSessionProvider);
+    final workoutsHistoryAsync = ref.watch(recoveryHistoryProvider);
+    final stepsAsync = ref.watch(todayStepsProvider);
+
+    final weightSubtitle = formatLogSheetWeightSubtitle(
+      today: today,
+      isLoading:
+          !weightHistoryAsync.hasValue &&
+          !latestWeightAsync.hasValue &&
+          (weightHistoryAsync.isLoading || latestWeightAsync.isLoading),
+      hasError:
+          (weightHistoryAsync.hasError || latestWeightAsync.hasError) &&
+          !weightHistoryAsync.hasValue &&
+          !latestWeightAsync.hasValue,
+      history: weightHistoryAsync.asData?.value,
+      latest: latestWeightAsync.asData?.value,
+    );
+
+    final stepsSubtitle = formatLogSheetStepsSubtitle(
+      isToday: isToday,
+      selectedDay: selectedDay,
+      isLoading: stepsAsync.isLoading && !stepsAsync.hasValue,
+      hasError: stepsAsync.hasError && !stepsAsync.hasValue,
+      steps: stepsAsync.asData?.value,
+    );
+
+    TodayWorkoutNextData? workoutData;
+    String? workoutSubtitle;
+    if (isToday) {
+      final activeSession = activeSessionAsync.asData?.value;
+      final routines = routinesAsync.asData?.value;
+      final history = workoutsHistoryAsync.asData?.value;
+      if (activeSession != null && routines != null) {
+        workoutData = buildTodayWorkoutNext(
+          today: today,
+          routines: routines,
+          history: history ?? const [],
+          activeSession: activeSession,
+          recovery: null,
+        );
+      } else if (activeSessionAsync.hasValue &&
+          activeSession == null &&
+          routines != null &&
+          history != null) {
+        workoutData = buildTodayWorkoutNext(
+          today: today,
+          routines: routines,
+          history: history,
+          activeSession: null,
+          recovery: null,
+        );
+      }
+      workoutSubtitle = formatLogSheetWorkoutSubtitle(workoutData);
+    }
+
+    final title = formatLogSheetTitle(selectedDay, today);
+
+    return SafeArea(
+      key: const Key('today-log-sheet'),
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 32,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: OrangeColors.outline,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: OrangeTypography.screenTitle.copyWith(fontSize: 20),
+                ),
+              ),
+              const SizedBox(height: 6),
+              _LogSheetRow(
+                rowKey: const Key('log-sheet-row-meal'),
+                icon: Icons.restaurant,
+                title: 'Meal',
+                subtitle: 'Type it, take a photo, or repeat a recent one',
+                onTap: () =>
+                    _pick(const _LogSheetAction(_LogSheetActionKind.meal)),
+              ),
+              _LogSheetRow(
+                rowKey: const Key('log-sheet-row-weight'),
+                icon: Icons.monitor_weight_outlined,
+                title: 'Weight',
+                subtitle: weightSubtitle,
+                onTap: () =>
+                    _pick(const _LogSheetAction(_LogSheetActionKind.weight)),
+              ),
+              if (isToday && workoutData != null)
+                _LogSheetRow(
+                  rowKey: const Key('log-sheet-row-workout'),
+                  icon: Icons.fitness_center,
+                  title: 'Workout',
+                  subtitle: workoutSubtitle,
+                  onTap: () => _pick(
+                    _LogSheetAction(
+                      _LogSheetActionKind.workout,
+                      workout: workoutData,
+                    ),
+                  ),
+                ),
+              _LogSheetRow(
+                rowKey: const Key('log-sheet-row-cardio'),
+                icon: Icons.directions_run,
+                title: 'Cardio',
+                subtitle: 'Walk, run, cycle, swim',
+                onTap: () =>
+                    _pick(const _LogSheetAction(_LogSheetActionKind.cardio)),
+              ),
+              _LogSheetRow(
+                rowKey: const Key('log-sheet-row-steps'),
+                icon: Icons.directions_walk,
+                title: 'Steps',
+                subtitle: stepsSubtitle,
+                onTap: () =>
+                    _pick(const _LogSheetAction(_LogSheetActionKind.steps)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LogSheetRow extends StatelessWidget {
+  final Key rowKey;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  const _LogSheetRow({
+    required this.rowKey,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final label = subtitle != null && subtitle!.isNotEmpty
+        ? '$title. $subtitle.'
+        : title;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: InkWell(
+        key: rowKey,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: OrangeColors.raised,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, size: 22, color: OrangeColors.text),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title, style: OrangeTypography.rowTitle),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(subtitle!, style: OrangeTypography.rowSubtitle),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _NextSection extends StatelessWidget {

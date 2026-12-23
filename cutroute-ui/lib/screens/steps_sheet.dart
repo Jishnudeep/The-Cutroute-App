@@ -21,12 +21,20 @@ import '../features/workouts/workout_progress_providers.dart';
 /// When omitted (Today), saves directly via [CardioRepository] and invalidates
 /// Today, Progress, and Cardio steps providers without triggering an unrelated
 /// cardio sessions load.
+///
+/// When [followClock] is true (opened for today), saving uses the live clock
+/// at save time so a sheet left open past midnight saves to the new day.
+/// When [fetchInitialIfMissing] is true and [initialSteps] is null, fetches the
+/// existing step count for [day] before allowing Save so an existing past-day
+/// value is never silently replaced with a blank.
 Future<bool> showStepsSheet(
   BuildContext context, {
   required DateTime day,
   required DateTime today,
   int? initialSteps,
   bool orangeTheme = false,
+  bool followClock = false,
+  bool fetchInitialIfMissing = false,
   Future<void> Function(int stepCount)? onSave,
 }) async {
   bool? saved;
@@ -40,6 +48,8 @@ Future<bool> showStepsSheet(
         today: today,
         initialSteps: initialSteps,
         orangeTheme: true,
+        followClock: followClock,
+        fetchInitialIfMissing: fetchInitialIfMissing,
         onSave: onSave,
       ),
     );
@@ -57,6 +67,8 @@ Future<bool> showStepsSheet(
         today: today,
         initialSteps: initialSteps,
         orangeTheme: false,
+        followClock: followClock,
+        fetchInitialIfMissing: fetchInitialIfMissing,
         onSave: onSave,
       ),
     );
@@ -69,6 +81,8 @@ class StepsSheet extends ConsumerStatefulWidget {
   final DateTime today;
   final int? initialSteps;
   final bool orangeTheme;
+  final bool followClock;
+  final bool fetchInitialIfMissing;
   final Future<void> Function(int stepCount)? onSave;
 
   const StepsSheet({
@@ -77,6 +91,8 @@ class StepsSheet extends ConsumerStatefulWidget {
     required this.today,
     this.initialSteps,
     this.orangeTheme = false,
+    this.followClock = false,
+    this.fetchInitialIfMissing = false,
     this.onSave,
   });
 
@@ -92,7 +108,41 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
   bool _submitted = false;
   bool _touched = false;
   bool _isSaving = false;
+  bool _loadingInitial = false;
+  String? _loadError;
   String? _saveError;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.fetchInitialIfMissing && widget.initialSteps == null) {
+      _loadInitialForDay();
+    }
+  }
+
+  Future<void> _loadInitialForDay() async {
+    setState(() {
+      _loadingInitial = true;
+      _loadError = null;
+    });
+    try {
+      final list = await ref.read(cardioRepositoryProvider).listSteps(days: 31);
+      if (!mounted) return;
+      final existing = stepsForDay(list, stripTime(widget.day));
+      setState(() {
+        if (existing != null && _controller.text.isEmpty) {
+          _controller.text = existing.toString();
+        }
+        _loadingInitial = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingInitial = false;
+        _loadError = userMessageFor(e);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -102,7 +152,7 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
   }
 
   Future<void> _handleSave() async {
-    if (_isSaving) return;
+    if (_isSaving || _loadingInitial || _loadError != null) return;
     setState(() {
       _submitted = true;
       _saveError = null;
@@ -122,7 +172,10 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
     // Capture dependencies before any await so closing mid-save is safe.
     final container = ProviderScope.containerOf(context, listen: false);
     final customSave = widget.onSave;
-    final wireDate = formatWireDate(stripTime(widget.day));
+    final saveDay = widget.followClock
+        ? stripTime(container.read(todayClockProvider)())
+        : stripTime(widget.day);
+    final wireDate = formatWireDate(saveDay);
 
     setState(() => _isSaving = true);
     try {
@@ -216,7 +269,18 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                               : AppTypography.bodyMedium,
                         ),
                         const SizedBox(height: 16),
-                        if (isOrange)
+                        if (_loadingInitial)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: OrangeColors.accent,
+                              ),
+                            ),
+                          )
+                        else if (_loadError != null)
+                          ErrorBanner(_loadError!, onRetry: _loadInitialForDay)
+                        else if (isOrange)
                           TextField(
                             controller: _controller,
                             focusNode: _focusNode,
@@ -313,7 +377,12 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
-                          onPressed: _isSaving ? null : _handleSave,
+                          onPressed:
+                              (_isSaving ||
+                                  _loadingInitial ||
+                                  _loadError != null)
+                              ? null
+                              : _handleSave,
                           child: _isSaving
                               ? const SizedBox(
                                   width: 20,
@@ -330,7 +399,9 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                           text: 'Save',
                           variant: KineticButtonVariant.cardio,
                           isLoading: _isSaving,
-                          onPressed: _handleSave,
+                          onPressed: (_loadingInitial || _loadError != null)
+                              ? null
+                              : _handleSave,
                         ),
                     ],
                   ),

@@ -638,3 +638,60 @@ List<TodayLoggedItem> buildTodayLoggedItems({
 
   return items;
 }
+
+String formatLogSheetTitle(DateTime selectedDay, DateTime today) {
+  final d = stripTime(selectedDay);
+  final t = stripTime(today);
+  if (d == t) return 'Log';
+  if (d == stepCalendarDay(t, -1)) return 'Log for yesterday';
+  return 'Log for ${formatShortWeekdayDayMonth(d)}';
+}
+
+String formatLogSheetWeightSubtitle({
+  required DateTime today,
+  required bool isLoading,
+  required bool hasError,
+  required List<WeightLogEntry>? history,
+  required WeightLogEntry? latest,
+}) {
+  if (isLoading || hasError) return 'Log a weigh-in';
+  WeightLogEntry? last;
+  if (history != null) {
+    for (final entry in history) {
+      if (last == null || stripTime(entry.date).isAfter(stripTime(last.date))) {
+        last = entry;
+      }
+    }
+  }
+  if (last == null ||
+      (latest != null &&
+          stripTime(latest.date).isAfter(stripTime(last.date)))) {
+    last = latest;
+  }
+  if (last == null) return 'No weigh-in yet';
+  return 'Last: ${formatWeightKg(last.weightKg)} '
+      '${formatWeighInRelativeDay(last.date, stripTime(today))}';
+}
+
+String formatLogSheetStepsSubtitle({
+  required bool isToday,
+  required DateTime selectedDay,
+  required bool isLoading,
+  required bool hasError,
+  required List<StepDay>? steps,
+}) {
+  if (isLoading || hasError || steps == null) return 'Log steps';
+  final logged = stepsForDay(steps, stripTime(selectedDay));
+  if (logged == null) return 'Not logged yet';
+  final formatted = formatCommaInt(logged);
+  return isToday ? '$formatted so far today' : '$formatted that day';
+}
+
+String? formatLogSheetWorkoutSubtitle(TodayWorkoutNextData? data) {
+  if (data == null) return null;
+  return switch (data.kind) {
+    TodayWorkoutNextKind.resume => 'Resume ${data.title}',
+    TodayWorkoutNextKind.start => 'Next: ${data.title}',
+    TodayWorkoutNextKind.buildRoutine => 'Build a routine',
+  };
+}
