@@ -406,7 +406,7 @@ void main() {
         // Home and Nutrition reflect new values without restart
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Home'));
+        container.read(routerProvider).go('/dashboard');
         await tester.pumpAndSettle();
         expect(find.text('85.0 kg'), findsOneWidget);
 

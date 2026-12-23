@@ -833,6 +833,13 @@ class FakeBackend implements HttpClientAdapter {
                 'daily_fat_target_g': user.profile['daily_fat_target_g'],
               }
             : null);
+    final cardioAdds = user.profile['cardio_adds_to_budget'] == true;
+    var cardioKcal = 0;
+    for (final s in user.cardioSessions) {
+      if (s['date'] == date && s['calories_burned'] != null) {
+        cardioKcal += (s['calories_burned'] as num).toInt();
+      }
+    }
     return _json({
       'date': date,
       'targets': effectiveTargets,
@@ -845,6 +852,8 @@ class FakeBackend implements HttpClientAdapter {
         'meal_count': mealCount,
         'fiber_meal_count': fiberMealCount,
       },
+      'cardio_adds_to_budget': cardioAdds,
+      'cardio_kcal': cardioKcal,
     });
   }
 

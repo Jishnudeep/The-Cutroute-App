@@ -407,22 +407,24 @@ class _TotalsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final targets = summary.targets;
     final consumed = summary.consumed;
-    final calorieTarget = targets?.dailyCalorieTarget;
+    final budget = computeDailyCalorieBudget(summary);
 
     final String mainLine;
     final String? subLine;
-    if (calorieTarget != null) {
-      final eaten = consumed.calories;
-      if (eaten > calorieTarget) {
-        mainLine = '${formatCommaInt(eaten - calorieTarget)} kcal over';
+    final String? cardioLine;
+    if (budget != null) {
+      if (budget.isOver) {
+        mainLine = '${formatCommaInt(budget.diff)} kcal over';
       } else {
-        mainLine = '${formatCommaInt(calorieTarget - eaten)} kcal left';
+        mainLine = '${formatCommaInt(budget.diff)} kcal left';
       }
       subLine =
-          '${formatCommaInt(eaten)} of ${formatCommaInt(calorieTarget)} kcal eaten';
+          '${formatCommaInt(budget.eaten)} of ${formatCommaInt(budget.budget)} kcal eaten';
+      cardioLine = budget.cardioNote;
     } else {
       mainLine = '${formatCommaInt(consumed.calories)} kcal eaten';
       subLine = null;
+      cardioLine = null;
     }
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -469,6 +471,10 @@ class _TotalsSection extends StatelessWidget {
                 if (subLine != null) ...[
                   const SizedBox(height: 4),
                   Text(subLine, style: AppTypography.bodyMedium),
+                ],
+                if (cardioLine != null) ...[
+                  const SizedBox(height: 4),
+                  Text(cardioLine, style: AppTypography.bodySmall),
                 ],
               ],
             ),

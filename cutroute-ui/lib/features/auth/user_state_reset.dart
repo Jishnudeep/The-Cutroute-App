@@ -8,6 +8,7 @@ import '../recovery/recovery_providers.dart';
 import '../reviews/review_providers.dart';
 import '../routines/routine_editor_controller.dart';
 import '../routines/routine_list_controller.dart';
+import '../today/today_providers.dart';
 import '../weight/weight_providers.dart';
 import '../workouts/active_workout_controller.dart';
 import '../workouts/workout_detail_providers.dart';
@@ -45,4 +46,7 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(progressCardioHistoryProvider);
   ref.invalidate(weightTrendProvider);
   ref.invalidate(latestWeightLogProvider);
+  ref.invalidate(selectedTodayDateProvider);
+  ref.invalidate(todayWeekStripProvider);
+  ref.invalidate(todaySummaryProvider);
 }

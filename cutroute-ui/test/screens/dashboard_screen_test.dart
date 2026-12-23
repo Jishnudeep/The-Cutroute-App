@@ -256,14 +256,14 @@ void main() {
       expect(find.text('82.0 kg'), findsOneWidget);
     });
 
-    testWidgets('the bottom bar highlights Home', (tester) async {
+    testWidgets('the bottom bar highlights Today', (tester) async {
       await pumpDashboard(tester);
 
       final bar = tester.widget<BottomNavigationBar>(
         find.byType(BottomNavigationBar),
       );
       expect(bar.currentIndex, 0);
-      expect(find.text('Home'), findsWidgets);
+      expect(find.text('Today'), findsWidgets);
       expect(find.text('Dashboard'), findsNothing);
     });
   });

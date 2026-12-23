@@ -24,7 +24,7 @@ class KineticBottomNav extends StatefulWidget {
 
 class _KineticBottomNavState extends State<KineticBottomNav> {
   static const List<String> _labels = [
-    'Home',
+    'Today',
     'Workouts',
     'Nutrition',
     'Cardio',
@@ -52,7 +52,7 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
 
     switch (index) {
       case 0:
-        context.go('/dashboard');
+        context.go('/today');
         break;
       case 1:
         context.go('/workouts');
@@ -163,7 +163,7 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
             currentIndex: widget.currentIndex,
             onTap: (index) => _onTap(context, index),
             items: [
-              _buildNavItem(Icons.home, 'Home', 0),
+              _buildNavItem(Icons.today, 'Today', 0),
               _buildNavItem(Icons.fitness_center, 'Workouts', 1),
               _buildNavItem(Icons.restaurant, 'Nutrition', 2),
               _buildNavItem(Icons.speed, 'Cardio', 3),

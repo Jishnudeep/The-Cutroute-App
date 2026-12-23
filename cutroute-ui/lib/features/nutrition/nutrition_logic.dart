@@ -49,6 +49,47 @@ double macroProgressShare(double eaten, int target) {
   return (eaten / target).clamp(0.0, 1.0);
 }
 
+class DailyCalorieBudget {
+  final int baseTarget;
+  final int budget;
+  final int cardioAddedKcal;
+  final bool includesCardio;
+  final int eaten;
+
+  const DailyCalorieBudget({
+    required this.baseTarget,
+    required this.budget,
+    required this.cardioAddedKcal,
+    required this.includesCardio,
+    required this.eaten,
+  });
+
+  bool get isOver => eaten > budget;
+  int get diff => isOver ? eaten - budget : budget - eaten;
+  double get share => macroProgressShare(eaten.toDouble(), budget);
+  String? get cardioNote => includesCardio
+      ? 'includes ${formatCommaInt(cardioAddedKcal)} kcal from cardio'
+      : null;
+}
+
+/// Computes the day's calorie budget from [summary]. Returns null when no
+/// calorie target is set. Shared by Today and Nutrition so both screens always
+/// show the same numbers.
+DailyCalorieBudget? computeDailyCalorieBudget(DailySummary summary) {
+  final target = summary.targets?.dailyCalorieTarget;
+  if (target == null) return null;
+  final cardioAdded = summary.cardioAddsToBudget && summary.cardioKcal > 0
+      ? summary.cardioKcal
+      : 0;
+  return DailyCalorieBudget(
+    baseTarget: target,
+    budget: target + cardioAdded,
+    cardioAddedKcal: cardioAdded,
+    includesCardio: cardioAdded > 0,
+    eaten: summary.consumed.calories,
+  );
+}
+
 String? formatFiberSummaryLine(MealConsumed consumed) {
   final mealCount = consumed.mealCount;
   final fiberMealCount = consumed.fiberMealCount;

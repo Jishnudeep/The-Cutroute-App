@@ -10,6 +10,7 @@ import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/nutrition/photo_consent_store.dart';
 import 'package:cutroute/features/recovery/recovery_providers.dart';
 import 'package:cutroute/features/reviews/review_providers.dart';
+import 'package:cutroute/features/today/today_providers.dart';
 import 'package:cutroute/features/weight/weight_providers.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_progress_providers.dart';
@@ -264,6 +265,9 @@ void main() {
           workoutsClockProvider.overrideWithValue(
             () => DateTime(2026, 12, 22, 10, 0),
           ),
+          todayClockProvider.overrideWithValue(
+            () => DateTime(2026, 12, 22, 10, 0),
+          ),
         ],
       );
       addTearDown(container.dispose);
@@ -302,6 +306,8 @@ void main() {
         (_, _) {},
       );
       final liftsSub = container.listen(liftsListProvider, (_, _) {});
+      final todayStripSub = container.listen(todayWeekStripProvider, (_, _) {});
+      final todaySummarySub = container.listen(todaySummaryProvider, (_, _) {});
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
       addTearDown(recoveryHistSub.close);
@@ -313,6 +319,8 @@ void main() {
       addTearDown(stepsSub.close);
       addTearDown(cardioSub.close);
       addTearDown(liftsSub.close);
+      addTearDown(todayStripSub.close);
+      addTearDown(todaySummarySub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -335,6 +343,11 @@ void main() {
         progressCardioHistoryProvider.future,
       );
       final aLifts = await container.read(liftsListProvider.future);
+      final aTodayStrip = await container.read(todayWeekStripProvider.future);
+      final aTodaySummary = await container.read(todaySummaryProvider.future);
+      container
+          .read(selectedTodayDateProvider.notifier)
+          .select(DateTime(2026, 12, 20));
       expect(aHistory.single.est1rmKg, 175.0);
       expect(aDetail.routineName, 'Alice Push');
       expect(aRecHist.single.routineName, 'Alice Push');
@@ -346,11 +359,17 @@ void main() {
       expect(aSteps.single.stepCount, 11000);
       expect(aCardio.single.durationMinutes, 45);
       expect(aLifts.single.name, 'Alice Bench');
+      expect(aTodayStrip.single.calories, 500);
+      expect(aTodaySummary.consumed.calories, 0);
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
       await auth.signIn('b@test.com', 'password');
 
+      expect(
+        container.read(selectedTodayDateProvider).selectedDay,
+        DateTime(2026, 12, 22),
+      );
       final bHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
       );
@@ -372,6 +391,8 @@ void main() {
         progressCardioHistoryProvider.future,
       );
       final bLifts = await container.read(liftsListProvider.future);
+      final bTodayStrip = await container.read(todayWeekStripProvider.future);
+      final bTodaySummary = await container.read(todaySummaryProvider.future);
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
       expect(bRecHist.single.routineName, 'Bob Legs');
@@ -383,6 +404,8 @@ void main() {
       expect(bSteps.single.stepCount, 4000);
       expect(bCardio.single.durationMinutes, 20);
       expect(bLifts.single.name, 'Bob Bench');
+      expect(bTodayStrip.single.calories, 850);
+      expect(bTodaySummary.consumed.calories, 0);
     },
   );
 }

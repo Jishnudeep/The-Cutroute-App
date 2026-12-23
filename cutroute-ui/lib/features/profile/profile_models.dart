@@ -69,6 +69,9 @@ enum ProfileActivityLevel {
 /// What the user has saved about themselves. Every field except
 /// [onboardingCompleted] can be missing.
 class Profile {
+  /// The person's display name, if saved.
+  final String? name;
+
   /// The address the person signed up with. Null when the server sent none.
   final String? email;
   final Gender? gender;
@@ -85,10 +88,12 @@ class Profile {
   final int? dailyCarbsTargetG;
   final int? dailyFatTargetG;
   final int? stepGoal;
+  final bool cardioAddsToBudget;
   final bool? floorApplied;
   final bool onboardingCompleted;
 
   const Profile({
+    this.name,
     this.email,
     this.gender,
     this.age,
@@ -104,6 +109,7 @@ class Profile {
     this.dailyCarbsTargetG,
     this.dailyFatTargetG,
     this.stepGoal,
+    this.cardioAddsToBudget = false,
     this.floorApplied,
     this.onboardingCompleted = false,
   });
@@ -130,6 +136,7 @@ class Profile {
       dailyFatTargetG == other.dailyFatTargetG;
 
   Profile withFloorApplied(bool? floorApplied) => Profile(
+    name: name,
     email: email,
     gender: gender,
     age: age,
@@ -145,13 +152,16 @@ class Profile {
     dailyCarbsTargetG: dailyCarbsTargetG,
     dailyFatTargetG: dailyFatTargetG,
     stepGoal: stepGoal,
+    cardioAddsToBudget: cardioAddsToBudget,
     floorApplied: floorApplied,
     onboardingCompleted: onboardingCompleted,
   );
 
   factory Profile.fromJson(Map<String, dynamic> json) {
+    final name = json['name'];
     final email = json['email'];
     return Profile(
+      name: name is String && name.trim().isNotEmpty ? name.trim() : null,
       email: email is String && email.trim().isNotEmpty ? email.trim() : null,
       gender: Gender.fromWire(json['gender']),
       age: (json['age'] as num?)?.toInt(),
@@ -167,6 +177,7 @@ class Profile {
       dailyCarbsTargetG: (json['daily_carbs_target_g'] as num?)?.toInt(),
       dailyFatTargetG: (json['daily_fat_target_g'] as num?)?.toInt(),
       stepGoal: (json['step_goal'] as num?)?.toInt(),
+      cardioAddsToBudget: json['cardio_adds_to_budget'] == true,
       floorApplied: json['floor_applied'] is bool
           ? json['floor_applied'] as bool
           : null,

@@ -21,12 +21,12 @@ import 'package:cutroute/features/workouts/workout_orange_widgets.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
-import 'package:cutroute/screens/dashboard_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
 import 'package:cutroute/screens/progress_screen.dart';
 import 'package:cutroute/screens/progress_weight_view.dart';
 import 'package:cutroute/screens/review_detail_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import '../test_utils/fake_backend.dart';
 
@@ -206,7 +206,7 @@ void main() {
         );
         expect(homeNav.currentIndex, 0);
         expect(homeNav.items.map((i) => i.label).toList(), [
-          'Home',
+          'Today',
           'Workouts',
           'Nutrition',
           'Cardio',
@@ -291,20 +291,20 @@ void main() {
         final navRect = tester.getRect(find.byType(KineticBottomNav));
         expect(fabRect.bottom, lessThanOrEqualTo(navRect.top));
 
-        // Back to Home
+        // Back to Today
         await tester.tap(
           find.descendant(
             of: find.byType(BottomNavigationBar),
-            matching: find.text('Home'),
+            matching: find.text('Today'),
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(DashboardScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
         expect(
           tester
               .widget<KineticBottomNav>(find.byType(KineticBottomNav))
               .orangeStyle,
-          isFalse,
+          isTrue,
         );
       },
     );

@@ -335,11 +335,15 @@ class DailySummary {
   final String date;
   final MealTargets? targets;
   final MealConsumed consumed;
+  final bool cardioAddsToBudget;
+  final int cardioKcal;
 
   const DailySummary({
     required this.date,
     required this.targets,
     required this.consumed,
+    this.cardioAddsToBudget = false,
+    this.cardioKcal = 0,
   });
 
   factory DailySummary.fromJson(Map<String, dynamic> json) {
@@ -354,6 +358,8 @@ class DailySummary {
       consumed: MealConsumed.fromJson(
         Map<String, dynamic>.from(json['consumed'] as Map? ?? const {}),
       ),
+      cardioAddsToBudget: json['cardio_adds_to_budget'] == true,
+      cardioKcal: (json['cardio_kcal'] as num?)?.toInt() ?? 0,
     );
   }
 }

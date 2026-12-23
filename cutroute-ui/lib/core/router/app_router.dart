@@ -28,6 +28,7 @@ import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
 import '../../screens/splash_screen.dart';
+import '../../screens/today_screen.dart';
 import '../../screens/welcome_screen.dart';
 import '../../screens/workout_feedback_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
@@ -105,6 +106,7 @@ List<RouteBase> get appRoutes => [
       initialProfile: state.extra is Profile ? state.extra as Profile : null,
     ),
   ),
+  GoRoute(path: '/today', builder: (context, state) => const TodayScreen()),
   GoRoute(
     path: '/dashboard',
     builder: (context, state) => const DashboardScreen(),

@@ -74,7 +74,7 @@ void main() {
           final navRect = tester.getRect(find.byType(BottomNavigationBar));
           Rect? previousRightRect;
           for (final label in const [
-            'Home',
+            'Today',
             'Workouts',
             'Nutrition',
             'Cardio',
