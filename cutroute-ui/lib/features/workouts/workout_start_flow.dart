@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/colors.dart';
 import '../../core/theme/orange_theme.dart';
-import '../../core/theme/typography.dart';
 import '../routines/routine_list_controller.dart';
 import '../routines/routine_models.dart';
 import 'active_workout_controller.dart';
@@ -22,8 +20,8 @@ Routine? findLoadedRoutineById(WidgetRef ref, String? routineId) {
   return null;
 }
 
-/// Shared unfinished-workout conflict dialog used by both Workouts and
-/// Recovery. When [orangeTheme] is true, renders in the orange palette.
+/// Shared unfinished-workout conflict dialog used by Today, Workouts and
+/// Recovery.
 void showUnfinishedWorkoutDialog(
   BuildContext context,
   WidgetRef ref,
@@ -31,100 +29,85 @@ void showUnfinishedWorkoutDialog(
   WorkoutSession existingSession, {
   required VoidCallback onPushActiveWorkout,
   required VoidCallback onDiscardedAndStarted,
-  bool orangeTheme = false,
 }) {
-  final bg = orangeTheme ? OrangeColors.card : AppColors.surfaceContainer;
-  final bodyStyle = orangeTheme
-      ? OrangeTypography.body
-      : AppTypography.bodyMedium.copyWith(color: AppColors.onSurface);
-  final cancelColor = orangeTheme
-      ? OrangeColors.textSecondary
-      : AppColors.primary;
-  final errorColor = orangeTheme ? OrangeColors.error : AppColors.error;
-  final primaryBg = orangeTheme ? OrangeColors.accent : AppColors.primary;
-  final primaryFg = orangeTheme ? OrangeColors.onAccent : AppColors.onPrimary;
-
-  Widget buildDialog(BuildContext dialogContext) {
-    return AlertDialog(
-      backgroundColor: bg,
-      scrollable: true,
-      content: Text(
-        'You have an unfinished workout. Resume it, or discard it and start ${newRoutine.name}?',
-        style: bodyStyle,
-      ),
-      actionsOverflowDirection: VerticalDirection.down,
-      actionsOverflowButtonSpacing: 8,
-      actions: [
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            foregroundColor: cancelColor,
-          ),
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: const Text('Cancel'),
+  showOrangeDialog<void>(
+    context: context,
+    builder: (dialogContext) {
+      return AlertDialog(
+        backgroundColor: OrangeColors.card,
+        scrollable: true,
+        content: Text(
+          'You have an unfinished workout. Resume it, or discard it and start ${newRoutine.name}?',
+          style: OrangeTypography.body,
         ),
-        TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            foregroundColor: errorColor,
+        actionsOverflowDirection: VerticalDirection.down,
+        actionsOverflowButtonSpacing: 8,
+        actions: [
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: OrangeColors.textSecondary,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
           ),
-          onPressed: () {
-            Navigator.of(dialogContext).pop();
-            unawaited(
-              ref
-                  .read(activeWorkoutControllerProvider.notifier)
-                  .discardAndStart(existingSession.id, newRoutine)
-                  .then((_) {
-                    onDiscardedAndStarted();
-                  }),
-            );
-            onPushActiveWorkout();
-          },
-          child: const Text('Discard and start new'),
-        ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: primaryBg,
-            foregroundColor: primaryFg,
-            elevation: 0,
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: OrangeColors.error,
+            ),
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              unawaited(
+                ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .discardAndStart(existingSession.id, newRoutine)
+                    .then((_) {
+                      onDiscardedAndStarted();
+                    }),
+              );
+              onPushActiveWorkout();
+            },
+            child: const Text('Discard and start new'),
           ),
-          onPressed: () {
-            Navigator.of(dialogContext).pop();
-            final existingRoutine = findLoadedRoutineById(
-              ref,
-              existingSession.routineId,
-            );
-            if (existingRoutine == null) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      "This workout's routine was deleted. You can discard it.",
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              backgroundColor: OrangeColors.accent,
+              foregroundColor: OrangeColors.onAccent,
+              elevation: 0,
+            ),
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              final existingRoutine = findLoadedRoutineById(
+                ref,
+                existingSession.routineId,
+              );
+              if (existingRoutine == null) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        "This workout's routine was deleted. You can discard it.",
+                      ),
                     ),
-                  ),
-                );
+                  );
+                }
+                return;
               }
-              return;
-            }
-            unawaited(
-              ref
-                  .read(activeWorkoutControllerProvider.notifier)
-                  .resume(existingRoutine, existingSession),
-            );
-            onPushActiveWorkout();
-          },
-          child: const Text('Resume'),
-        ),
-      ],
-    );
-  }
-
-  if (orangeTheme) {
-    showOrangeDialog<void>(context: context, builder: buildDialog);
-  } else {
-    showDialog<void>(context: context, builder: buildDialog);
-  }
+              unawaited(
+                ref
+                    .read(activeWorkoutControllerProvider.notifier)
+                    .resume(existingRoutine, existingSession),
+              );
+              onPushActiveWorkout();
+            },
+            child: const Text('Resume'),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 /// Starts [routine] via [ActiveWorkoutController], navigating when ready or

@@ -120,10 +120,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: const KineticBottomNav(
-          currentIndex: 4,
-          orangeStyle: true,
-        ),
+        bottomNavigationBar: const KineticBottomNav(currentIndex: 4),
       ),
     );
   }

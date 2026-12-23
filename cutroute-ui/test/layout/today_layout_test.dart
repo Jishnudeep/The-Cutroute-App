@@ -8,7 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/today/today_providers.dart';
 import 'package:cutroute/screens/today_screen.dart';
 import '../test_utils/fake_backend.dart';
@@ -208,7 +208,7 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
+          theme: OrangeTheme.data,
           routerConfig: router,
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(

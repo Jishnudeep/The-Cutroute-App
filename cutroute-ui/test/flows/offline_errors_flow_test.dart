@@ -5,7 +5,7 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
@@ -88,7 +88,7 @@ void main() {
         ProviderScope(
           overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const SignInScreen(),
           ),
         ),
@@ -115,7 +115,7 @@ void main() {
         ProviderScope(
           overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const SignUpScreen(),
           ),
         ),
@@ -155,7 +155,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const WorkoutsRoutinesScreen(),
             ),
           ),
@@ -198,7 +198,7 @@ void main() {
               routineRepositoryProvider.overrideWithValue(routineRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const RoutineEditorScreen(),
             ),
           ),
@@ -240,7 +240,7 @@ void main() {
         ProviderScope(
           overrides: [routineRepositoryProvider.overrideWithValue(routineRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const RoutineEditorScreen(),
           ),
         ),
@@ -294,7 +294,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
@@ -380,7 +380,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
@@ -517,7 +517,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
@@ -569,7 +569,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: WorkoutFeedbackScreen(finishResult: finishResult),
             ),
           ),
@@ -605,7 +605,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const MuscleRecoveryScreen(),
             ),
           ),

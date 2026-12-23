@@ -267,11 +267,47 @@ class OrangeTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: OrangeColors.accent,
+          foregroundColor: OrangeColors.onAccent,
+          minimumSize: const Size(48, 48),
+          shape: const StadiumBorder(),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
             letterSpacing: 0,
           ),
+        ),
+      ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: OrangeColors.raised,
+        foregroundColor: OrangeColors.text,
+        elevation: 0,
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: OrangeColors.card,
+        surfaceTintColor: Colors.transparent,
+        textStyle: OrangeTypography.body,
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: OrangeColors.accent,
+        linearTrackColor: OrangeColors.raised,
+      ),
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: OrangeColors.card,
+        headerBackgroundColor: OrangeColors.card,
+        headerForegroundColor: OrangeColors.text,
+        surfaceTintColor: Colors.transparent,
+        dividerColor: OrangeColors.divider,
+        todayBorder: const BorderSide(color: OrangeColors.accent),
+        dayStyle: OrangeTypography.bodyMuted,
+        yearStyle: OrangeTypography.body,
+        cancelButtonStyle: TextButton.styleFrom(
+          foregroundColor: OrangeColors.textSecondary,
+          minimumSize: const Size(48, 48),
+        ),
+        confirmButtonStyle: TextButton.styleFrom(
+          foregroundColor: OrangeColors.accent,
+          minimumSize: const Size(48, 48),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -281,12 +317,40 @@ class OrangeTheme {
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: OrangeColors.raised,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
+        ),
         labelStyle: OrangeTypography.bodyMuted,
-        floatingLabelStyle: OrangeTypography.cardSubtitle,
+        floatingLabelStyle: OrangeTypography.cardSubtitle.copyWith(
+          color: OrangeColors.accent,
+        ),
         hintStyle: OrangeTypography.bodyMuted,
         helperStyle: OrangeTypography.cardSubtitle,
         errorStyle: OrangeTypography.cardSubtitle.copyWith(
           color: OrangeColors.error,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: OrangeColors.outline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: OrangeColors.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: OrangeColors.accent, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: OrangeColors.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: OrangeColors.error, width: 2),
         ),
       ),
     );

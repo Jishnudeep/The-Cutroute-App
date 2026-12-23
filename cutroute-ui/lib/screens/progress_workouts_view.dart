@@ -88,7 +88,6 @@ class _ProgressWorkoutsViewState extends ConsumerState<ProgressWorkoutsView> {
         ref: ref,
         day: day,
         month: monthWire,
-        useOrangeTheme: true,
         onMissing: () {
           if (mounted) {
             ref.invalidate(workoutMonthCalendarProvider(monthWire));

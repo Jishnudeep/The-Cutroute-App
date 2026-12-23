@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
-import '../theme/typography.dart';
+import '../theme/orange_theme.dart';
 
 class ErrorBanner extends StatelessWidget {
   final String message;
@@ -10,11 +9,9 @@ class ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final background = theme.cardTheme.color ?? AppColors.surfaceContainerHigh;
-    final errorColor = colors.error;
-    final actionColor = colors.primary;
+    final background = Theme.of(context).cardTheme.color ?? OrangeColors.card;
+    final errorColor = OrangeColors.error;
+    final actionColor = OrangeColors.accent;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -40,7 +37,9 @@ class ErrorBanner extends StatelessWidget {
                   liveRegion: true,
                   child: Text(
                     message,
-                    style: AppTypography.bodyMedium.copyWith(color: errorColor),
+                    style: OrangeTypography.bodyMuted.copyWith(
+                      color: errorColor,
+                    ),
                   ),
                 ),
               ),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
-import '../theme/typography.dart';
+import '../theme/orange_theme.dart';
 
 class KineticInput extends StatefulWidget {
   final String label;
@@ -90,77 +89,64 @@ class _KineticInputState extends State<KineticInput> {
           ExcludeSemantics(
             child: Text(
               widget.label,
-              style: AppTypography.labelSmall.copyWith(
+              style: OrangeTypography.cardSubtitle.copyWith(
                 color: _isFocused
-                    ? AppColors.primary
-                    : AppColors.onSurfaceVariant,
+                    ? OrangeColors.accent
+                    : OrangeColors.textSecondary,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
           const SizedBox(height: 8),
         ],
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: _isFocused
-                ? [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.2),
-                      blurRadius: 10,
-                      spreadRadius: 2,
-                    ),
-                  ]
-                : [],
-          ),
-          child: Semantics(
-            label: widget.label.isEmpty ? null : widget.label,
-            child: TextFormField(
-              controller: widget.controller,
-              focusNode: _focusNode,
-              enabled: widget.enabled,
-              keyboardType: widget.keyboardType,
-              obscureText: _obscured,
-              validator: widget.validator,
-              onChanged: widget.onChanged,
-              autofillHints: widget.autofillHints,
-              textInputAction: widget.textInputAction,
-              onFieldSubmitted: widget.onSubmitted,
-              // Passwords and email addresses are not words to correct or learn.
-              autocorrect: !widget.obscureText && !_isEmail,
-              enableSuggestions: !widget.obscureText,
-              style: AppTypography.bodyLarge,
-              decoration: InputDecoration(
-                hintText: widget.placeholder ?? widget.hintText,
-                // A live region, so a screen reader says the message when it
-                // appears instead of leaving the user to find it.
-                error: widget.errorText == null
-                    ? null
-                    : Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          widget.errorText!,
-                          style: Theme.of(
-                            context,
-                          ).inputDecorationTheme.errorStyle,
-                        ),
+        Semantics(
+          label: widget.label.isEmpty ? null : widget.label,
+          child: TextFormField(
+            controller: widget.controller,
+            focusNode: _focusNode,
+            enabled: widget.enabled,
+            keyboardType: widget.keyboardType,
+            obscureText: _obscured,
+            validator: widget.validator,
+            onChanged: widget.onChanged,
+            autofillHints: widget.autofillHints,
+            textInputAction: widget.textInputAction,
+            onFieldSubmitted: widget.onSubmitted,
+            // Passwords and email addresses are not words to correct or learn.
+            autocorrect: !widget.obscureText && !_isEmail,
+            enableSuggestions: !widget.obscureText,
+            style: OrangeTypography.body,
+            decoration: InputDecoration(
+              hintText: widget.placeholder ?? widget.hintText,
+              // A live region, so a screen reader says the message when it
+              // appears instead of leaving the user to find it.
+              error: widget.errorText == null
+                  ? null
+                  : Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        widget.errorText!,
+                        style: Theme.of(
+                          context,
+                        ).inputDecorationTheme.errorStyle,
                       ),
-                suffixIcon: widget.obscureText
-                    ? IconButton(
-                        icon: Icon(
-                          _obscured
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined,
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                        tooltip: _obscured ? 'Show password' : 'Hide password',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
-                        ),
-                        onPressed: () => setState(() => _obscured = !_obscured),
-                      )
-                    : null,
-              ),
+                    ),
+              suffixIcon: widget.obscureText
+                  ? IconButton(
+                      icon: Icon(
+                        _obscured
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: OrangeColors.textSecondary,
+                      ),
+                      tooltip: _obscured ? 'Show password' : 'Hide password',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () => setState(() => _obscured = !_obscured),
+                    )
+                  : null,
             ),
           ),
         ),

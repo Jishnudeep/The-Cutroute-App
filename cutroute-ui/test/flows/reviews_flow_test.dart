@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/utils/consent_store.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
@@ -1139,8 +1139,8 @@ void main() {
         find.widgetWithText(ElevatedButton, 'Redo'),
       );
       final style = dialogRedo.style!;
-      expect(style.backgroundColor!.resolve({}), AppColors.primary);
-      expect(style.foregroundColor!.resolve({}), AppColors.onPrimary);
+      expect(style.backgroundColor!.resolve({}), OrangeColors.accent);
+      expect(style.foregroundColor!.resolve({}), OrangeColors.onAccent);
 
       backend.reviewCreateStatus = 422;
       backend.reviewCreateErrorDetail =

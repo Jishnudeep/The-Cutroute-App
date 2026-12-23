@@ -101,7 +101,6 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       builder: (ctx) => WorkoutOverviewSheet(
         exercises: state.exercises,
         currentIndex: state.currentIndex,
-        orangeTheme: true,
         onSelectExercise: (idx) {
           ref.read(activeWorkoutControllerProvider.notifier).jumpTo(idx);
           _scrollToCurrentChip(idx);

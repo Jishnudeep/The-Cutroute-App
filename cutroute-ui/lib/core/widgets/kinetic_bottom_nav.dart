@@ -1,22 +1,14 @@
 import 'dart:math' as math;
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../theme/colors.dart';
 import '../theme/orange_theme.dart';
-import '../theme/typography.dart';
 
 class KineticBottomNav extends StatefulWidget {
   final int currentIndex;
-  final bool orangeStyle;
 
-  const KineticBottomNav({
-    super.key,
-    required this.currentIndex,
-    this.orangeStyle = false,
-  });
+  const KineticBottomNav({super.key, required this.currentIndex});
 
   @override
   State<KineticBottomNav> createState() => _KineticBottomNavState();
@@ -106,29 +98,16 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
 
   @override
   Widget build(BuildContext context) {
-    final isOrange = widget.orangeStyle;
-    final selectedLabelStyle = isOrange
-        ? GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0,
-          )
-        : AppTypography.labelLarge.copyWith(
-            fontSize: 12,
-            letterSpacing: 0,
-            fontWeight: FontWeight.w700,
-          );
-    final unselectedLabelStyle = isOrange
-        ? GoogleFonts.inter(
-            fontSize: 12,
-            fontWeight: FontWeight.w400,
-            letterSpacing: 0,
-          )
-        : AppTypography.labelLarge.copyWith(
-            fontSize: 12,
-            letterSpacing: 0,
-            fontWeight: FontWeight.w400,
-          );
+    final selectedLabelStyle = GoogleFonts.inter(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+    );
+    final unselectedLabelStyle = GoogleFonts.inter(
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
+    );
 
     final mediaQuery = MediaQuery.of(context);
     final baseStyle = DefaultTextStyle.of(
@@ -154,10 +133,8 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
             type: BottomNavigationBarType.fixed,
             showSelectedLabels: true,
             showUnselectedLabels: true,
-            selectedItemColor: isOrange ? OrangeColors.text : AppColors.primary,
-            unselectedItemColor: isOrange
-                ? OrangeColors.textSecondary
-                : AppColors.onSurfaceVariant,
+            selectedItemColor: OrangeColors.text,
+            unselectedItemColor: OrangeColors.textSecondary,
             selectedLabelStyle: selectedLabelStyle,
             unselectedLabelStyle: unselectedLabelStyle,
             currentIndex: widget.currentIndex,
@@ -174,35 +151,12 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
       },
     );
 
-    if (isOrange) {
-      return Container(
-        decoration: const BoxDecoration(
-          color: OrangeColors.navBar,
-          border: Border(top: BorderSide(color: OrangeColors.raised, width: 1)),
-        ),
-        child: navContent,
-      );
-    }
-
     return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHigh.withValues(alpha: 0.8),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 40,
-            offset: const Offset(0, -10),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        color: OrangeColors.navBar,
+        border: Border(top: BorderSide(color: OrangeColors.raised, width: 1)),
       ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: navContent,
-        ),
-      ),
+      child: navContent,
     );
   }
 
@@ -212,27 +166,14 @@ class _KineticBottomNavState extends State<KineticBottomNav> {
     int index,
   ) {
     final isSelected = widget.currentIndex == index;
-    final isOrange = widget.orangeStyle;
     return BottomNavigationBarItem(
       icon: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: isOrange ? 18 : 16,
-          vertical: 4,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
         decoration: BoxDecoration(
-          color: isSelected
-              ? (isOrange
-                    ? OrangeColors.raised
-                    : AppColors.primaryContainer.withValues(alpha: 0.1))
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(isOrange ? 16 : 12),
+          color: isSelected ? OrangeColors.raised : Colors.transparent,
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: Icon(
-          icon,
-          color: isSelected
-              ? (isOrange ? OrangeColors.accent : AppColors.primary)
-              : null,
-        ),
+        child: Icon(icon, color: isSelected ? OrangeColors.accent : null),
       ),
       label: label,
       tooltip: label,

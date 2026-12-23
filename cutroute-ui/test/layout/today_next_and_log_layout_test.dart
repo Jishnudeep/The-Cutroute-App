@@ -9,7 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/today/today_providers.dart';
@@ -193,7 +193,7 @@ void main() {
                 textScaler: TextScaler.linear(scale),
               ),
               child: MaterialApp.router(
-                theme: AppTheme.darkTheme,
+                theme: OrangeTheme.data,
                 routerConfig: router,
               ),
             ),
@@ -362,7 +362,7 @@ void main() {
             alwaysUse24HourFormat: false,
           ),
           child: MaterialApp.router(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             routerConfig: router,
           ),
         ),
@@ -528,7 +528,7 @@ void main() {
               alwaysUse24HourFormat: false,
             ),
             child: MaterialApp.router(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               routerConfig: router,
             ),
           ),
@@ -673,7 +673,7 @@ void main() {
                 alwaysUse24HourFormat: false,
               ),
               child: MaterialApp.router(
-                theme: AppTheme.darkTheme,
+                theme: OrangeTheme.data,
                 routerConfig: router,
               ),
             ),

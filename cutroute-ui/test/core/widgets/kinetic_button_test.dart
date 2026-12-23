@@ -1,7 +1,6 @@
 import 'dart:ui' show Tristate;
 
-import 'package:cutroute/core/theme/colors.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,116 +8,18 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../test_utils/wcag_contrast.dart';
 
 void main() {
-  void expectGradientButtonContrast(
-    WidgetTester tester,
-    KineticButtonVariant variant,
-  ) {
-    final textFinder = find.descendant(
-      of: find.byType(KineticButton),
-      matching: find.text('Action'),
-    );
-    expect(textFinder, findsOneWidget);
-    final labelText = tester.widget<Text>(textFinder);
-    final labelColor = labelText.style?.color;
-    expect(labelColor, isNotNull);
-
-    BoxDecoration? gradientDecoration;
-    for (final element
-        in find
-            .descendant(
-              of: find.byType(KineticButton),
-              matching: find.byType(Container),
-            )
-            .evaluate()) {
-      final container = element.widget as Container;
-      final decoration = container.decoration;
-      if (decoration is BoxDecoration &&
-          decoration.gradient is LinearGradient) {
-        gradientDecoration = decoration;
-        break;
-      }
-    }
-
-    expect(gradientDecoration, isNotNull);
-    final gradient = gradientDecoration!.gradient! as LinearGradient;
-    expect(gradient.colors.length, greaterThanOrEqualTo(2));
-
-    for (final stop in gradient.colors) {
-      expect(
-        contrastRatio(labelColor!, stop),
-        greaterThanOrEqualTo(4.5),
-        reason:
-            'Variant $variant label $labelColor on stop $stop must be >= 4.5:1',
-      );
-    }
-
-    final midpoint = Color.lerp(
-      gradient.colors.first,
-      gradient.colors.last,
-      0.5,
-    )!;
-    expect(
-      contrastRatio(labelColor!, midpoint),
-      greaterThanOrEqualTo(4.5),
-      reason:
-          'Variant $variant label $labelColor on midpoint $midpoint must be >= 4.5:1',
-    );
-  }
-
   group('KineticButton contrast, loading, semantics, and disabled state', () {
-    testWidgets('primary variant label meets 4.5:1 across all gradient stops', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: Scaffold(
-            body: Center(
-              child: KineticButton(
-                text: 'Action',
-                variant: KineticButtonVariant.primary,
-                onPressed: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expectGradientButtonContrast(tester, KineticButtonVariant.primary);
-    });
-
-    testWidgets('cardio variant label meets 4.5:1 across all gradient stops', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: Scaffold(
-            body: Center(
-              child: KineticButton(
-                text: 'Action',
-                variant: KineticButtonVariant.cardio,
-                onPressed: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      expectGradientButtonContrast(tester, KineticButtonVariant.cardio);
-    });
-
     testWidgets(
-      'nutrition variant uses AppColors.secondaryGradientEnd and meets 4.5:1 across all gradient stops',
+      'primary variant is filled orange stadium button meeting 4.5:1',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: Scaffold(
               body: Center(
                 child: KineticButton(
                   text: 'Action',
-                  variant: KineticButtonVariant.nutrition,
+                  variant: KineticButtonVariant.primary,
                   onPressed: () {},
                 ),
               ),
@@ -126,28 +27,28 @@ void main() {
           ),
         );
 
-        expectGradientButtonContrast(tester, KineticButtonVariant.nutrition);
-        BoxDecoration? gradientDecoration;
-        for (final element
-            in find
-                .descendant(
-                  of: find.byType(KineticButton),
-                  matching: find.byType(Container),
-                )
-                .evaluate()) {
-          final container = element.widget as Container;
-          final decoration = container.decoration;
-          if (decoration is BoxDecoration &&
-              decoration.gradient is LinearGradient) {
-            gradientDecoration = decoration;
-            break;
-          }
-        }
-        final gradient = gradientDecoration!.gradient! as LinearGradient;
-        expect(gradient.colors, [
-          AppColors.secondary,
-          AppColors.secondaryGradientEnd,
-        ]);
+        final material = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(KineticButton),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(material.color, OrangeColors.accent);
+        expect(material.shape, isA<StadiumBorder>());
+
+        final labelText = tester.widget<Text>(
+          find.descendant(
+            of: find.byType(KineticButton),
+            matching: find.text('Action'),
+          ),
+        );
+        expect(labelText.style?.color, OrangeColors.onAccent);
+        expect(
+          contrastRatio(labelText.style!.color!, material.color!),
+          greaterThanOrEqualTo(4.5),
+        );
       },
     );
 
@@ -156,9 +57,9 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: Scaffold(
-              backgroundColor: AppColors.background,
+              backgroundColor: OrangeColors.background,
               body: Center(
                 child: KineticButton(
                   text: 'Secondary',
@@ -171,30 +72,25 @@ void main() {
         );
 
         final label = tester.widget<Text>(find.text('Secondary'));
+        expect(label.style?.color, OrangeColors.text);
         expect(
-          contrastRatio(label.style!.color!, AppColors.background),
+          contrastRatio(label.style!.color!, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
 
-        BoxDecoration? borderDecoration;
-        for (final element
-            in find
-                .descendant(
-                  of: find.byType(KineticButton),
-                  matching: find.byType(Container),
-                )
-                .evaluate()) {
-          final container = element.widget as Container;
-          final decoration = container.decoration;
-          if (decoration is BoxDecoration && decoration.border != null) {
-            borderDecoration = decoration;
-            break;
-          }
-        }
-        expect(borderDecoration, isNotNull);
-        final borderColor = borderDecoration!.border!.top.color;
+        final material = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(KineticButton),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        expect(material.shape, isA<StadiumBorder>());
+        final borderColor = (material.shape! as StadiumBorder).side.color;
+        expect(borderColor, OrangeColors.outline);
         expect(
-          contrastRatio(borderColor, AppColors.background),
+          contrastRatio(borderColor, OrangeColors.background),
           greaterThanOrEqualTo(3.0),
         );
       },
@@ -207,7 +103,7 @@ void main() {
 
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: Scaffold(
               body: Center(
                 child: KineticButton(
@@ -238,11 +134,7 @@ void main() {
             (spinner.valueColor as AlwaysStoppedAnimation<Color>?)?.value;
         expect(spinnerColor, equals(labelColor));
         expect(
-          contrastRatio(spinnerColor!, AppColors.primary),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          contrastRatio(spinnerColor, AppColors.primaryContainer),
+          contrastRatio(spinnerColor!, OrangeColors.accent),
           greaterThanOrEqualTo(4.5),
         );
 
@@ -258,7 +150,7 @@ void main() {
         try {
           await tester.pumpWidget(
             MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: Scaffold(
                 body: Column(
                   children: [

@@ -352,7 +352,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             ref,
             routine,
             existing,
-            orangeTheme: true,
             onPushActiveWorkout: () {
               unawaited(_pushActiveWorkout());
             },
@@ -397,7 +396,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
         day: day,
         today: today,
         initialSteps: currentSteps,
-        orangeTheme: true,
         fetchInitialIfMissing: fetchInitialIfMissing,
       );
       if (saved && mounted) {
@@ -836,10 +834,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             ),
           ),
         ),
-        bottomNavigationBar: const KineticBottomNav(
-          currentIndex: 0,
-          orangeStyle: true,
-        ),
+        bottomNavigationBar: const KineticBottomNav(currentIndex: 0),
       ),
     );
   }

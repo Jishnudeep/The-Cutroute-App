@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../theme/colors.dart';
 import '../theme/orange_theme.dart';
-import '../theme/typography.dart';
 import '../utils/number_parsing.dart';
 
 class NumberStepper extends StatelessWidget {
@@ -76,23 +74,7 @@ class NumberStepper extends StatelessWidget {
   }
 
   void _showEditDialog(BuildContext context) {
-    if (onOrangePanel || orangeCard) {
-      showOrangeDialog<void>(
-        context: context,
-        builder: (ctx) => _EditNumberDialog(
-          label: label,
-          unit: unit,
-          initialText: _displayValue,
-          isDecimal: _isDecimal,
-          min: min,
-          max: max,
-          onSave: onChanged,
-          orangeTheme: true,
-        ),
-      );
-      return;
-    }
-    showDialog<void>(
+    showOrangeDialog<void>(
       context: context,
       builder: (ctx) => _EditNumberDialog(
         label: label,
@@ -368,26 +350,11 @@ class NumberStepper extends StatelessWidget {
   }
 
   Widget _buildStandard(BuildContext context) {
-    final bgColor = orangeCard
-        ? OrangeColors.raised
-        : AppColors.surfaceContainerHigh;
-    final borderColor = orangeCard
-        ? OrangeColors.outline
-        : AppColors.outlineVariant.withValues(alpha: 0.5);
-    final labelColor = orangeCard
-        ? OrangeColors.textSecondary
-        : AppColors.onSurfaceVariant;
-    final fgColor = orangeCard ? OrangeColors.text : AppColors.onSurface;
-    final valueStyle = orangeCard
-        ? OrangeTypography.screenTitle.copyWith(
-            fontSize: 28,
-            color: OrangeColors.text,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          )
-        : AppTypography.metric.copyWith(
-            fontSize: 26,
-            fontWeight: FontWeight.bold,
-          );
+    final valueStyle = OrangeTypography.screenTitle.copyWith(
+      fontSize: 28,
+      color: OrangeColors.text,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -395,8 +362,9 @@ class NumberStepper extends StatelessWidget {
         if (!orangeCard) ...[
           Text(
             label.toUpperCase(),
-            style: AppTypography.overline.copyWith(
-              color: labelColor,
+            style: OrangeTypography.cardSubtitle.copyWith(
+              color: OrangeColors.textSecondary,
+              fontWeight: FontWeight.w600,
               letterSpacing: 1.2,
             ),
           ),
@@ -406,9 +374,9 @@ class NumberStepper extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 320),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
           decoration: BoxDecoration(
-            color: bgColor,
+            color: OrangeColors.raised,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
+            border: Border.all(color: OrangeColors.outline),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -420,7 +388,7 @@ class NumberStepper extends StatelessWidget {
                 child: IconButton(
                   key: minusKey,
                   icon: const Icon(Icons.remove, size: 22),
-                  color: fgColor,
+                  color: OrangeColors.text,
                   tooltip: 'Decrease $label',
                   onPressed: value > min
                       ? () => onChanged((value - step).clamp(min, max))
@@ -443,15 +411,7 @@ class NumberStepper extends StatelessWidget {
                           textAlign: TextAlign.center,
                         ),
                         if (unit.isNotEmpty)
-                          Text(
-                            unit,
-                            style: orangeCard
-                                ? OrangeTypography.cardSubtitle
-                                : AppTypography.labelSmall.copyWith(
-                                    color: labelColor,
-                                    fontSize: 12,
-                                  ),
-                          ),
+                          Text(unit, style: OrangeTypography.cardSubtitle),
                       ],
                     ),
                   ),
@@ -464,7 +424,7 @@ class NumberStepper extends StatelessWidget {
                 child: IconButton(
                   key: plusKey,
                   icon: const Icon(Icons.add, size: 22),
-                  color: fgColor,
+                  color: OrangeColors.text,
                   tooltip: 'Increase $label',
                   onPressed: value < max
                       ? () => onChanged((value + step).clamp(min, max))
@@ -526,7 +486,6 @@ class _EditNumberDialog extends StatefulWidget {
   final num min;
   final num max;
   final ValueChanged<num> onSave;
-  final bool orangeTheme;
 
   const _EditNumberDialog({
     required this.label,
@@ -536,7 +495,6 @@ class _EditNumberDialog extends StatefulWidget {
     required this.min,
     required this.max,
     required this.onSave,
-    this.orangeTheme = false,
   });
 
   @override
@@ -576,17 +534,12 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final isOrange = widget.orangeTheme;
     return AlertDialog(
-      backgroundColor: isOrange
-          ? OrangeColors.card
-          : AppColors.surfaceContainer,
+      backgroundColor: OrangeColors.card,
       scrollable: true,
       title: Text(
         'Edit ${widget.label}',
-        style: isOrange
-            ? OrangeTypography.cardTitle.copyWith(fontSize: 18)
-            : AppTypography.titleMedium,
+        style: OrangeTypography.cardTitle.copyWith(fontSize: 18),
       ),
       content: Semantics(
         label: widget.label,
@@ -596,9 +549,7 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.number,
           autofocus: true,
-          style: isOrange
-              ? OrangeTypography.screenTitle
-              : AppTypography.headlineMedium,
+          style: OrangeTypography.screenTitle,
           onChanged: (_) {
             if (_error != null) {
               setState(() => _error = null);
@@ -607,39 +558,17 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(
             labelText: widget.label,
-            labelStyle: isOrange ? OrangeTypography.bodyMuted : null,
             suffixText: widget.unit.isNotEmpty ? widget.unit : null,
-            suffixStyle: isOrange
-                ? OrangeTypography.bodyMuted
-                : AppTypography.titleMedium.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-            enabledBorder: isOrange
-                ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: OrangeColors.outline),
-                  )
-                : null,
-            focusedBorder: isOrange
-                ? OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: OrangeColors.accent,
-                      width: 2,
-                    ),
-                  )
-                : null,
+            suffixStyle: OrangeTypography.bodyMuted,
             error: _error == null
                 ? null
                 : Semantics(
                     liveRegion: true,
                     child: Text(
                       _error!,
-                      style: isOrange
-                          ? OrangeTypography.cardSubtitle.copyWith(
-                              color: OrangeColors.error,
-                            )
-                          : Theme.of(context).inputDecorationTheme.errorStyle,
+                      style: OrangeTypography.cardSubtitle.copyWith(
+                        color: OrangeColors.error,
+                      ),
                     ),
                   ),
           ),
@@ -649,7 +578,7 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
         TextButton(
           style: TextButton.styleFrom(
             minimumSize: const Size(48, 48),
-            foregroundColor: isOrange ? OrangeColors.textSecondary : null,
+            foregroundColor: OrangeColors.textSecondary,
           ),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
@@ -657,8 +586,8 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
         ElevatedButton(
           style: ElevatedButton.styleFrom(
             minimumSize: const Size(48, 48),
-            backgroundColor: isOrange ? OrangeColors.accent : null,
-            foregroundColor: isOrange ? OrangeColors.onAccent : null,
+            backgroundColor: OrangeColors.accent,
+            foregroundColor: OrangeColors.onAccent,
           ),
           onPressed: _submit,
           child: const Text('Save'),

@@ -447,7 +447,6 @@ class _CardioSessionFormScreenState
                           ],
                           KineticButton(
                             text: 'Save session',
-                            variant: KineticButtonVariant.cardio,
                             isLoading: _isSaving,
                             onPressed: _handleSave,
                           ),

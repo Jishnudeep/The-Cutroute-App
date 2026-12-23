@@ -3,9 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/colors.dart';
 import '../../core/theme/orange_theme.dart';
-import '../../core/theme/typography.dart';
 import 'workout_detail_logic.dart';
 import 'workout_models.dart';
 import 'workout_repository.dart';
@@ -14,102 +12,82 @@ import 'workout_repository.dart';
 /// or more completed sessions.
 Future<String?> showWorkoutSessionPicker(
   BuildContext context,
-  List<WorkoutSession> sessions, {
-  bool useOrangeTheme = false,
-}) {
-  Widget buildSheet(BuildContext sheetCtx) {
-    final titleStyle = useOrangeTheme
-        ? OrangeTypography.cardTitle.copyWith(fontSize: 18)
-        : AppTypography.titleLarge;
-    final rowTitleStyle = useOrangeTheme
-        ? OrangeTypography.rowTitle
-        : AppTypography.titleMedium;
-    final rowSubtitleStyle = useOrangeTheme
-        ? OrangeTypography.rowSubtitle
-        : AppTypography.bodySmall;
-    final chevronColor = useOrangeTheme
-        ? OrangeColors.textSecondary
-        : AppColors.onSurfaceVariant;
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text('Which workout?', style: titleStyle),
-            ),
-            const SizedBox(height: 12),
-            for (final s in sessions) ...[
-              Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => Navigator.of(sheetCtx).pop(s.id),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 10,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  (s.routineName != null &&
-                                          s.routineName!.trim().isNotEmpty)
-                                      ? s.routineName!.trim()
-                                      : 'Workout',
-                                  style: rowTitleStyle,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  s.durationMinutes != null
-                                      ? '${formatClockTime(s.startTime.toLocal())}, ${s.durationMinutes} min'
-                                      : formatClockTime(s.startTime.toLocal()),
-                                  style: rowSubtitleStyle,
-                                ),
-                              ],
+  List<WorkoutSession> sessions,
+) {
+  return showOrangeModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetCtx) {
+      return SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Which workout?',
+                  style: OrangeTypography.cardTitle.copyWith(fontSize: 18),
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final s in sessions) ...[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => Navigator.of(sheetCtx).pop(s.id),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 56),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    (s.routineName != null &&
+                                            s.routineName!.trim().isNotEmpty)
+                                        ? s.routineName!.trim()
+                                        : 'Workout',
+                                    style: OrangeTypography.rowTitle,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    s.durationMinutes != null
+                                        ? '${formatClockTime(s.startTime.toLocal())}, ${s.durationMinutes} min'
+                                        : formatClockTime(
+                                            s.startTime.toLocal(),
+                                          ),
+                                    style: OrangeTypography.rowSubtitle,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          Icon(Icons.chevron_right, color: chevronColor),
-                        ],
+                            const Icon(
+                              Icons.chevron_right,
+                              color: OrangeColors.textSecondary,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
-    );
-  }
-
-  if (useOrangeTheme) {
-    return showOrangeModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      builder: buildSheet,
-    );
-  }
-
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: AppColors.surfaceContainerHigh,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: buildSheet,
+      );
+    },
   );
 }
 
@@ -121,7 +99,6 @@ Future<void> openWorkoutForDay({
   required WidgetRef ref,
   required DateTime day,
   String? month,
-  bool useOrangeTheme = false,
   VoidCallback? onLoaded,
   VoidCallback? onMissing,
   Future<void> Function(String workoutId)? onOpenWorkout,
@@ -150,11 +127,7 @@ Future<void> openWorkoutForDay({
       chosenId = sessions.single.id;
     } else {
       onLoaded?.call();
-      chosenId = await showWorkoutSessionPicker(
-        context,
-        sessions,
-        useOrangeTheme: useOrangeTheme,
-      );
+      chosenId = await showWorkoutSessionPicker(context, sessions);
     }
     if (chosenId == null || !context.mounted) return;
 

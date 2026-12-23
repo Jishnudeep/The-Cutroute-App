@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/theme/colors.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import '../../test_utils/layout_harness.dart';
 import '../../test_utils/wcag_contrast.dart';
@@ -19,7 +19,7 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.darkTheme,
+          theme: OrangeTheme.data,
           home: Scaffold(
             body: Center(
               child: ErrorBanner(

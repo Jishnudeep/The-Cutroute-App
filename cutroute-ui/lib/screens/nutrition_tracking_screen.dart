@@ -217,7 +217,6 @@ class _NutritionTrackingScreenState
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: KineticButton(
                 text: 'Add meal',
-                variant: KineticButtonVariant.nutrition,
                 onPressed: () => _openAdd(selectedDay),
               ),
             ),

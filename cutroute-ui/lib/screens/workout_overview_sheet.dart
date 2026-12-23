@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/theme/colors.dart';
 import '../core/theme/orange_theme.dart';
-import '../core/theme/typography.dart';
 import '../core/utils/pluralize.dart';
 import '../features/workouts/active_workout_controller.dart';
 
@@ -10,7 +8,6 @@ class WorkoutOverviewSheet extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onSelectExercise;
   final VoidCallback? onAddExercise;
-  final bool orangeTheme;
 
   const WorkoutOverviewSheet({
     super.key,
@@ -18,35 +15,18 @@ class WorkoutOverviewSheet extends StatelessWidget {
     required this.currentIndex,
     required this.onSelectExercise,
     this.onAddExercise,
-    this.orangeTheme = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
-    final bg = orangeTheme ? OrangeColors.card : AppColors.surfaceContainer;
-    final handleColor = orangeTheme
-        ? OrangeColors.outline
-        : AppColors.outlineVariant;
-    final dividerColor = orangeTheme
-        ? OrangeColors.divider
-        : AppColors.outlineVariant;
-    final accent = orangeTheme ? OrangeColors.accent : AppColors.primary;
-    final onAccent = orangeTheme ? OrangeColors.onAccent : AppColors.onPrimary;
-    final primaryText = orangeTheme ? OrangeColors.text : AppColors.onSurface;
-    final secondaryText = orangeTheme
-        ? OrangeColors.textSecondary
-        : AppColors.onSurfaceVariant;
-    final raised = orangeTheme
-        ? OrangeColors.raised
-        : AppColors.surfaceContainerHighest;
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Container(
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        decoration: const BoxDecoration(
+          color: OrangeColors.card,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: SafeArea(
@@ -61,7 +41,7 @@ class WorkoutOverviewSheet extends StatelessWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: handleColor,
+                    color: OrangeColors.outline,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -77,19 +57,17 @@ class WorkoutOverviewSheet extends StatelessWidget {
                     Semantics(
                       header: true,
                       child: Text(
-                        'Workout Overview',
-                        style: orangeTheme
-                            ? OrangeTypography.screenTitle.copyWith(
-                                fontSize: 22,
-                              )
-                            : AppTypography.titleLarge,
+                        'Workout overview',
+                        style: OrangeTypography.screenTitle.copyWith(
+                          fontSize: 22,
+                        ),
                       ),
                     ),
                     if (onAddExercise != null)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
-                          foregroundColor: accent,
+                          foregroundColor: OrangeColors.accent,
                         ),
                         onPressed: () {
                           Navigator.of(context).pop();
@@ -111,7 +89,7 @@ class WorkoutOverviewSheet extends StatelessWidget {
                     shrinkWrap: true,
                     itemCount: exercises.length,
                     separatorBuilder: (context, index) =>
-                        Divider(color: dividerColor, height: 1),
+                        const Divider(color: OrangeColors.divider, height: 1),
                     itemBuilder: (context, index) {
                       final prog = exercises[index];
                       final isCurrent = index == currentIndex;
@@ -126,63 +104,45 @@ class WorkoutOverviewSheet extends StatelessWidget {
                         },
                         leading: CircleAvatar(
                           radius: 14,
-                          backgroundColor: isCurrent && orangeTheme
+                          backgroundColor: isCurrent
                               ? OrangeColors.text
-                              : isDone
-                              ? (orangeTheme ? OrangeColors.raised : accent)
-                              : isCurrent
-                              ? accent.withValues(alpha: 0.2)
-                              : raised,
-                          child: isDone && !(isCurrent && orangeTheme)
-                              ? Icon(
+                              : OrangeColors.raised,
+                          child: isDone && !isCurrent
+                              ? const Icon(
                                   Icons.check,
                                   size: 16,
-                                  color: orangeTheme
-                                      ? OrangeColors.textSecondary
-                                      : onAccent,
+                                  color: OrangeColors.textSecondary,
                                 )
                               : Text(
                                   '${index + 1}',
-                                  style: AppTypography.labelSmall.copyWith(
+                                  style: OrangeTypography.chartAxis.copyWith(
                                     color: isCurrent
-                                        ? (orangeTheme
-                                              ? OrangeColors.onAccent
-                                              : accent)
-                                        : secondaryText,
+                                        ? OrangeColors.onAccent
+                                        : OrangeColors.textSecondary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                         ),
                         title: Text(
                           prog.exercise.name,
-                          style:
-                              (orangeTheme
-                                      ? OrangeTypography.body
-                                      : AppTypography.bodyLarge)
-                                  .copyWith(
-                                    fontWeight: isCurrent
-                                        ? FontWeight.w600
-                                        : FontWeight.normal,
-                                    color: isCurrent
-                                        ? (orangeTheme
-                                              ? OrangeColors.text
-                                              : accent)
-                                        : primaryText,
-                                  ),
+                          style: OrangeTypography.body.copyWith(
+                            fontWeight: isCurrent
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: OrangeColors.text,
+                          ),
                         ),
                         subtitle: Text(
                           prog.exercise.muscleGroup.label,
-                          style:
-                              (orangeTheme
-                                      ? OrangeTypography.cardSubtitle
-                                      : AppTypography.labelSmall)
-                                  .copyWith(color: secondaryText),
+                          style: OrangeTypography.cardSubtitle,
                         ),
                         trailing: Text(
                           '${prog.logged.length}/${pluralize(prog.exercise.targetSets, 'set')}',
-                          style: AppTypography.metricSmall.copyWith(
+                          style: OrangeTypography.rowValue.copyWith(
                             fontSize: 14,
-                            color: isDone ? accent : secondaryText,
+                            color: isDone
+                                ? OrangeColors.accent
+                                : OrangeColors.textSecondary,
                           ),
                         ),
                       );

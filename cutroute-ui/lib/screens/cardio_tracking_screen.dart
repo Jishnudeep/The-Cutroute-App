@@ -169,7 +169,6 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: KineticButton(
                 text: 'Log a session',
-                variant: KineticButtonVariant.cardio,
                 onPressed: () => context.push('/cardio/session'),
               ),
             ),

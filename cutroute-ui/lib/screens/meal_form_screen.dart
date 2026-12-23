@@ -1300,7 +1300,6 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                           ],
                           KineticButton(
                             text: 'Save meal',
-                            variant: KineticButtonVariant.nutrition,
                             isLoading: _isSaving,
                             onPressed: _handleSave,
                           ),

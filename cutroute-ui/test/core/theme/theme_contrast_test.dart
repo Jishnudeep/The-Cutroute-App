@@ -1,6 +1,5 @@
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
@@ -48,7 +47,7 @@ void main() {
 
   group('Theme InputDecoration contrast', () {
     test('theme inputDecorationTheme hintStyle and border meet WCAG', () {
-      final inputTheme = AppTheme.darkTheme.inputDecorationTheme;
+      final inputTheme = OrangeTheme.data.inputDecorationTheme;
       final hintColor = inputTheme.hintStyle?.color;
       final fillColor = inputTheme.fillColor;
       expect(hintColor, isNotNull);
@@ -62,14 +61,14 @@ void main() {
       final floatingColor = inputTheme.floatingLabelStyle?.color;
       if (floatingColor != null) {
         expect(
-          contrastRatio(floatingColor, AppColors.background),
+          contrastRatio(floatingColor, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
       }
       final helperColor = inputTheme.helperStyle?.color;
       if (helperColor != null) {
         expect(
-          contrastRatio(helperColor, AppColors.background),
+          contrastRatio(helperColor, OrangeColors.background),
           greaterThanOrEqualTo(4.5),
         );
       }
@@ -80,11 +79,11 @@ void main() {
       expect(side.style, equals(BorderStyle.solid));
       expect(side.width, greaterThanOrEqualTo(1.0));
       expect(
-        contrastRatio(side.color, AppColors.background),
+        contrastRatio(side.color, OrangeColors.background),
         greaterThanOrEqualTo(3.0),
       );
       expect(
-        contrastRatio(side.color, AppColors.surfaceContainerHigh),
+        contrastRatio(side.color, OrangeColors.card),
         greaterThanOrEqualTo(3.0),
       );
     });
@@ -94,7 +93,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const Scaffold(
               body: Padding(
                 padding: EdgeInsets.all(16),
@@ -110,7 +109,7 @@ void main() {
         final decorator = readInputDecoratorForHint(tester, 'you@example.com');
         final effectiveFill =
             decorator.decoration.fillColor ??
-            AppTheme.darkTheme.inputDecorationTheme.fillColor!;
+            OrangeTheme.data.inputDecorationTheme.fillColor!;
         expect(hintColor, isNotNull);
         expect(
           contrastRatio(hintColor!, effectiveFill),
@@ -119,12 +118,12 @@ void main() {
 
         final enabledBorder =
             decorator.decoration.enabledBorder ??
-            AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
+            OrangeTheme.data.inputDecorationTheme.enabledBorder;
         expect(enabledBorder, isA<OutlineInputBorder>());
         final side = (enabledBorder! as OutlineInputBorder).borderSide;
         expect(side.style, equals(BorderStyle.solid));
         expect(
-          contrastRatio(side.color, AppColors.background),
+          contrastRatio(side.color, OrangeColors.background),
           greaterThanOrEqualTo(3.0),
         );
       },
@@ -156,7 +155,7 @@ void main() {
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: WorkoutFeedbackScreen(finishResult: finishResult),
             ),
           ),
@@ -168,9 +167,9 @@ void main() {
         final decorator = readInputDecoratorForHint(tester, hint);
         final fill =
             decorator.decoration.fillColor ??
-            AppTheme.darkTheme.inputDecorationTheme.fillColor!;
+            OrangeTheme.data.inputDecorationTheme.fillColor!;
         final effectiveBg = fill == Colors.transparent
-            ? AppColors.background
+            ? OrangeColors.background
             : fill;
 
         expect(
@@ -180,11 +179,11 @@ void main() {
 
         final border =
             decorator.decoration.enabledBorder ??
-            AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
+            OrangeTheme.data.inputDecorationTheme.enabledBorder;
         expect(border, isNotNull);
         expect(border!.borderSide.style, equals(BorderStyle.solid));
         expect(
-          contrastRatio(border.borderSide.color, AppColors.background),
+          contrastRatio(border.borderSide.color, OrangeColors.background),
           greaterThanOrEqualTo(3.0),
         );
       },
@@ -205,7 +204,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const GoalDetailsScreen(),
             ),
           ),
@@ -217,17 +216,17 @@ void main() {
         final decorator = readInputDecoratorForHint(tester, hint);
         final fill =
             decorator.decoration.fillColor ??
-            AppTheme.darkTheme.inputDecorationTheme.fillColor!;
+            OrangeTheme.data.inputDecorationTheme.fillColor!;
         expect(contrastRatio(hintColor!, fill), greaterThanOrEqualTo(4.5));
 
         final border =
             decorator.decoration.enabledBorder ??
-            AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
+            OrangeTheme.data.inputDecorationTheme.enabledBorder;
         expect(border, isNotNull);
         expect(border!.borderSide.style, equals(BorderStyle.solid));
         // The field now sits straight on the screen background.
         expect(
-          contrastRatio(border.borderSide.color, AppColors.background),
+          contrastRatio(border.borderSide.color, OrangeColors.background),
           greaterThanOrEqualTo(3.0),
         );
       },
@@ -253,7 +252,7 @@ void main() {
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const RoutineEditorScreen(),
             ),
           ),
@@ -268,20 +267,17 @@ void main() {
         final searchDecorator = readInputDecoratorForHint(tester, searchHint);
         final searchFill =
             searchDecorator.decoration.fillColor ??
-            AppTheme.darkTheme.inputDecorationTheme.fillColor!;
+            OrangeTheme.data.inputDecorationTheme.fillColor!;
         expect(
           contrastRatio(searchHintColor!, searchFill),
           greaterThanOrEqualTo(4.5),
         );
         final searchBorder =
             searchDecorator.decoration.enabledBorder ??
-            AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
+            OrangeTheme.data.inputDecorationTheme.enabledBorder;
         expect(searchBorder!.borderSide.style, equals(BorderStyle.solid));
         expect(
-          contrastRatio(
-            searchBorder.borderSide.color,
-            AppColors.surfaceContainerLow,
-          ),
+          contrastRatio(searchBorder.borderSide.color, OrangeColors.card),
           greaterThanOrEqualTo(3.0),
         );
 
@@ -329,13 +325,10 @@ void main() {
         );
         final setsBorder =
             setsDecorator.decoration.enabledBorder ??
-            AppTheme.darkTheme.inputDecorationTheme.enabledBorder;
+            OrangeTheme.data.inputDecorationTheme.enabledBorder;
         expect(setsBorder!.borderSide.style, equals(BorderStyle.solid));
         expect(
-          contrastRatio(
-            setsBorder.borderSide.color,
-            AppColors.surfaceContainerHigh,
-          ),
+          contrastRatio(setsBorder.borderSide.color, OrangeColors.card),
           greaterThanOrEqualTo(3.0),
         );
       },

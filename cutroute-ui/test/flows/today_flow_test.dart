@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/utils/date_formatting.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
@@ -101,10 +101,7 @@ Future<ProviderContainer> _pumpTodayApp(
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
-      child: MaterialApp.router(
-        theme: AppTheme.darkTheme,
-        routerConfig: router,
-      ),
+      child: MaterialApp.router(theme: OrangeTheme.data, routerConfig: router),
     ),
   );
   router.go(initialRoute);
@@ -135,7 +132,6 @@ void main() {
           find.byType(KineticBottomNav),
         );
         expect(nav.currentIndex, 0);
-        expect(nav.orangeStyle, isTrue);
 
         expect(find.text('Today'), findsWidgets);
         expect(find.text('J'), findsOneWidget);
@@ -795,7 +791,7 @@ void main() {
         UncontrolledProviderScope(
           container: container,
           child: MaterialApp.router(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             routerConfig: router,
           ),
         ),

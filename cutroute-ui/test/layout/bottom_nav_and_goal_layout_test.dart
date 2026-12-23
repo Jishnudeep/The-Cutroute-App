@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
@@ -48,54 +48,49 @@ Future<void> _loadSdkFonts() async {
 }
 
 void main() {
-  for (final orangeStyle in [false, true]) {
-    for (final scale in [1.0, 1.3, 2.0]) {
-      testWidgets(
-        'KineticBottomNav (${orangeStyle ? "orange" : "default"}) labels stay on one line with no clip at 360 @ ${scale}x',
-        (tester) async {
-          await _loadSdkFonts();
+  for (final scale in [1.0, 1.3, 2.0]) {
+    testWidgets(
+      'KineticBottomNav labels stay on one line with no clip at 360 @ ${scale}x',
+      (tester) async {
+        await _loadSdkFonts();
 
-          await pumpAtScale(
-            tester,
-            Scaffold(
-              body: const SizedBox.expand(),
-              bottomNavigationBar: KineticBottomNav(
-                currentIndex: 4,
-                orangeStyle: orangeStyle,
-              ),
-            ),
-            width: 360,
-            height: 640,
-            textScale: scale,
+        await pumpAtScale(
+          tester,
+          const Scaffold(
+            body: SizedBox.expand(),
+            bottomNavigationBar: KineticBottomNav(currentIndex: 4),
+          ),
+          width: 360,
+          height: 640,
+          textScale: scale,
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final navRect = tester.getRect(find.byType(BottomNavigationBar));
+        Rect? previousRightRect;
+        for (final label in const [
+          'Today',
+          'Workouts',
+          'Nutrition',
+          'Cardio',
+          'Progress',
+        ]) {
+          final labelFinder = find.descendant(
+            of: find.byType(BottomNavigationBar),
+            matching: find.text(label),
           );
-          await tester.pumpAndSettle();
-          expectNoOverflow(tester);
-
-          final navRect = tester.getRect(find.byType(BottomNavigationBar));
-          Rect? previousRightRect;
-          for (final label in const [
-            'Today',
-            'Workouts',
-            'Nutrition',
-            'Cardio',
-            'Progress',
-          ]) {
-            final labelFinder = find.descendant(
-              of: find.byType(BottomNavigationBar),
-              matching: find.text(label),
-            );
-            expect(labelFinder, findsOneWidget);
-            final rect = tester.getRect(labelFinder);
-            expect(rect.left, greaterThanOrEqualTo(navRect.left - 0.5));
-            expect(rect.right, lessThanOrEqualTo(navRect.right + 0.5));
-            if (previousRightRect != null) {
-              expect(rect.left, greaterThanOrEqualTo(previousRightRect.right));
-            }
-            previousRightRect = rect;
+          expect(labelFinder, findsOneWidget);
+          final rect = tester.getRect(labelFinder);
+          expect(rect.left, greaterThanOrEqualTo(navRect.left - 0.5));
+          expect(rect.right, lessThanOrEqualTo(navRect.right + 0.5));
+          if (previousRightRect != null) {
+            expect(rect.left, greaterThanOrEqualTo(previousRightRect.right));
           }
-        },
-      );
-    }
+          previousRightRect = rect;
+        }
+      },
+    );
   }
 
   for (final scale in [1.0, 1.3, 2.0]) {
@@ -116,7 +111,7 @@ void main() {
 
         await pumpAtScale(
           tester,
-          Theme(data: AppTheme.darkTheme, child: const ProfileScreen()),
+          Theme(data: OrangeTheme.data, child: const ProfileScreen()),
           width: 360,
           height: 640,
           textScale: scale,

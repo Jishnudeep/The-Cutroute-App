@@ -277,7 +277,6 @@ void main() {
           find.byType(KineticBottomNav),
         );
         expect(progressKinetic.currentIndex, 4);
-        expect(progressKinetic.orangeStyle, isTrue);
 
         final progressBar = tester.widget<BottomNavigationBar>(
           find.byType(BottomNavigationBar),
@@ -300,12 +299,6 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(TodayScreen), findsOneWidget);
-        expect(
-          tester
-              .widget<KineticBottomNav>(find.byType(KineticBottomNav))
-              .orangeStyle,
-          isTrue,
-        );
       },
     );
   });

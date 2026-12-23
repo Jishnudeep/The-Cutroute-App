@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/theme/colors.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/confirm_destructive.dart';
 import '../../test_utils/layout_harness.dart';
 import '../../test_utils/wcag_contrast.dart';
@@ -113,8 +113,8 @@ void main() {
     expect(fg, AppColors.error);
     expect(style.side!.resolve({})!.color, AppColors.error);
     // Visibly different from Cancel.
-    expect(bg, isNot(AppColors.surfaceContainer));
-    expect(AppTheme.darkTheme, isNotNull);
+    expect(bg, isNot(OrangeColors.card));
+    expect(OrangeTheme.data, isNotNull);
   });
 
   testWidgets('non-destructive variant uses primary button style', (
@@ -126,8 +126,8 @@ void main() {
     final style = tester.widget<ElevatedButton>(confirm).style!;
     final fg = style.foregroundColor!.resolve({})!;
     final bg = style.backgroundColor!.resolve({})!;
-    expect(bg, AppColors.primary);
-    expect(fg, AppColors.onPrimary);
+    expect(bg, OrangeColors.accent);
+    expect(fg, OrangeColors.onAccent);
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
     expect(style.side?.resolve({}), isNull);
 

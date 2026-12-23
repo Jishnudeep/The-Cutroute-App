@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
-import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import '../../test_utils/wcag_contrast.dart';
 
@@ -59,43 +57,14 @@ void main() {
     }
   });
 
-  group('Shared widgets follow ambient Theme', () {
-    testWidgets('ErrorBanner stays blue on AppTheme.darkTheme', (tester) async {
+  group('Shared widgets use orange theme', () {
+    testWidgets('ErrorBanner uses orange tokens on OrangeTheme.data', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.darkTheme,
+          theme: OrangeTheme.data,
           home: Scaffold(body: ErrorBanner('Could not load.', onRetry: () {})),
-        ),
-      );
-      final button = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'Try again'),
-      );
-      final fg = button.style?.foregroundColor?.resolve({});
-      expect(fg, AppColors.primary);
-
-      final box = tester.widget<Container>(
-        find
-            .descendant(
-              of: find.byType(ErrorBanner),
-              matching: find.byType(Container),
-            )
-            .first,
-      );
-      expect(
-        (box.decoration as BoxDecoration).color,
-        AppColors.surfaceContainerHigh,
-      );
-    });
-
-    testWidgets('ErrorBanner uses orange on OrangeThemeScope', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: OrangeThemeScope(
-            child: Scaffold(
-              body: ErrorBanner('Could not load.', onRetry: () {}),
-            ),
-          ),
         ),
       );
       final button = tester.widget<TextButton>(
@@ -121,25 +90,20 @@ void main() {
       Color? sheetPrimary;
       await tester.pumpWidget(
         MaterialApp(
-          theme: AppTheme.darkTheme,
-          home: OrangeThemeScope(
-            child: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () {
-                    showOrangeModalBottomSheet<void>(
-                      context: context,
-                      builder: (sheetCtx) {
-                        sheetPrimary = Theme.of(sheetCtx).colorScheme.primary;
-                        return const SizedBox(
-                          height: 100,
-                          child: Text('Sheet'),
-                        );
-                      },
-                    );
-                  },
-                  child: const Text('Open'),
-                ),
+          theme: OrangeTheme.data,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  showOrangeModalBottomSheet<void>(
+                    context: context,
+                    builder: (sheetCtx) {
+                      sheetPrimary = Theme.of(sheetCtx).colorScheme.primary;
+                      return const SizedBox(height: 100, child: Text('Sheet'));
+                    },
+                  );
+                },
+                child: const Text('Open'),
               ),
             ),
           ),

@@ -1,7 +1,6 @@
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
-import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
@@ -327,7 +326,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const WelcomeScreen(),
           ),
         ),
@@ -363,7 +362,7 @@ void main() {
               ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const WorkoutsRoutinesScreen(),
             ),
           ),
@@ -405,7 +404,7 @@ void main() {
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: WorkoutFeedbackScreen(finishResult: makeResult(3)),
             ),
           ),
@@ -447,7 +446,7 @@ void main() {
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: WorkoutFeedbackScreen(finishResult: makeResult(0)),
             ),
           ),
@@ -464,11 +463,11 @@ void main() {
     );
 
     testWidgets(
-      'KineticBottomNav selected and unselected items are distinct and >=4.5:1 on nav bar surface',
+      'KineticBottomNav meets >=4.5:1 text and >=3.0:1 pill icon contrast',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const Scaffold(
               bottomNavigationBar: KineticBottomNav(currentIndex: 1),
             ),
@@ -480,7 +479,8 @@ void main() {
         );
         final selectedColor = navBar.selectedItemColor!;
         final unselectedColor = navBar.unselectedItemColor!;
-        expect(selectedColor, equals(AppColors.primary));
+        expect(selectedColor, equals(OrangeColors.text));
+        expect(unselectedColor, equals(OrangeColors.textSecondary));
         expect(selectedColor, isNot(equals(unselectedColor)));
 
         final selectedWeight = navBar.selectedLabelStyle?.fontWeight;
@@ -489,39 +489,6 @@ void main() {
         expect(unselectedWeight, isNotNull);
         expect(selectedWeight!.value, greaterThan(unselectedWeight!.value));
 
-        final effectiveSelected = _compositeOver(selectedColor, navSurface);
-        final effectiveUnselected = _compositeOver(unselectedColor, navSurface);
-        expect(
-          contrastRatio(effectiveSelected, navSurface),
-          greaterThanOrEqualTo(4.5),
-        );
-        expect(
-          contrastRatio(effectiveUnselected, navSurface),
-          greaterThanOrEqualTo(4.5),
-        );
-      },
-    );
-
-    testWidgets(
-      'KineticBottomNav orangeStyle meets >=4.5:1 text and >=3.0:1 pill icon contrast',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: OrangeTheme.data,
-            home: const Scaffold(
-              bottomNavigationBar: KineticBottomNav(
-                currentIndex: 4,
-                orangeStyle: true,
-              ),
-            ),
-          ),
-        );
-
-        final navBar = tester.widget<BottomNavigationBar>(
-          find.byType(BottomNavigationBar),
-        );
-        expect(navBar.selectedItemColor, OrangeColors.text);
-        expect(navBar.unselectedItemColor, OrangeColors.textSecondary);
         expect(
           contrastRatio(OrangeColors.text, OrangeColors.navBar),
           greaterThanOrEqualTo(4.5),

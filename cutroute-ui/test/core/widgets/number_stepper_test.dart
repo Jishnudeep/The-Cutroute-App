@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
-import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
 import '../../test_utils/layout_harness.dart';
 
@@ -65,7 +64,7 @@ void _expectSingleLineFits(
 
 void main() {
   Widget wrap(Widget child) => MaterialApp(
-    theme: AppTheme.darkTheme,
+    theme: OrangeTheme.data,
     home: Scaffold(body: Center(child: child)),
   );
 

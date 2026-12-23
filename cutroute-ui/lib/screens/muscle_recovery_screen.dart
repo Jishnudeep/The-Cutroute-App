@@ -146,7 +146,6 @@ class _MuscleRecoveryScreenState extends ConsumerState<MuscleRecoveryScreen> {
           ref,
           routine,
           existingSession,
-          orangeTheme: true,
           onPushActiveWorkout: _pushActiveWorkout,
           onDiscardedAndStarted: () {
             if (mounted) {

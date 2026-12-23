@@ -1,12 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
 import '../core/theme/orange_theme.dart';
-import '../core/theme/typography.dart';
 import '../core/widgets/error_banner.dart';
-import '../core/widgets/kinetic_button.dart';
-import '../core/widgets/kinetic_input.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/cardio/cardio_providers.dart';
@@ -30,44 +26,21 @@ Future<bool> showStepsSheet(
   required DateTime day,
   required DateTime today,
   int? initialSteps,
-  bool orangeTheme = false,
   bool fetchInitialIfMissing = false,
   Future<void> Function(int stepCount)? onSave,
 }) async {
-  bool? saved;
-  if (orangeTheme) {
-    saved = await showOrangeModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (_) => StepsSheet(
-        day: day,
-        today: today,
-        initialSteps: initialSteps,
-        orangeTheme: true,
-        fetchInitialIfMissing: fetchInitialIfMissing,
-        onSave: onSave,
-      ),
-    );
-  } else {
-    saved = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: AppColors.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => StepsSheet(
-        day: day,
-        today: today,
-        initialSteps: initialSteps,
-        orangeTheme: false,
-        fetchInitialIfMissing: fetchInitialIfMissing,
-        onSave: onSave,
-      ),
-    );
-  }
+  final saved = await showOrangeModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => StepsSheet(
+      day: day,
+      today: today,
+      initialSteps: initialSteps,
+      fetchInitialIfMissing: fetchInitialIfMissing,
+      onSave: onSave,
+    ),
+  );
   return saved == true;
 }
 
@@ -75,7 +48,6 @@ class StepsSheet extends ConsumerStatefulWidget {
   final DateTime day;
   final DateTime today;
   final int? initialSteps;
-  final bool orangeTheme;
   final bool fetchInitialIfMissing;
   final Future<void> Function(int stepCount)? onSave;
 
@@ -84,7 +56,6 @@ class StepsSheet extends ConsumerStatefulWidget {
     required this.day,
     required this.today,
     this.initialSteps,
-    this.orangeTheme = false,
     this.fetchInitialIfMissing = false,
     this.onSave,
   });
@@ -108,8 +79,15 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
   @override
   void initState() {
     super.initState();
+    _focusNode.addListener(_onFocusChange);
     if (widget.fetchInitialIfMissing && widget.initialSteps == null) {
       _loadInitialForDay();
+    }
+  }
+
+  void _onFocusChange() {
+    if (!_focusNode.hasFocus && !_touched && mounted) {
+      setState(() => _touched = true);
     }
   }
 
@@ -139,6 +117,7 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
 
   @override
   void dispose() {
+    _focusNode.removeListener(_onFocusChange);
     _controller.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -205,8 +184,6 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
         : null;
     final viewInsets = MediaQuery.viewInsetsOf(context);
 
-    final isOrange = widget.orangeTheme;
-
     return PopScope(
       canPop: !_isSaving,
       child: SafeArea(
@@ -227,37 +204,30 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (isOrange)
-                          Center(
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              margin: const EdgeInsets.only(bottom: 16),
-                              decoration: BoxDecoration(
-                                color: OrangeColors.outline.withValues(
-                                  alpha: 0.6,
-                                ),
-                                borderRadius: BorderRadius.circular(2),
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 16),
+                            decoration: BoxDecoration(
+                              color: OrangeColors.outline.withValues(
+                                alpha: 0.6,
                               ),
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
+                        ),
                         Semantics(
                           header: true,
                           child: Text(
                             stepsTitle,
-                            style: isOrange
-                                ? OrangeTypography.screenTitle
-                                : AppTypography.titleLarge.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                            style: OrangeTypography.screenTitle,
                           ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           "Type the number from your phone or watch. CutRoute doesn't read it for you.",
-                          style: isOrange
-                              ? OrangeTypography.bodyMuted
-                              : AppTypography.bodyMedium,
+                          style: OrangeTypography.bodyMuted,
                         ),
                         const SizedBox(height: 16),
                         if (_loadingInitial)
@@ -271,7 +241,7 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                           )
                         else if (_loadError != null)
                           ErrorBanner(_loadError!, onRetry: _loadInitialForDay)
-                        else if (isOrange)
+                        else
                           TextField(
                             controller: _controller,
                             focusNode: _focusNode,
@@ -282,37 +252,7 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                             onSubmitted: (_) => _handleSave(),
                             decoration: InputDecoration(
                               labelText: 'Steps',
-                              labelStyle: OrangeTypography.bodyMuted,
                               hintText: '0 to 100,000',
-                              hintStyle: OrangeTypography.bodyMuted,
-                              filled: true,
-                              fillColor: OrangeColors.raised,
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: OrangeColors.outline,
-                                ),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: OrangeColors.accent,
-                                  width: 2,
-                                ),
-                              ),
-                              errorBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: OrangeColors.error,
-                                ),
-                              ),
-                              focusedErrorBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: OrangeColors.error,
-                                  width: 2,
-                                ),
-                              ),
                               error: fieldError == null
                                   ? null
                                   : Semantics(
@@ -326,23 +266,6 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                                       ),
                                     ),
                             ),
-                          )
-                        else
-                          KineticInput(
-                            label: 'Steps',
-                            hintText: '0 to 100,000',
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.done,
-                            errorText: fieldError,
-                            onFocusChange: (focused) {
-                              if (!focused) {
-                                setState(() => _touched = true);
-                              }
-                            },
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _handleSave(),
                           ),
                       ],
                     ),
@@ -358,42 +281,25 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                         ErrorBanner(_saveError!, onRetry: _handleSave),
                         const SizedBox(height: 12),
                       ],
-                      if (isOrange)
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: OrangeColors.accent,
-                            foregroundColor: OrangeColors.onAccent,
-                            minimumSize: const Size(double.infinity, 48),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed:
-                              (_isSaving ||
-                                  _loadingInitial ||
-                                  _loadError != null)
-                              ? null
-                              : _handleSave,
-                          child: _isSaving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: OrangeColors.onAccent,
-                                  ),
-                                )
-                              : const Text('Save'),
-                        )
-                      else
-                        KineticButton(
-                          text: 'Save',
-                          variant: KineticButtonVariant.cardio,
-                          isLoading: _isSaving,
-                          onPressed: (_loadingInitial || _loadError != null)
-                              ? null
-                              : _handleSave,
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 48),
                         ),
+                        onPressed:
+                            (_isSaving || _loadingInitial || _loadError != null)
+                            ? null
+                            : _handleSave,
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: OrangeColors.onAccent,
+                                ),
+                              )
+                            : const Text('Save'),
+                      ),
                     ],
                   ),
                 ),

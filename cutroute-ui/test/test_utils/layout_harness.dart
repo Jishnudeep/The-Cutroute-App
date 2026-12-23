@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 
 /// Pumps [widget] at the given logical viewport dimensions and [textScale],
-/// wrapped in [AppTheme.darkTheme] and a [ProviderScope] (or [container]).
+/// wrapped in [OrangeTheme.data] and a [ProviderScope] (or [container]).
 Future<void> pumpAtScale(
   WidgetTester tester,
   Widget widget, {
@@ -24,7 +24,7 @@ Future<void> pumpAtScale(
   });
 
   final app = MaterialApp(
-    theme: AppTheme.darkTheme,
+    theme: OrangeTheme.data,
     builder: (context, child) {
       return MediaQuery(
         data: MediaQuery.of(context).copyWith(

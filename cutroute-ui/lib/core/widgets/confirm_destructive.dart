@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/colors.dart';
 import '../theme/orange_theme.dart';
-import '../theme/typography.dart';
 
 /// Asks the person to confirm an action. Resolves to true only when they tap
 /// the confirm button; Cancel (focused by default), the back button and tapping
@@ -16,29 +15,16 @@ Future<bool> confirmDestructive(
   String cancelLabel = 'Cancel',
   bool isDestructive = true,
 }) async {
-  final isOrange = Theme.of(context).colorScheme.primary == OrangeColors.accent;
-  final confirmed = await showDialog<bool>(
+  final confirmed = await showOrangeDialog<bool>(
     context: context,
     builder: (dialogContext) {
-      final dialog = AlertDialog(
-        backgroundColor: isOrange
-            ? OrangeColors.card
-            : AppColors.surfaceContainer,
+      return AlertDialog(
+        backgroundColor: OrangeColors.card,
         // A long title (a routine name) or 200% text scrolls; the buttons below
         // stay on screen.
         scrollable: true,
-        title: Text(
-          title,
-          style: isOrange
-              ? OrangeTypography.screenTitle
-              : AppTypography.titleLarge,
-        ),
-        content: Text(
-          message,
-          style: isOrange
-              ? OrangeTypography.body
-              : AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
-        ),
+        title: Text(title, style: OrangeTypography.screenTitle),
+        content: Text(message, style: OrangeTypography.body),
         actionsOverflowDirection: VerticalDirection.down,
         actionsOverflowButtonSpacing: 8,
         actions: [
@@ -46,9 +32,7 @@ Future<bool> confirmDestructive(
             autofocus: true,
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: isOrange
-                  ? OrangeColors.textSecondary
-                  : AppColors.primary,
+              foregroundColor: OrangeColors.textSecondary,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(cancelLabel),
@@ -58,18 +42,14 @@ Future<bool> confirmDestructive(
                 ? ElevatedButton.styleFrom(
                     minimumSize: const Size(48, 48),
                     backgroundColor: AppColors.errorContainer,
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
+                    foregroundColor: OrangeColors.error,
+                    side: const BorderSide(color: OrangeColors.error),
                     elevation: 0,
                   )
                 : ElevatedButton.styleFrom(
                     minimumSize: const Size(48, 48),
-                    backgroundColor: isOrange
-                        ? OrangeColors.accent
-                        : AppColors.primary,
-                    foregroundColor: isOrange
-                        ? OrangeColors.onAccent
-                        : AppColors.onPrimary,
+                    backgroundColor: OrangeColors.accent,
+                    foregroundColor: OrangeColors.onAccent,
                     elevation: 0,
                   ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
@@ -77,7 +57,6 @@ Future<bool> confirmDestructive(
           ),
         ],
       );
-      return isOrange ? OrangeThemeScope(child: dialog) : dialog;
     },
   );
   return confirmed ?? false;
