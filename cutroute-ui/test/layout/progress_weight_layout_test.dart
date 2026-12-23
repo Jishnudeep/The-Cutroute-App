@@ -281,6 +281,34 @@ void main() {
     },
   );
 
+  testWidgets('Review my week button is 48 dp tall at 1x', (tester) async {
+    final user = FakeUser(
+      email: 'a@test.com',
+      accessToken: 'tok-a',
+      weightTrendOverride: _loadedTrend(),
+    );
+    final backend = FakeBackend([user]);
+    final container = _makeContainer(backend);
+    addTearDown(container.dispose);
+
+    await pumpAtScale(
+      tester,
+      const ProgressScreen(),
+      width: 390,
+      height: 844,
+      textScale: 1.0,
+      container: container,
+    );
+    await tester.pumpAndSettle();
+
+    final listScroll = find.byType(Scrollable).last;
+    final reviewButton = find.widgetWithText(OutlinedButton, 'Review my week');
+    await tester.scrollUntilVisible(reviewButton, 200, scrollable: listScroll);
+    await tester.pumpAndSettle();
+
+    expect(tester.getSize(reviewButton).height, 48.0);
+  });
+
   testWidgets(
     'FAB never covers the last weigh-in row when scrolled to bottom',
     (tester) async {

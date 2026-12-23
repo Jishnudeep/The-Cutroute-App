@@ -19,8 +19,8 @@ class NumberStepper extends StatelessWidget {
   /// "kg". Defaults to [unit].
   final String? spokenUnit;
 
-  /// When true, renders the dark-on-orange panel style used by the redesigned
-  /// workout logging screen. Defaults to false so other screens stay unchanged.
+  /// When true, renders the dark-on-orange panel style used by the active
+  /// workout logging screen. Defaults to false for standard card steppers.
   final bool onOrangePanel;
 
   /// Tighter vertical padding for short screens while keeping >= 48 dp targets.

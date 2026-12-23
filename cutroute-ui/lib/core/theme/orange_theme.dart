@@ -239,7 +239,7 @@ class OrangeTheme {
         style: TextButton.styleFrom(
           foregroundColor: OrangeColors.accent,
           minimumSize: const Size(48, 48),
-          foregroundBuilder: _textButtonVerticalLabelPadding,
+          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -412,20 +412,8 @@ Widget _buttonVerticalLabelPadding(
   Widget? child,
 ) {
   if (child == null) return const SizedBox.shrink();
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: child,
-  );
-}
-
-Widget _textButtonVerticalLabelPadding(
-  BuildContext context,
-  Set<WidgetState> states,
-  Widget? child,
-) {
-  if (child == null) return const SizedBox.shrink();
-  // TextButton's default padding already has 8 dp vertical at 1x and lerps
-  // to 0 at 2x; add only the missing portion so 1x height is unchanged.
+  // Default button padding already has vertical room at 1x and lerps down at
+  // larger text scales; add only the missing portion so 1x height is unchanged.
   final double effectiveTextScale =
       MediaQuery.textScalerOf(context).scale(14.0) / 14.0;
   final double extraVertical = 8.0 * (effectiveTextScale - 1.0).clamp(0.0, 1.0);

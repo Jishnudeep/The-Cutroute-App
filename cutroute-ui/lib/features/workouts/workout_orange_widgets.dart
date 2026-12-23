@@ -136,8 +136,7 @@ class OrangeWordFitHeadline extends StatelessWidget {
   }
 }
 
-/// Shared header row for the redesigned orange screens: 48 dp back button and
-/// Bricolage Grotesque heading.
+/// Shared header row with a 48 dp back button and Bricolage Grotesque heading.
 class OrangeScreenHeader extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
@@ -198,7 +197,7 @@ class OrangeBestBadge extends StatelessWidget {
   }
 }
 
-/// Rounded dark warm card used on the redesigned screens.
+/// Rounded dark warm card used across the app.
 class OrangeCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;

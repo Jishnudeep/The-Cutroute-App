@@ -340,6 +340,76 @@ void main() {
     );
 
     testWidgets(
+      'keeps elevated, outlined and filled buttons with tall row content at 48 dp at 1x',
+      (tester) async {
+        const iconRow = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.star, size: 24),
+            SizedBox(width: 8),
+            Text('Go'),
+          ],
+        );
+        final pad = const EdgeInsets.symmetric(horizontal: 16, vertical: 12);
+        const minSize = Size(48, 48);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: OrangeTheme.data,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(1.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ElevatedButton(
+                    key: const Key('tall-eb'),
+                    style: ElevatedButton.styleFrom(
+                      padding: pad,
+                      minimumSize: minSize,
+                    ),
+                    onPressed: () {},
+                    child: iconRow,
+                  ),
+                  OutlinedButton(
+                    key: const Key('tall-ob'),
+                    style: OutlinedButton.styleFrom(
+                      padding: pad,
+                      minimumSize: minSize,
+                    ),
+                    onPressed: () {},
+                    child: iconRow,
+                  ),
+                  FilledButton(
+                    key: const Key('tall-fb'),
+                    style: FilledButton.styleFrom(
+                      padding: pad,
+                      minimumSize: minSize,
+                    ),
+                    onPressed: () {},
+                    child: iconRow,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        for (final key in ['tall-eb', 'tall-ob', 'tall-fb']) {
+          expect(
+            tester.getSize(find.byKey(Key(key))).height,
+            48.0,
+            reason: '$key should be 48 dp tall at 1x',
+          );
+        }
+      },
+    );
+
+    testWidgets(
       'gives wrapped TextButton label >= 8 dp vertical room at 2x text',
       (tester) async {
         tester.view.physicalSize = const Size(360, 640);
