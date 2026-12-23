@@ -1,6 +1,15 @@
+import '../../core/models/muscle_group.dart';
+import '../../core/utils/pluralize.dart';
+import '../cardio/cardio_logic.dart';
+import '../cardio/cardio_models.dart';
 import '../nutrition/nutrition_logic.dart';
 import '../nutrition/nutrition_models.dart';
 import '../profile/profile_models.dart';
+import '../recovery/recovery_logic.dart';
+import '../routines/routine_models.dart';
+import '../weight/weight_logic.dart';
+import '../weight/weight_models.dart';
+import '../workouts/workout_models.dart';
 
 const int maxTodayLookbackDays = 29;
 
@@ -201,4 +210,431 @@ TodayMinorMacro _buildMinorMacro(String name, double eatenG, int? targetG) {
     share: macroProgressShare(eatenG, targetG),
     semanticsLabel: label,
   );
+}
+
+/// From 18:00 onwards, "Review my day" becomes the most prominent action on
+/// Today and Start/Resume becomes outlined.
+bool isEveningReviewPrimary(DateTime localNow) => localNow.hour >= 18;
+
+int _muscleOrder(MuscleGroup g) => MuscleGroup.values.indexOf(g);
+
+String formatWorkoutRecoveryHint({
+  required Routine routine,
+  required List<MuscleRecovery>? recovery,
+}) {
+  final base = pluralize(routine.exercises.length, 'exercise');
+  if (recovery == null || recovery.isEmpty) return base;
+
+  final routineMuscles = {for (final ex in routine.exercises) ex.muscleGroup};
+  final estimated = [
+    for (final m in recovery)
+      if (routineMuscles.contains(m.muscleGroup) && hasRecoveryEstimate(m)) m,
+  ];
+  if (estimated.isEmpty) return base;
+
+  final notReady =
+      [
+        for (final m in estimated)
+          if (recoveryTierFor(m) != RecoveryTier.ready) m,
+      ]..sort((a, b) {
+        final byPct = a.recoveryPct.compareTo(b.recoveryPct);
+        if (byPct != 0) return byPct;
+        return _muscleOrder(
+          a.muscleGroup,
+        ).compareTo(_muscleOrder(b.muscleGroup));
+      });
+
+  if (notReady.isEmpty) return '$base, all muscles ready';
+  final worst = notReady.first;
+  return '$base, ${worst.muscleGroup.label.toLowerCase()} is '
+      '${worst.recoveryPct.round()}% recovered';
+}
+
+String? formatNextMealSubtitle(DailySummary summary) {
+  final budget = computeDailyCalorieBudget(summary);
+  if (budget == null) return null;
+
+  final kcalAmount = '${formatCommaInt(budget.diff)} kcal';
+  final proTarget = summary.targets?.dailyProteinTargetG;
+  if (proTarget == null) {
+    return budget.isOver ? '$kcalAmount over' : '$kcalAmount left';
+  }
+
+  final consumedPro = summary.consumed.proteinG;
+  final proOver = consumedPro > proTarget;
+  final proDiff = proOver ? consumedPro - proTarget : proTarget - consumedPro;
+  final proAmount = '${formatMacroGrams(proDiff)} g protein';
+
+  if (!budget.isOver && !proOver) {
+    return '$kcalAmount and $proAmount left';
+  }
+  if (budget.isOver && proOver) {
+    return '$kcalAmount and $proAmount over';
+  }
+  if (budget.isOver) {
+    return '$kcalAmount over, $proAmount left';
+  }
+  return '$kcalAmount left, $proAmount over';
+}
+
+class TodayWeighInNextData {
+  final String title;
+  final String? subtitle;
+
+  const TodayWeighInNextData({required this.title, this.subtitle});
+}
+
+TodayWeighInNextData? buildTodayWeighInNext({
+  required DateTime today,
+  required List<WeightLogEntry> history,
+  required WeightLogEntry? latest,
+}) {
+  final t = stripTime(today);
+  for (final entry in history) {
+    if (stripTime(entry.date) == t) return null;
+  }
+  if (latest != null && stripTime(latest.date) == t) return null;
+
+  WeightLogEntry? lastBefore;
+  for (final entry in history) {
+    if (lastBefore == null ||
+        stripTime(entry.date).isAfter(stripTime(lastBefore.date))) {
+      lastBefore = entry;
+    }
+  }
+  if (lastBefore == null ||
+      (latest != null &&
+          stripTime(latest.date).isAfter(stripTime(lastBefore.date)))) {
+    lastBefore = latest;
+  }
+
+  if (lastBefore == null) {
+    return const TodayWeighInNextData(title: 'Weigh in');
+  }
+  return TodayWeighInNextData(
+    title: 'Weigh in',
+    subtitle:
+        'Last: ${formatWeightKg(lastBefore.weightKg)} '
+        '${formatWeighInRelativeDay(lastBefore.date, t)}',
+  );
+}
+
+enum TodayWorkoutNextKind { resume, start, buildRoutine }
+
+class TodayWorkoutNextData {
+  final TodayWorkoutNextKind kind;
+  final String title;
+  final String? subtitle;
+  final String buttonLabel;
+  final Routine? routine;
+  final WorkoutSession? activeSession;
+
+  const TodayWorkoutNextData({
+    required this.kind,
+    required this.title,
+    this.subtitle,
+    required this.buttonLabel,
+    this.routine,
+    this.activeSession,
+  });
+}
+
+TodayWorkoutNextData? buildTodayWorkoutNext({
+  required DateTime today,
+  required List<Routine> routines,
+  required List<WorkoutSession> history,
+  required WorkoutSession? activeSession,
+  required List<MuscleRecovery>? recovery,
+}) {
+  if (activeSession != null) {
+    Routine? match;
+    for (final r in routines) {
+      if (r.id == activeSession.routineId) {
+        match = r;
+        break;
+      }
+    }
+    final title =
+        match?.name ?? activeSession.routineName ?? 'Workout in progress';
+    final setsCount = activeSession.sets.length;
+    final subtitle = setsCount > 0
+        ? '${pluralize(setsCount, 'set')} logged'
+        : 'In progress';
+    return TodayWorkoutNextData(
+      kind: TodayWorkoutNextKind.resume,
+      title: title,
+      subtitle: subtitle,
+      buttonLabel: 'Resume',
+      routine: match,
+      activeSession: activeSession,
+    );
+  }
+
+  final todayWire = formatWireDate(stripTime(today));
+  final finishedToday = history.any(
+    (s) => s.status == 'completed' && s.localDate == todayWire,
+  );
+  if (finishedToday) return null;
+
+  final next = pickNextRoutine(routines, history);
+  if (next == null) {
+    return const TodayWorkoutNextData(
+      kind: TodayWorkoutNextKind.buildRoutine,
+      title: 'Build a routine',
+      subtitle: 'Add exercises to start tracking your workouts',
+      buttonLabel: 'Build',
+    );
+  }
+
+  return TodayWorkoutNextData(
+    kind: TodayWorkoutNextKind.start,
+    title: next.name,
+    subtitle: formatWorkoutRecoveryHint(routine: next, recovery: recovery),
+    buttonLabel: 'Start',
+    routine: next,
+  );
+}
+
+class TodayStepsNextData {
+  final String title;
+  final String? subtitle;
+  final double? progress;
+  final int? loggedSteps;
+
+  const TodayStepsNextData({
+    required this.title,
+    this.subtitle,
+    this.progress,
+    this.loggedSteps,
+  });
+}
+
+TodayStepsNextData buildTodayStepsNext({
+  required DateTime today,
+  required List<StepDay> steps,
+  required int? stepGoal,
+}) {
+  final logged = stepsForDay(steps, stripTime(today));
+  if (logged == null) {
+    return TodayStepsNextData(
+      title: 'Steps',
+      subtitle: stepGoal != null ? 'Goal ${formatCommaInt(stepGoal)}' : null,
+    );
+  }
+
+  final title = '${formatCommaInt(logged)} ${logged == 1 ? 'step' : 'steps'}';
+  if (stepGoal == null || stepGoal <= 0) {
+    return TodayStepsNextData(title: title, loggedSteps: logged);
+  }
+  if (logged >= stepGoal) {
+    return TodayStepsNextData(
+      title: title,
+      subtitle: 'Goal of ${formatCommaInt(stepGoal)} reached',
+      progress: 1.0,
+      loggedSteps: logged,
+    );
+  }
+  return TodayStepsNextData(
+    title: title,
+    subtitle:
+        '${formatCommaInt(stepGoal - logged)} to your goal of '
+        '${formatCommaInt(stepGoal)}',
+    progress: (logged / stepGoal).clamp(0.0, 1.0),
+    loggedSteps: logged,
+  );
+}
+
+enum TodayLoggedItemKind { weighIn, meal, workout, cardio }
+
+class TodayLoggedItem {
+  final String id;
+  final TodayLoggedItemKind kind;
+  final DateTime? time;
+  final String title;
+  final String? subtitle;
+  final bool isEstimate;
+  final String actionHint;
+  final Meal? meal;
+  final WorkoutSession? workout;
+  final CardioSession? cardio;
+  final WeightLogEntry? weight;
+
+  const TodayLoggedItem({
+    required this.id,
+    required this.kind,
+    required this.time,
+    required this.title,
+    this.subtitle,
+    this.isEstimate = false,
+    required this.actionHint,
+    this.meal,
+    this.workout,
+    this.cardio,
+    this.weight,
+  });
+}
+
+String? _formatWeighInTrendSubtitle({
+  required DateTime selectedDay,
+  required DateTime today,
+  required WeightTrend? weightTrend,
+}) {
+  if (weightTrend == null) return null;
+  final d = stripTime(selectedDay);
+  final t = stripTime(today);
+
+  if (d == t) {
+    final trendKg = weightTrend.trendKg;
+    if (trendKg == null) return null;
+    final trendText = 'Trend ${roundWeightKg(trendKg).toStringAsFixed(1)}';
+    final rate = weightTrend.weeklyRateKg;
+    if (rate == null) return trendText;
+    if (rate.abs() < 0.05) return '$trendText, holding steady';
+    final mag = rate.abs().toStringAsFixed(1);
+    if (rate < 0) return '$trendText, down $mag kg a week';
+    return '$trendText, up $mag kg a week';
+  }
+
+  for (final pt in weightTrend.points) {
+    if (stripTime(pt.date) == d) {
+      return 'Trend ${roundWeightKg(pt.trendKg).toStringAsFixed(1)}';
+    }
+  }
+  return null;
+}
+
+List<TodayLoggedItem> buildTodayLoggedItems({
+  required DateTime selectedDay,
+  required DateTime today,
+  required List<WeightLogEntry>? weightHistory,
+  required WeightTrend? weightTrend,
+  required List<Meal>? meals,
+  required List<WorkoutSession>? workouts,
+  required Map<String, WorkoutDetail> workoutDetails,
+  required List<CardioSession>? cardioSessions,
+}) {
+  final day = stripTime(selectedDay);
+  final wireDay = formatWireDate(day);
+  final items = <TodayLoggedItem>[];
+
+  if (weightHistory != null) {
+    for (final entry in weightHistory) {
+      if (stripTime(entry.date) != day) continue;
+      items.add(
+        TodayLoggedItem(
+          id: 'weight-${entry.id}',
+          kind: TodayLoggedItemKind.weighIn,
+          time: entry.createdAt.toLocal(),
+          title: formatWeightKg(entry.weightKg),
+          subtitle: _formatWeighInTrendSubtitle(
+            selectedDay: day,
+            today: today,
+            weightTrend: weightTrend,
+          ),
+          actionHint: 'Edit weigh-in',
+          weight: entry,
+        ),
+      );
+    }
+  }
+
+  if (meals != null) {
+    for (final meal in meals) {
+      if (meal.date != wireDay) continue;
+      final typeLabel = meal.mealType?.formLabel ?? 'Meal';
+      final title = '$typeLabel, ${formatCommaInt(meal.calories)} kcal';
+      final parts = <String>[
+        if (meal.name.trim().isNotEmpty) meal.name.trim(),
+        if (meal.proteinG != null)
+          '${formatMacroGrams(meal.proteinG!)} g protein',
+      ];
+      items.add(
+        TodayLoggedItem(
+          id: 'meal-${meal.id}',
+          kind: TodayLoggedItemKind.meal,
+          time: (meal.loggedAt ?? meal.createdAt).toLocal(),
+          title: title,
+          subtitle: parts.isEmpty ? null : parts.join(', '),
+          isEstimate: meal.source?.isEstimate == true,
+          actionHint: 'Edit meal',
+          meal: meal,
+        ),
+      );
+    }
+  }
+
+  if (workouts != null) {
+    for (final session in workouts) {
+      if (session.status != 'completed' || session.localDate != wireDay) {
+        continue;
+      }
+      final detail = workoutDetails[session.id];
+      final title = (detail?.routineName ?? session.routineName)?.trim();
+      final duration = detail?.durationMinutes ?? session.durationMinutes;
+      final setsCount = detail?.sets.length;
+      final effort = detail?.effort;
+
+      final parts = <String>[
+        if (setsCount != null && setsCount > 0) pluralize(setsCount, 'set'),
+        if (duration != null) '$duration min',
+        if (effort != null) 'effort $effort',
+      ];
+      items.add(
+        TodayLoggedItem(
+          id: 'workout-${session.id}',
+          kind: TodayLoggedItemKind.workout,
+          time: session.startTime.toLocal(),
+          title: (title == null || title.isEmpty) ? 'Workout' : title,
+          subtitle: parts.isEmpty ? null : parts.join(', '),
+          actionHint: 'View workout',
+          workout: session,
+        ),
+      );
+    }
+  }
+
+  if (cardioSessions != null) {
+    for (final session in cardioSessions) {
+      if (session.date != wireDay) continue;
+      final createdLocal = session.createdAt.toLocal();
+      final sameDay = formatWireDate(stripTime(createdLocal)) == session.date;
+      final typeLabel = session.activityType?.label ?? 'Other';
+      final title = '$typeLabel, ${session.durationMinutes} min';
+      final parts = <String>[
+        if (session.intensity != null) session.intensity!.label,
+        if (session.distanceKm != null)
+          '${formatDistanceKm(session.distanceKm!)} km',
+        if (session.caloriesBurned != null)
+          '${formatCommaInt(session.caloriesBurned!)} kcal',
+      ];
+      items.add(
+        TodayLoggedItem(
+          id: 'cardio-${session.id}',
+          kind: TodayLoggedItemKind.cardio,
+          time: sameDay ? createdLocal : null,
+          title: title,
+          subtitle: parts.isEmpty ? null : parts.join(', '),
+          actionHint: 'Open Cardio',
+          cardio: session,
+        ),
+      );
+    }
+  }
+
+  items.sort((a, b) {
+    if (a.time == null && b.time == null) {
+      final byKind = a.kind.index.compareTo(b.kind.index);
+      if (byKind != 0) return byKind;
+      return a.id.compareTo(b.id);
+    }
+    if (a.time == null) return 1;
+    if (b.time == null) return -1;
+    final byTime = a.time!.compareTo(b.time!);
+    if (byTime != 0) return byTime;
+    final byKind = a.kind.index.compareTo(b.kind.index);
+    if (byKind != 0) return byKind;
+    return a.id.compareTo(b.id);
+  });
+
+  return items;
 }

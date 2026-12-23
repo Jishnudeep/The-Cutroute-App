@@ -372,6 +372,7 @@ class MealFormArgs {
   final Meal? meal;
   final MealPhotoDraft? draft;
   final PickedMealImage? lostPhoto;
+  final MealType? presetMealType;
 
   const MealFormArgs({
     required this.mode,
@@ -379,6 +380,7 @@ class MealFormArgs {
     this.meal,
     this.draft,
     this.lostPhoto,
+    this.presetMealType,
   });
 }
 

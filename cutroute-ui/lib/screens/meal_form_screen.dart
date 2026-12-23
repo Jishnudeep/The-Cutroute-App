@@ -116,7 +116,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _carbsController.text = restoredDraft.carbs;
       _fatController.text = restoredDraft.fat;
       _fiberController.text = restoredDraft.fiber;
-      _mealType = restoredDraft.mealType ?? suggestedMealTypeForTime(now);
+      _mealType =
+          restoredDraft.mealType ??
+          widget.args.presetMealType ??
+          suggestedMealTypeForTime(now);
       _source = restoredDraft.source;
       _initialName = '';
       _initialCalories = '';
@@ -134,7 +137,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         });
       }
     } else if (widget.args.mode == MealFormMode.add) {
-      _mealType = suggestedMealTypeForTime(now);
+      _mealType = widget.args.presetMealType ?? suggestedMealTypeForTime(now);
       _source = MealSource.manual;
       _initialName = _nameController.text;
       _initialCalories = _caloriesController.text;
@@ -161,7 +164,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       }
       _mealType = _isEdit
           ? existing.mealType
-          : (existing.mealType ?? suggestedMealTypeForTime(now));
+          : (widget.args.presetMealType ??
+                existing.mealType ??
+                suggestedMealTypeForTime(now));
       _source = _isEdit
           ? (existing.source ?? MealSource.manual)
           : MealSource.repeat;

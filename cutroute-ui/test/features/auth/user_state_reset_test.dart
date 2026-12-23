@@ -308,6 +308,24 @@ void main() {
       final liftsSub = container.listen(liftsListProvider, (_, _) {});
       final todayStripSub = container.listen(todayWeekStripProvider, (_, _) {});
       final todaySummarySub = container.listen(todaySummaryProvider, (_, _) {});
+      final weightHistorySub = container.listen(
+        weightHistoryProvider,
+        (_, _) {},
+      );
+      final todayMealsSub = container.listen(todayMealsProvider, (_, _) {});
+      final todayRecentsSub = container.listen(
+        todayRecentMealsProvider,
+        (_, _) {},
+      );
+      final todayWorkoutsSub = container.listen(
+        todayWorkoutsHistoryProvider,
+        (_, _) {},
+      );
+      final todayCardioSub = container.listen(
+        todayCardioSessionsProvider,
+        (_, _) {},
+      );
+      final todayStepsSub = container.listen(todayStepsProvider, (_, _) {});
       addTearDown(liftSub.close);
       addTearDown(detailSub.close);
       addTearDown(recoveryHistSub.close);
@@ -321,6 +339,12 @@ void main() {
       addTearDown(liftsSub.close);
       addTearDown(todayStripSub.close);
       addTearDown(todaySummarySub.close);
+      addTearDown(weightHistorySub.close);
+      addTearDown(todayMealsSub.close);
+      addTearDown(todayRecentsSub.close);
+      addTearDown(todayWorkoutsSub.close);
+      addTearDown(todayCardioSub.close);
+      addTearDown(todayStepsSub.close);
 
       final aHistory = await container.read(
         liftHistoryProvider('ex-bench').future,
@@ -345,6 +369,18 @@ void main() {
       final aLifts = await container.read(liftsListProvider.future);
       final aTodayStrip = await container.read(todayWeekStripProvider.future);
       final aTodaySummary = await container.read(todaySummaryProvider.future);
+      final aWeightHist = await container.read(weightHistoryProvider.future);
+      final aTodayMeals = await container.read(todayMealsProvider.future);
+      final aTodayRecents = await container.read(
+        todayRecentMealsProvider.future,
+      );
+      final aTodayWorkouts = await container.read(
+        todayWorkoutsHistoryProvider.future,
+      );
+      final aTodayCardio = await container.read(
+        todayCardioSessionsProvider.future,
+      );
+      final aTodaySteps = await container.read(todayStepsProvider.future);
       container
           .read(selectedTodayDateProvider.notifier)
           .select(DateTime(2026, 12, 20));
@@ -361,6 +397,12 @@ void main() {
       expect(aLifts.single.name, 'Alice Bench');
       expect(aTodayStrip.single.calories, 500);
       expect(aTodaySummary.consumed.calories, 0);
+      expect(aWeightHist.single.weightKg, 82.4);
+      expect(aTodayMeals, isEmpty);
+      expect(aTodayRecents.single.name, 'Alice Oats');
+      expect(aTodayWorkouts.single.routineName, 'Alice Push');
+      expect(aTodayCardio.single.durationMinutes, 45);
+      expect(aTodaySteps.single.stepCount, 11000);
 
       final auth = container.read(authControllerProvider.notifier);
       await auth.signOut();
@@ -393,6 +435,18 @@ void main() {
       final bLifts = await container.read(liftsListProvider.future);
       final bTodayStrip = await container.read(todayWeekStripProvider.future);
       final bTodaySummary = await container.read(todaySummaryProvider.future);
+      final bWeightHist = await container.read(weightHistoryProvider.future);
+      final bTodayMeals = await container.read(todayMealsProvider.future);
+      final bTodayRecents = await container.read(
+        todayRecentMealsProvider.future,
+      );
+      final bTodayWorkouts = await container.read(
+        todayWorkoutsHistoryProvider.future,
+      );
+      final bTodayCardio = await container.read(
+        todayCardioSessionsProvider.future,
+      );
+      final bTodaySteps = await container.read(todayStepsProvider.future);
       expect(bHistory.single.est1rmKg, 53.0);
       expect(bDetail.routineName, 'Bob Legs');
       expect(bRecHist.single.routineName, 'Bob Legs');
@@ -406,6 +460,12 @@ void main() {
       expect(bLifts.single.name, 'Bob Bench');
       expect(bTodayStrip.single.calories, 850);
       expect(bTodaySummary.consumed.calories, 0);
+      expect(bWeightHist.single.weightKg, 64.0);
+      expect(bTodayMeals, isEmpty);
+      expect(bTodayRecents.single.name, 'Bob Chicken');
+      expect(bTodayWorkouts.single.routineName, 'Bob Legs');
+      expect(bTodayCardio.single.durationMinutes, 20);
+      expect(bTodaySteps.single.stepCount, 4000);
     },
   );
 }

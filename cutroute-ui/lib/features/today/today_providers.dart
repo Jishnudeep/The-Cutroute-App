@@ -1,8 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/utils/date_formatting.dart';
+import '../cardio/cardio_models.dart';
+import '../cardio/cardio_repository.dart';
 import '../nutrition/meal_repository.dart';
 import '../nutrition/nutrition_models.dart';
 import '../nutrition/nutrition_providers.dart' show Clock;
+import '../workouts/workout_models.dart';
+import '../workouts/workout_repository.dart';
 import 'today_logic.dart';
 
 /// Clock provider for the Today screen; tests override this to step past
@@ -89,4 +93,36 @@ final todaySummaryProvider = FutureProvider.autoDispose<DailySummary>((ref) {
   return ref
       .watch(mealRepositoryProvider)
       .summaryForDate(formatWireDate(selectedDay));
+}, retry: (_, _) => null);
+
+final todayMealsProvider = FutureProvider.autoDispose<List<Meal>>((ref) {
+  final selectedDay = ref.watch(
+    selectedTodayDateProvider.select((s) => s.selectedDay),
+  );
+  return ref
+      .watch(mealRepositoryProvider)
+      .listForDate(formatWireDate(selectedDay));
+}, retry: (_, _) => null);
+
+final todayRecentMealsProvider = FutureProvider.autoDispose<List<Meal>>((ref) {
+  ref.watch(selectedTodayDateProvider.select((s) => s.today));
+  return ref.watch(mealRepositoryProvider).recent(limit: 2);
+}, retry: (_, _) => null);
+
+/// Covers today and the 29 selectable past days (plus 1-day slack).
+final todayWorkoutsHistoryProvider =
+    FutureProvider.autoDispose<List<WorkoutSession>>((ref) {
+      ref.watch(selectedTodayDateProvider.select((s) => s.today));
+      return ref.watch(workoutRepositoryProvider).history(days: 31);
+    }, retry: (_, _) => null);
+
+final todayCardioSessionsProvider =
+    FutureProvider.autoDispose<List<CardioSession>>((ref) {
+      ref.watch(selectedTodayDateProvider.select((s) => s.today));
+      return ref.watch(cardioRepositoryProvider).listSessions(days: 31);
+    }, retry: (_, _) => null);
+
+final todayStepsProvider = FutureProvider.autoDispose<List<StepDay>>((ref) {
+  ref.watch(selectedTodayDateProvider.select((s) => s.today));
+  return ref.watch(cardioRepositoryProvider).listSteps(days: 31);
 }, retry: (_, _) => null);

@@ -13,17 +13,19 @@ import '../features/weight/weight_models.dart';
 import '../features/weight/weight_providers.dart';
 import '../features/weight/weight_repository.dart';
 
-Future<void> showLogWeightSheet(BuildContext context) {
+Future<void> showLogWeightSheet(BuildContext context, {DateTime? date}) {
   return showOrangeModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => const LogWeightSheet(),
+    builder: (_) => LogWeightSheet(date: date),
   );
 }
 
 class LogWeightSheet extends ConsumerStatefulWidget {
-  const LogWeightSheet({super.key});
+  final DateTime? date;
+
+  const LogWeightSheet({super.key, this.date});
 
   @override
   ConsumerState<LogWeightSheet> createState() => _LogWeightSheetState();
@@ -37,11 +39,13 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
   String? _saveError;
   bool _saving = false;
   late DateTime _openedDay;
+  late DateTime _targetDay;
 
   @override
   void initState() {
     super.initState();
     _openedDay = stripTime(ref.read(weightClockProvider)());
+    _targetDay = widget.date != null ? stripTime(widget.date!) : _openedDay;
   }
 
   @override
@@ -51,19 +55,51 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
   }
 
   void _initIfReady(
+    List<WeightLogEntry> history,
     WeightTrend? trend,
     WeightLogEntry? latest,
     Profile? profile,
   ) {
     if (_initialized) return;
-    final prefill =
-        latest?.weightKg ?? trend?.latestWeightKg ?? profile?.weightKg;
+    final prefill = resolveWeightSheetPrefill(
+      targetDay: _targetDay,
+      history: history,
+      trend: trend,
+      latest: latest,
+      profile: profile,
+    );
     if (prefill != null) {
       _stepperValue = roundWeightKg(
         prefill,
       ).clamp(ProfileLimits.weightKgMin, ProfileLimits.weightKgMax);
     }
     _initialized = true;
+  }
+
+  WeightLogEntry? _existingForTargetDay(
+    List<WeightLogEntry> history,
+    WeightLogEntry? latest,
+  ) {
+    for (final e in history) {
+      if (stripTime(e.date) == _targetDay) return e;
+    }
+    if (latest != null && stripTime(latest.date) == _targetDay) {
+      return latest;
+    }
+    return null;
+  }
+
+  double? _fallbackDayWeight(WeightTrend? trend) {
+    if (trend == null) return null;
+    for (final p in trend.points) {
+      if (stripTime(p.date) == _targetDay) return p.weightKg;
+    }
+    if (_targetDay == _openedDay &&
+        trend.latestDate != null &&
+        stripTime(trend.latestDate!) == _openedDay) {
+      return trend.latestWeightKg;
+    }
+    return null;
   }
 
   bool get _hasValidWeight {
@@ -99,9 +135,16 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
     final navigator = Navigator.of(context);
     final weightRepo = container.read(weightRepositoryProvider);
     final profileRepo = container.read(profileRepositoryProvider);
-    final saveDate = formatWireDate(
-      stripTime(container.read(weightClockProvider)()),
-    );
+    final latestBefore = container.read(latestWeightLogProvider).asData?.value;
+    final trendBefore = container.read(weightTrendProvider).asData?.value;
+
+    // When opened for today, use the live clock at save time (handles midnight
+    // rollover while the sheet is open). When opened for a past day, save to
+    // that explicit day.
+    final saveDay = widget.date != null
+        ? _targetDay
+        : stripTime(container.read(weightClockProvider)());
+    final saveDate = formatWireDate(saveDay);
 
     setState(() {
       _saving = true;
@@ -119,16 +162,27 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
       return;
     }
 
+    final shouldUpdateProfile = shouldUpdateProfileWeight(
+      savedDay: saveDay,
+      latest: latestBefore,
+      trend: trendBefore,
+    );
+
     var profileUpdated = true;
-    try {
-      await profileRepo.update({'weight_kg': weight});
-    } catch (_) {
-      profileUpdated = false;
+    if (shouldUpdateProfile) {
+      try {
+        await profileRepo.update({'weight_kg': weight});
+      } catch (_) {
+        profileUpdated = false;
+      }
     }
 
     container.invalidate(weightTrendProvider);
     container.invalidate(latestWeightLogProvider);
-    container.invalidate(profileProvider);
+    container.invalidate(weightHistoryProvider);
+    if (shouldUpdateProfile) {
+      container.invalidate(profileProvider);
+    }
 
     if (mounted) {
       navigator.pop();
@@ -148,31 +202,31 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
   Widget build(BuildContext context) {
     final trendAsync = ref.watch(weightTrendProvider);
     final latestAsync = ref.watch(latestWeightLogProvider);
+    final historyAsync = ref.watch(weightHistoryProvider);
     final profileAsync = ref.watch(profileProvider);
 
     final stillLoading =
         !_initialized &&
         (trendAsync.isLoading ||
             latestAsync.isLoading ||
+            historyAsync.isLoading ||
             profileAsync.isLoading);
 
     final trend = trendAsync.asData?.value;
     final latest = latestAsync.asData?.value;
+    final history = historyAsync.asData?.value ?? const <WeightLogEntry>[];
     final profile = profileAsync.asData?.value;
 
     if (!stillLoading) {
-      _initIfReady(trend, latest, profile);
+      _initIfReady(history, trend, latest, profile);
     }
 
-    final fallbackTodayWeight =
-        (trend?.latestDate != null &&
-            stripTime(trend!.latestDate!) == _openedDay)
-        ? trend.latestWeightKg
-        : null;
-    final replaceMessage = formatReplaceTodayMessage(
-      latest: latest,
+    final existingForDay = _existingForTargetDay(history, latest);
+    final replaceMessage = formatReplaceDayMessage(
+      targetDay: _targetDay,
       today: _openedDay,
-      fallbackTodayWeightKg: fallbackTodayWeight,
+      existingForDay: existingForDay,
+      fallbackDayWeightKg: _fallbackDayWeight(trend),
     );
 
     final viewInsets = MediaQuery.viewInsetsOf(context);
@@ -204,7 +258,7 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                formatSheetTodaySubtitle(_openedDay),
+                formatSheetDaySubtitle(_targetDay, _openedDay),
                 style: OrangeTypography.bodyMuted,
               ),
               if (replaceMessage != null) ...[

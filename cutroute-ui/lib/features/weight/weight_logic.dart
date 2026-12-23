@@ -1,5 +1,6 @@
 import '../../core/utils/date_formatting.dart';
 import '../../core/utils/pluralize.dart';
+import '../profile/profile_models.dart';
 import 'weight_models.dart';
 
 const _shortMonths = [
@@ -74,6 +75,111 @@ String formatWeighInRowDate(DateTime date, DateTime today) {
 String formatSheetTodaySubtitle(DateTime today) {
   final d = stripTime(today);
   return 'Today, ${d.day} ${_shortMonths[d.month - 1]}';
+}
+
+String formatSheetDaySubtitle(DateTime targetDay, DateTime today) {
+  final d = stripTime(targetDay);
+  final t = stripTime(today);
+  if (d == t) return formatSheetTodaySubtitle(t);
+  if (d == stepCalendarDay(t, -1)) {
+    return 'Yesterday, ${d.day} ${_shortMonths[d.month - 1]}';
+  }
+  return formatWeighInRowDate(d, t);
+}
+
+/// Prefills [targetDay]'s weight when it already has one, otherwise the most
+/// recent weigh-in before [targetDay]. Falls back to [latest]/[trend]/[profile]
+/// when logging today without history.
+double? resolveWeightSheetPrefill({
+  required DateTime targetDay,
+  required List<WeightLogEntry> history,
+  required WeightTrend? trend,
+  required WeightLogEntry? latest,
+  required Profile? profile,
+}) {
+  final target = stripTime(targetDay);
+
+  WeightLogEntry? exact;
+  WeightLogEntry? prior;
+  for (final entry in history) {
+    final entryDay = stripTime(entry.date);
+    if (entryDay == target) {
+      exact = entry;
+      break;
+    }
+    if (entryDay.isBefore(target) &&
+        (prior == null || entryDay.isAfter(stripTime(prior.date)))) {
+      prior = entry;
+    }
+  }
+  if (exact != null) return exact.weightKg;
+  if (prior != null) return prior.weightKg;
+
+  if (trend != null) {
+    WeightTrendPoint? exactPt;
+    WeightTrendPoint? priorPt;
+    for (final p in trend.points) {
+      final pDay = stripTime(p.date);
+      if (pDay == target) {
+        exactPt = p;
+        break;
+      }
+      if (pDay.isBefore(target) &&
+          (priorPt == null || pDay.isAfter(stripTime(priorPt.date)))) {
+        priorPt = p;
+      }
+    }
+    if (exactPt != null) return exactPt.weightKg;
+    if (priorPt != null) return priorPt.weightKg;
+  }
+
+  // Fallback for today (or when no prior entry exists in history/trend).
+  if (latest != null && !stripTime(latest.date).isAfter(target)) {
+    return latest.weightKg;
+  }
+  return profile?.weightKg;
+}
+
+/// Only updates `profile.weight_kg` when no newer weigh-in exists than
+/// [savedDay].
+bool shouldUpdateProfileWeight({
+  required DateTime savedDay,
+  required WeightLogEntry? latest,
+  required WeightTrend? trend,
+}) {
+  final target = stripTime(savedDay);
+  if (latest != null && stripTime(latest.date).isAfter(target)) {
+    return false;
+  }
+  if (trend?.latestDate != null &&
+      stripTime(trend!.latestDate!).isAfter(target)) {
+    return false;
+  }
+  return true;
+}
+
+String? formatReplaceDayMessage({
+  required DateTime targetDay,
+  required DateTime today,
+  required WeightLogEntry? existingForDay,
+  double? fallbackDayWeightKg,
+}) {
+  final d = stripTime(targetDay);
+  final t = stripTime(today);
+  if (d == t) {
+    return formatReplaceTodayMessage(
+      latest: existingForDay,
+      today: t,
+      fallbackTodayWeightKg: fallbackDayWeightKg,
+    );
+  }
+  final weightKg = existingForDay?.weightKg ?? fallbackDayWeightKg;
+  if (weightKg == null) return null;
+  final weight = formatWeightKg(weightKg);
+  if (d == stepCalendarDay(t, -1)) {
+    return "Replaces yesterday's $weight";
+  }
+  return "Replaces ${d.day} ${_shortMonths[d.month - 1]}'s $weight";
 }
 
 String formatMonthYear(DateTime date) =>

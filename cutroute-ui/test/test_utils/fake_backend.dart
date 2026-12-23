@@ -186,7 +186,13 @@ class FakeBackend implements HttpClientAdapter {
   /// Workout history, workout detail and lift history test hooks.
   bool failWorkoutCalendar = false;
   bool failWorkoutStats = false;
+  bool failWorkoutActive = false;
+  bool failWorkoutRecovery = false;
+  bool failRoutinesGet = false;
+  bool filterEmptyWorkoutsInHistory = false;
+  Completer<void>? holdWorkoutStart;
   Completer<void>? holdWorkoutStats;
+  int workoutStartCallCount = 0;
   int workoutStatsCallCount = 0;
   final List<int> workoutStatsWeeksQueries = [];
   final List<String> workoutCalendarMonthQueries = [];
@@ -211,8 +217,11 @@ class FakeBackend implements HttpClientAdapter {
 
   /// Weight & trend test hooks.
   bool failWeightTrend = false;
+  bool failWeightHistory = false;
   Completer<void>? holdWeightTrend;
   int weightTrendCallCount = 0;
+  int weightHistoryCallCount = 0;
+  final List<int> weightHistoryDaysQueries = [];
   bool failWeightLog = false;
   Completer<void>? holdWeightLog;
   bool failWeightLatest = false;
@@ -314,6 +323,7 @@ class FakeBackend implements HttpClientAdapter {
         return _json({'detail': 'Method not allowed'}, 405);
       case '/api/routines':
         if (options.method == 'POST') return _saveRoutine(user, options);
+        if (failRoutinesGet) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.routines});
       case '/api/exercises':
         final q = (options.queryParameters['q'] ?? '').toString().toLowerCase();
@@ -386,7 +396,30 @@ class FakeBackend implements HttpClientAdapter {
           'muscles': const <Map<String, dynamic>>[],
           'first_workout_date': null,
         });
+      case '/api/workouts/start':
+        if (options.method == 'POST') {
+          workoutStartCallCount++;
+          final hold = holdWorkoutStart;
+          if (hold != null) await hold.future;
+          final body = Map<String, dynamic>.from(options.data as Map? ?? {});
+          final routineId = body['routine_id'] as String?;
+          final startTime = (serverTodayOverride ?? DateTime.now().toUtc())
+              .toUtc()
+              .toIso8601String();
+          final session = {
+            'id': 'ws-new-$workoutStartCallCount',
+            'routine_id': routineId,
+            'start_time': startTime,
+            'status': 'in_progress',
+            'local_date': _todayWire(),
+            'sets': <Map<String, dynamic>>[],
+          };
+          user.activeSession = session;
+          return _json(session, 201);
+        }
+        return _json({'detail': 'Method not allowed'}, 405);
       case '/api/workouts/active':
+        if (failWorkoutActive) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.activeSession});
       case '/api/workouts/calendar':
         if (failWorkoutCalendar) return _json({'detail': 'boom'}, 500);
@@ -425,9 +458,14 @@ class FakeBackend implements HttpClientAdapter {
         if (failWorkoutHistory) return _json({'detail': 'boom'}, 500);
         return _json([
           for (final s in user.workoutSessions)
-            if (month == null ||
-                (s['local_date'] is String &&
-                    (s['local_date'] as String).startsWith(month)))
+            if ((month == null ||
+                    (s['local_date'] is String &&
+                        (s['local_date'] as String).startsWith(month))) &&
+                (!filterEmptyWorkoutsInHistory ||
+                    s['status'] != 'completed' ||
+                    ((s['sets'] as List?) ?? const []).any(
+                      (st) => st is Map && st['completed'] != false,
+                    )))
               {
                 'id': s['id'],
                 'routine_id': s['routine_id'],
@@ -442,6 +480,7 @@ class FakeBackend implements HttpClientAdapter {
         ]);
       case '/api/workouts/recovery':
         workoutRecoveryCallCount++;
+        if (failWorkoutRecovery) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.recovery});
       case '/api/meals':
         if (options.method == 'POST') return _createMeal(user, options);
@@ -473,7 +512,7 @@ class FakeBackend implements HttpClientAdapter {
         return _getWeightLatest(user);
       case '/api/weight':
         if (options.method == 'POST') return _logWeight(user, options);
-        return _getWeightHistory(user);
+        return _getWeightHistory(user, options);
     }
     if (path.startsWith('/api/cardio/sessions/')) {
       final id = path.substring('/api/cardio/sessions/'.length);
@@ -1426,11 +1465,25 @@ class FakeBackend implements HttpClientAdapter {
     return _json(sorted.first);
   }
 
-  Future<ResponseBody> _getWeightHistory(FakeUser user) async {
+  Future<ResponseBody> _getWeightHistory(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    weightHistoryCallCount++;
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '30').toString()) ??
+        30;
+    weightHistoryDaysQueries.add(days);
+    if (failWeightHistory) return _json({'detail': 'boom'}, 500);
+    final start = _windowStartWire(days);
     final sorted =
-        user.weightLogs.map((r) => Map<String, dynamic>.from(r)).toList()..sort(
-          (a, b) => (b['date'] as String).compareTo(a['date'] as String),
-        );
+        user.weightLogs
+            .where((r) => (r['date'] as String).compareTo(start) >= 0)
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList()
+          ..sort(
+            (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+          );
     return _json(sorted);
   }
 

@@ -13,11 +13,10 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
-import '../core/widgets/kinetic_input.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/cardio/cardio_providers.dart';
-import '../features/cardio/cardio_validation.dart';
+import 'steps_sheet.dart';
 
 class CardioTrackingScreen extends ConsumerStatefulWidget {
   const CardioTrackingScreen({super.key});
@@ -79,16 +78,14 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
 
   Future<void> _openStepsSheet(DateTime day, {int? existingSteps}) async {
     final today = stripTime(ref.read(cardioClockProvider)());
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: AppColors.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) =>
-          _StepsSheet(day: day, today: today, initialSteps: existingSteps),
+    await showStepsSheet(
+      context,
+      day: day,
+      today: today,
+      initialSteps: existingSteps,
+      onSave: (count) => ref
+          .read(cardioControllerProvider.notifier)
+          .saveSteps(stepCount: count, day: day),
     );
   }
 
@@ -928,166 +925,6 @@ class _SessionRowCard extends StatelessWidget {
               onPressed: onDelete,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StepsSheet extends ConsumerStatefulWidget {
-  final DateTime day;
-  final DateTime today;
-  final int? initialSteps;
-
-  const _StepsSheet({
-    required this.day,
-    required this.today,
-    this.initialSteps,
-  });
-
-  @override
-  ConsumerState<_StepsSheet> createState() => _StepsSheetState();
-}
-
-class _StepsSheetState extends ConsumerState<_StepsSheet> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialSteps?.toString() ?? '',
-  );
-  final _focusNode = FocusNode();
-  bool _submitted = false;
-  bool _touched = false;
-  bool _isSaving = false;
-  String? _saveError;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleSave() async {
-    if (_isSaving) return;
-    setState(() {
-      _submitted = true;
-      _saveError = null;
-    });
-    final error = validateSteps(_controller.text);
-    if (error != null) {
-      _focusNode.requestFocus();
-      return;
-    }
-    final count = parseStepsInput(_controller.text);
-    if (count == null ||
-        count < CardioLimits.stepsMin ||
-        count > CardioLimits.stepsMax) {
-      _focusNode.requestFocus();
-      return;
-    }
-    // Capture controller before async boundary.
-    final controller = ref.read(cardioControllerProvider.notifier);
-
-    setState(() => _isSaving = true);
-    try {
-      await controller.saveSteps(stepCount: count, day: widget.day);
-      if (!mounted) return;
-      final route = ModalRoute.of(context);
-      if (route != null && route.isCurrent) {
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saveError = userMessageFor(e));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final stepsTitle = formatStepsForDayLabel(widget.day, widget.today);
-    final fieldError = (_touched || _submitted)
-        ? validateSteps(_controller.text)
-        : null;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-
-    return PopScope(
-      canPop: !_isSaving,
-      child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: viewInsets.bottom),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          stepsTitle,
-                          style: AppTypography.titleLarge.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          "Type the number from your phone or watch. CutRoute doesn't read it for you.",
-                          style: AppTypography.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        KineticInput(
-                          label: 'Steps',
-                          hintText: '0 to 100,000',
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          keyboardType: TextInputType.number,
-                          textInputAction: TextInputAction.done,
-                          errorText: fieldError,
-                          onFocusChange: (focused) {
-                            if (!focused) {
-                              setState(() => _touched = true);
-                            }
-                          },
-                          onChanged: (_) => setState(() {}),
-                          onSubmitted: (_) => _handleSave(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_saveError != null) ...[
-                        ErrorBanner(_saveError!, onRetry: _handleSave),
-                        const SizedBox(height: 12),
-                      ],
-                      KineticButton(
-                        text: 'Save',
-                        variant: KineticButtonVariant.cardio,
-                        isLoading: _isSaving,
-                        onPressed: _handleSave,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

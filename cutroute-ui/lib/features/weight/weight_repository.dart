@@ -10,6 +10,8 @@ abstract class WeightRepository {
   /// Returns null when the user has no weigh-ins yet (404).
   Future<WeightLogEntry?> getLatest();
 
+  Future<List<WeightLogEntry>> listHistory({int days = 30});
+
   Future<WeightLogEntry> logWeight({
     required double weightKg,
     required String date,
@@ -36,6 +38,18 @@ class DefaultWeightRepository implements WeightRepository {
       if (e.statusCode == 404) return null;
       rethrow;
     }
+  }
+
+  @override
+  Future<List<WeightLogEntry>> listHistory({int days = 30}) async {
+    final res = await _client.getJson('/api/weight', query: {'days': days});
+    final data = res['data'] as List? ?? const [];
+    return data
+        .map(
+          (item) =>
+              WeightLogEntry.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
   }
 
   @override

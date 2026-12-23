@@ -46,7 +46,13 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(progressCardioHistoryProvider);
   ref.invalidate(weightTrendProvider);
   ref.invalidate(latestWeightLogProvider);
+  ref.invalidate(weightHistoryProvider);
   ref.invalidate(selectedTodayDateProvider);
   ref.invalidate(todayWeekStripProvider);
   ref.invalidate(todaySummaryProvider);
+  ref.invalidate(todayMealsProvider);
+  ref.invalidate(todayRecentMealsProvider);
+  ref.invalidate(todayWorkoutsHistoryProvider);
+  ref.invalidate(todayCardioSessionsProvider);
+  ref.invalidate(todayStepsProvider);
 }
