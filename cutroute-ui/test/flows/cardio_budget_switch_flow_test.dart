@@ -190,7 +190,7 @@ void main() {
 
       // Initially OFF: budget is 2,100
       expect(find.text('kcal left of 2,100'), findsOneWidget);
-      expect(find.text('includes 140 kcal from cardio'), findsNothing);
+      expect(find.text('includes 140\u00A0kcal from cardio'), findsNothing);
 
       // Turn ON in Profile
       await tester.tap(find.byTooltip('Profile'));
@@ -212,7 +212,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.text('kcal left of 2,240'), findsOneWidget);
-      expect(find.text('includes 140 kcal from cardio'), findsOneWidget);
+      expect(find.text('includes 140\u00A0kcal from cardio'), findsOneWidget);
 
       // Nutrition shows the same budget 2,240
       await tester.tap(
@@ -246,7 +246,7 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text('kcal left of 2,100'), findsOneWidget);
-      expect(find.text('includes 140 kcal from cardio'), findsNothing);
+      expect(find.text('includes 140\u00A0kcal from cardio'), findsNothing);
 
       // Nutrition is back to 2,100
       await tester.tap(

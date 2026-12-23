@@ -166,13 +166,13 @@ void main() {
       expect(data.calories.semanticsLabel, '640 kcal left of 2,100');
 
       expect(data.protein.primary, '62 g');
-      expect(data.protein.secondary, 'protein left of 180 g');
+      expect(data.protein.secondary, 'protein left of 180\u00A0g');
       expect(data.protein.share, closeTo(118 / 180, 0.001));
       expect(data.protein.semanticsLabel, '62 g protein left of 180 g');
 
-      expect(data.carbs.label, 'Carbs 151 of 210 g');
+      expect(data.carbs.label, 'Carbs 151 of 210\u00A0g');
       expect(data.carbs.share, closeTo(151 / 210, 0.001));
-      expect(data.fat.label, 'Fat 43 of 60 g');
+      expect(data.fat.label, 'Fat 43 of 60\u00A0g');
       expect(data.fat.share, closeTo(43 / 60, 0.001));
     });
 
@@ -191,7 +191,7 @@ void main() {
       expect(data.calories.semanticsLabel, '120 kcal over your 2,100');
 
       expect(data.protein.primary, '12 g');
-      expect(data.protein.secondary, 'protein over your 180 g');
+      expect(data.protein.secondary, 'protein over your 180\u00A0g');
       expect(data.protein.share, 1.0);
       expect(data.protein.semanticsLabel, '12 g protein over your 180 g');
     });
@@ -202,7 +202,7 @@ void main() {
       )!;
       expect(data.calories.primary, '780');
       expect(data.calories.secondary, 'kcal left of 2,240');
-      expect(data.calories.note, 'includes 140 kcal from cardio');
+      expect(data.calories.note, 'includes 140\u00A0kcal from cardio');
       expect(
         data.calories.semanticsLabel,
         '780 kcal left of 2,240, includes 140 kcal from cardio',
@@ -216,9 +216,9 @@ void main() {
       expect(data.protein.primary, '118 g');
       expect(data.protein.secondary, 'protein eaten');
       expect(data.protein.share, isNull);
-      expect(data.carbs.label, 'Carbs 151 g');
+      expect(data.carbs.label, 'Carbs 151\u00A0g');
       expect(data.carbs.share, isNull);
-      expect(data.fat.label, 'Fat 43 of 60 g');
+      expect(data.fat.label, 'Fat 43 of 60\u00A0g');
       expect(data.fat.share, isNotNull);
     });
 
@@ -238,13 +238,13 @@ void main() {
       )!;
       expect(data.calories.primary, '1,000');
       expect(data.calories.secondary, 'kcal under your 2,240');
-      expect(data.calories.note, 'includes 140 kcal from cardio');
+      expect(data.calories.note, 'includes 140\u00A0kcal from cardio');
       expect(
         data.calories.semanticsLabel,
         '1,000 kcal under your 2,240, includes 140 kcal from cardio',
       );
       expect(data.protein.primary, '102 g');
-      expect(data.protein.secondary, 'protein under your 180 g');
+      expect(data.protein.secondary, 'protein under your 180\u00A0g');
       expect(data.protein.semanticsLabel, '102 g protein under your 180 g');
     });
 
@@ -257,7 +257,7 @@ void main() {
       expect(data.calories.secondary, 'kcal over your 2,100');
       expect(data.calories.semanticsLabel, '120 kcal over your 2,100');
       expect(data.protein.primary, '12 g');
-      expect(data.protein.secondary, 'protein over your 180 g');
+      expect(data.protein.secondary, 'protein over your 180\u00A0g');
       expect(data.protein.semanticsLabel, '12 g protein over your 180 g');
     });
 

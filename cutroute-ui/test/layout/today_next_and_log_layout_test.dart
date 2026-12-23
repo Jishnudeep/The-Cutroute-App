@@ -585,4 +585,138 @@ void main() {
       expectNoOverflow(tester);
     },
   );
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'logged row text and badge stay left of the + button at 360x800 @ ${scale}x with long meal name',
+      (tester) async {
+        await _loadSdkFonts();
+        final today = DateTime(2026, 12, 15, 19, 0);
+        const longName =
+            'Chicken rice bowl with roasted vegetables and peanut sauce';
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: {
+            'name': 'Jishnu',
+            'step_goal': 10000,
+            'daily_calorie_target': 2100,
+            'daily_protein_target_g': 180,
+            'onboarding_completed': true,
+          },
+          meals: [
+            {
+              'id': 'm1',
+              'user_id': 'a@test.com',
+              'name': longName,
+              'calories': 620,
+              'protein_g': 48.0,
+              'carbs_g': 65.0,
+              'fat_g': 16.0,
+              'meal_type': 'lunch',
+              'date': '2026-12-15',
+              'source': 'photo',
+              'logged_at': '2026-12-15T12:40:00',
+              'created_at': '2026-12-15T12:40:00',
+              'updated_at': '2026-12-15T12:40:00',
+            },
+          ],
+          cardioSessions: [
+            {
+              'id': 'c1',
+              'user_id': 'a@test.com',
+              'activity_type': 'running',
+              'intensity': 'moderate',
+              'duration_minutes': 30,
+              'distance_km': 5.0,
+              'calories_burned': 320,
+              'date': '2026-12-15',
+              'created_at': '2026-12-15T16:00:00',
+              'updated_at': '2026-12-15T16:00:00',
+            },
+          ],
+        );
+
+        final backend = FakeBackend([user])..serverTodayOverride = today;
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+            todayClockProvider.overrideWithValue(() => today),
+            nutritionClockProvider.overrideWithValue(() => today),
+            cardioClockProvider.overrideWithValue(() => today),
+            weightClockProvider.overrideWithValue(() => today),
+            workoutsClockProvider.overrideWithValue(() => today),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(apiClientProvider).dio.httpClientAdapter = backend;
+
+        final router = container.read(routerProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(360, 800),
+                textScaler: TextScaler.linear(scale),
+                alwaysUse24HourFormat: false,
+              ),
+              child: MaterialApp.router(
+                theme: AppTheme.darkTheme,
+                routerConfig: router,
+              ),
+            ),
+          ),
+        );
+        router.go('/today');
+        await tester.pumpAndSettle();
+
+        final fabRect = tester.getRect(find.byKey(const Key('today-log-fab')));
+        final mealSubtitle = find.textContaining('48 g protein');
+        final list = find.byType(ListView).first;
+        await tester.scrollUntilVisible(
+          mealSubtitle,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+
+        for (final label in [
+          'Lunch, 620 kcal',
+          'Estimate',
+          '$longName, 48 g protein',
+          'Running, 30 min',
+        ]) {
+          final finder = find.descendant(of: list, matching: find.text(label));
+          expect(finder, findsOneWidget, reason: 'Missing "$label"');
+          final rect = tester.getRect(finder);
+          expect(
+            rect.right,
+            lessThanOrEqualTo(fabRect.left),
+            reason:
+                '"$label" right edge (${rect.right}) must be left of + button (${fabRect.left})',
+          );
+        }
+
+        if (scale >= 2.0) {
+          final titleBox = tester.renderObject<RenderBox>(
+            find.text('Lunch, 620 kcal'),
+          );
+          expect(titleBox.constraints.maxWidth, greaterThanOrEqualTo(220.0));
+        }
+        expectNoOverflow(tester);
+      },
+    );
+  }
 }

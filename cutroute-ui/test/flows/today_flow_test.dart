@@ -142,9 +142,9 @@ void main() {
         expect(find.text('640'), findsOneWidget);
         expect(find.text('kcal left of 2,100'), findsOneWidget);
         expect(find.text('62 g'), findsOneWidget);
-        expect(find.text('protein left of 180 g'), findsOneWidget);
-        expect(find.text('Carbs 151 of 210 g'), findsOneWidget);
-        expect(find.text('Fat 43 of 60 g'), findsOneWidget);
+        expect(find.text('protein left of 180\u00A0g'), findsOneWidget);
+        expect(find.text('Carbs 151 of 210\u00A0g'), findsOneWidget);
+        expect(find.text('Fat 43 of 60\u00A0g'), findsOneWidget);
         expect(find.textContaining('from cardio'), findsNothing);
       },
     );
@@ -170,7 +170,7 @@ void main() {
       expect(find.text('120'), findsOneWidget);
       expect(find.text('kcal over your 2,100'), findsOneWidget);
       expect(find.text('12 g'), findsOneWidget);
-      expect(find.text('protein over your 180 g'), findsOneWidget);
+      expect(find.text('protein over your 180\u00A0g'), findsOneWidget);
     });
 
     testWidgets(
@@ -375,8 +375,8 @@ void main() {
         clock: () => DateTime(2026, 12, 15, 14, 0),
       );
 
-      expect(find.text('Carbs 151 g'), findsOneWidget);
-      expect(find.text('Fat 43 of 60 g'), findsOneWidget);
+      expect(find.text('Carbs 151\u00A0g'), findsOneWidget);
+      expect(find.text('Fat 43 of 60\u00A0g'), findsOneWidget);
       // 3 bars instead of 4 (calories, protein, fat).
       expect(find.byType(LinearProgressIndicator), findsNWidgets(3));
     });
@@ -404,7 +404,7 @@ void main() {
 
         expect(find.text('780'), findsOneWidget);
         expect(find.text('kcal left of 2,240'), findsOneWidget);
-        expect(find.text('includes 140 kcal from cardio'), findsOneWidget);
+        expect(find.text('includes 140\u00A0kcal from cardio'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
             '780 kcal left of 2,240, includes 140 kcal from cardio',
@@ -987,7 +987,7 @@ void main() {
 
           // Today keeps "left".
           expect(find.text('kcal left of 2,100'), findsOneWidget);
-          expect(find.text('protein left of 180 g'), findsOneWidget);
+          expect(find.text('protein left of 180\u00A0g'), findsOneWidget);
           expect(
             find.bySemanticsLabel('640 kcal left of 2,100'),
             findsOneWidget,
@@ -1003,7 +1003,7 @@ void main() {
           expect(find.text('860'), findsOneWidget);
           expect(find.text('kcal under your 2,100'), findsOneWidget);
           expect(find.text('102 g'), findsOneWidget);
-          expect(find.text('protein under your 180 g'), findsOneWidget);
+          expect(find.text('protein under your 180\u00A0g'), findsOneWidget);
           expect(find.textContaining('left'), findsNothing);
           expect(
             find.bySemanticsLabel('860 kcal under your 2,100'),
@@ -1027,7 +1027,7 @@ void main() {
           await tester.tap(find.byTooltip('Previous day'));
           await tester.pumpAndSettle();
           expect(find.text('kcal over your 2,100'), findsOneWidget);
-          expect(find.text('protein over your 180 g'), findsOneWidget);
+          expect(find.text('protein over your 180\u00A0g'), findsOneWidget);
           expect(
             find.bySemanticsLabel('120 kcal over your 2,100'),
             findsOneWidget,

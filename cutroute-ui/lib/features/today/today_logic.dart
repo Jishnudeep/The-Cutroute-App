@@ -12,6 +12,9 @@ import '../weight/weight_models.dart';
 import '../workouts/workout_models.dart';
 
 const int maxTodayLookbackDays = 29;
+const String _nbsp = '\u00A0';
+
+String _plainSpaces(String text) => text.replaceAll(_nbsp, ' ');
 
 const List<String> _weekdayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -158,10 +161,14 @@ TodayStatusCardData? buildTodayStatusCardData(
           : 'kcal left of $budgetText';
     }
   }
-  final kcalNote = budget.cardioNote;
-  final kcalSemantics = kcalNote != null
-      ? '$kcalPrimary $kcalSecondary, $kcalNote'
-      : '$kcalPrimary $kcalSecondary';
+  final kcalNote = budget.includesCardio
+      ? 'includes ${formatCommaInt(budget.cardioAddedKcal)}${_nbsp}kcal from cardio'
+      : null;
+  final kcalSemantics = _plainSpaces(
+    kcalNote != null
+        ? '$kcalPrimary $kcalSecondary, $kcalNote'
+        : '$kcalPrimary $kcalSecondary',
+  );
 
   final consumed = summary.consumed;
   final proTarget = summary.targets?.dailyProteinTargetG;
@@ -191,13 +198,13 @@ TodayStatusCardData? buildTodayStatusCardData(
       final diff = (roundedEaten - targetDouble).abs();
       final primary = '${formatMacroGrams(diff)} g';
       final secondary = isOver
-          ? 'protein over your ${formatCommaInt(proTarget)} g'
-          : 'protein under your ${formatCommaInt(proTarget)} g';
+          ? 'protein over your ${formatCommaInt(proTarget)}${_nbsp}g'
+          : 'protein under your ${formatCommaInt(proTarget)}${_nbsp}g';
       protein = TodayFigure(
         primary: primary,
         secondary: secondary,
         share: share,
-        semanticsLabel: '$primary $secondary',
+        semanticsLabel: _plainSpaces('$primary $secondary'),
       );
     }
   } else {
@@ -207,13 +214,13 @@ TodayStatusCardData? buildTodayStatusCardData(
         : proTarget - consumed.proteinG;
     final primary = '${formatMacroGrams(diff)} g';
     final secondary = isOver
-        ? 'protein over your ${formatCommaInt(proTarget)} g'
-        : 'protein left of ${formatCommaInt(proTarget)} g';
+        ? 'protein over your ${formatCommaInt(proTarget)}${_nbsp}g'
+        : 'protein left of ${formatCommaInt(proTarget)}${_nbsp}g';
     protein = TodayFigure(
       primary: primary,
       secondary: secondary,
       share: macroProgressShare(consumed.proteinG, proTarget),
-      semanticsLabel: '$primary $secondary',
+      semanticsLabel: _plainSpaces('$primary $secondary'),
     );
   }
 
@@ -242,14 +249,18 @@ TodayStatusCardData? buildTodayStatusCardData(
 TodayMinorMacro _buildMinorMacro(String name, double eatenG, int? targetG) {
   final eatenText = formatMacroGrams(eatenG);
   if (targetG == null) {
-    final label = '$name $eatenText g';
-    return TodayMinorMacro(label: label, share: null, semanticsLabel: label);
+    final label = '$name $eatenText${_nbsp}g';
+    return TodayMinorMacro(
+      label: label,
+      share: null,
+      semanticsLabel: _plainSpaces(label),
+    );
   }
-  final label = '$name $eatenText of ${formatCommaInt(targetG)} g';
+  final label = '$name $eatenText of ${formatCommaInt(targetG)}${_nbsp}g';
   return TodayMinorMacro(
     label: label,
     share: macroProgressShare(eatenG, targetG),
-    semanticsLabel: label,
+    semanticsLabel: _plainSpaces(label),
   );
 }
 

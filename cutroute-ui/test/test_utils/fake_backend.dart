@@ -191,6 +191,8 @@ class FakeBackend implements HttpClientAdapter {
   bool failWorkoutActive = false;
   bool failWorkoutRecovery = false;
   bool failRoutinesGet = false;
+  Completer<void>? holdRoutinesGet;
+  int routinesGetCallCount = 0;
   bool filterEmptyWorkoutsInHistory = false;
   Completer<void>? holdWorkoutStart;
   Completer<void>? holdWorkoutStats;
@@ -327,6 +329,9 @@ class FakeBackend implements HttpClientAdapter {
         return _json({'detail': 'Method not allowed'}, 405);
       case '/api/routines':
         if (options.method == 'POST') return _saveRoutine(user, options);
+        routinesGetCallCount++;
+        final holdRoutines = holdRoutinesGet;
+        if (holdRoutines != null) await holdRoutines.future;
         if (failRoutinesGet) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.routines});
       case '/api/exercises':

@@ -1181,6 +1181,39 @@ void main() {
     );
 
     testWidgets(
+      'steps opened from Next before midnight saves to the day the sheet names',
+      (tester) async {
+        var now = DateTime(2026, 12, 15, 23, 59);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(weightKg: 82.4),
+        );
+        final backend = FakeBackend([user]);
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => now,
+          size: const Size(390, 1200),
+        );
+
+        final stepsRow = find.byKey(const Key('today-next-steps'));
+        await tester.tap(
+          find.descendant(of: stepsRow, matching: find.text('Add')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Steps for today'), findsOneWidget);
+
+        now = DateTime(2026, 12, 16, 0, 1);
+        backend.serverTodayOverride = now;
+        await tester.enterText(find.byType(TextField).last, '4200');
+        await tester.tap(find.text('Save'));
+        await tester.pumpAndSettle();
+        expect(backend.stepsSaveBodies.last['date'], '2026-12-15');
+      },
+    );
+
+    testWidgets(
       'calling weigh-in Log and steps Add onPressed twice in one frame opens only one sheet each',
       (tester) async {
         final user = FakeUser(

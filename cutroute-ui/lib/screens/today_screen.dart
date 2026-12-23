@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -268,19 +269,60 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
 
   Future<void> _resumeWorkout(WorkoutSession session) async {
     if (_isStartingWorkout) return;
-    final matching = findLoadedRoutineById(ref, session.routineId);
-    if (matching == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "This workout's routine was deleted. You can discard it.",
-          ),
-        ),
-      );
-      return;
-    }
     setState(() => _isStartingWorkout = true);
     try {
+      var routinesState = ref.read(routineListControllerProvider);
+      if (routinesState.hasError) {
+        await ref.read(routineListControllerProvider.notifier).refresh();
+        if (!mounted) return;
+        routinesState = ref.read(routineListControllerProvider);
+      } else if (!routinesState.hasValue) {
+        try {
+          await ref.read(routineListControllerProvider.future);
+        } catch (_) {
+          // Error is inspected on the provider state below.
+        }
+        if (!mounted) return;
+        routinesState = ref.read(routineListControllerProvider);
+      }
+
+      if (routinesState.hasError) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(userMessageFor(routinesState.error!))),
+        );
+        return;
+      }
+
+      final routines = routinesState.asData?.value;
+      if (routines == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("Couldn't load your routines. Please try again."),
+          ),
+        );
+        return;
+      }
+
+      Routine? matching;
+      if (session.routineId != null) {
+        for (final r in routines) {
+          if (r.id == session.routineId) {
+            matching = r;
+            break;
+          }
+        }
+      }
+      if (matching == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              "This workout's routine was deleted. You can discard it.",
+            ),
+          ),
+        );
+        return;
+      }
+
       unawaited(
         ref
             .read(activeWorkoutControllerProvider.notifier)
@@ -345,7 +387,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     required DateTime day,
     required DateTime today,
     required int? currentSteps,
-    bool followClock = false,
     bool fetchInitialIfMissing = false,
   }) async {
     if (_openingStepsSheet) return;
@@ -357,7 +398,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
         today: today,
         initialSteps: currentSteps,
         orangeTheme: true,
-        followClock: followClock,
         fetchInitialIfMissing: fetchInitialIfMissing,
       );
       if (saved && mounted) {
@@ -440,7 +480,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             day: selectedDay,
             today: today,
             currentSteps: currentSteps,
-            followClock: isToday,
             fetchInitialIfMissing: !isToday && loadedSteps == null,
           );
       }
@@ -655,7 +694,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                       day: today,
                       today: today,
                       currentSteps: steps,
-                      followClock: true,
                     ),
                     onOpenReviews: _openReviews,
                     onRetryWeight: () => ref.invalidate(weightHistoryProvider),
@@ -704,8 +742,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                       ),
                     )
                   else
+                    // Reserve room for the 56 dp + button (16 dp margin) plus an 8 dp gap.
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 80, 0),
                       child: Builder(
                         builder: (rowContext) {
                           final timeStyle = DefaultTextStyle.of(rowContext)
@@ -2120,8 +2159,58 @@ class _StatusCard extends StatelessWidget {
         builder: (context, constraints) {
           final shouldStack = textScale >= 1.6 || constraints.maxWidth < 260;
 
-          final kcalBlock = _HeroFigureBlock(figure: data.calories);
-          final proteinBlock = _HeroFigureBlock(figure: data.protein);
+          double? primaryMinHeight;
+          double? captionMinHeight;
+          if (!shouldStack) {
+            final colWidth = (constraints.maxWidth - 20) / 2;
+            final textDirection = Directionality.of(context);
+            final textScaler = MediaQuery.textScalerOf(context);
+            final locale = Localizations.maybeLocaleOf(context);
+            final defaultStyle = DefaultTextStyle.of(context).style;
+            final primaryPainter = TextPainter(
+              text: TextSpan(
+                text: '0',
+                style: defaultStyle.merge(OrangeTypography.heroNumber),
+              ),
+              textDirection: textDirection,
+              textScaler: textScaler,
+              locale: locale,
+              maxLines: 1,
+            )..layout();
+            primaryMinHeight = primaryPainter.height;
+            primaryPainter.dispose();
+
+            final captionStyle = defaultStyle.merge(
+              OrangeTypography.heroStatLabel,
+            );
+            double measureCaption(String text) {
+              final tp = TextPainter(
+                text: TextSpan(text: text, style: captionStyle),
+                textDirection: textDirection,
+                textScaler: textScaler,
+                locale: locale,
+              )..layout(maxWidth: colWidth);
+              final h = tp.height;
+              tp.dispose();
+              return h;
+            }
+
+            captionMinHeight = math.max(
+              measureCaption(data.calories.secondary),
+              measureCaption(data.protein.secondary),
+            );
+          }
+
+          final kcalBlock = _HeroFigureBlock(
+            figure: data.calories,
+            primaryMinHeight: primaryMinHeight,
+            captionMinHeight: captionMinHeight,
+          );
+          final proteinBlock = _HeroFigureBlock(
+            figure: data.protein,
+            primaryMinHeight: primaryMinHeight,
+            captionMinHeight: captionMinHeight,
+          );
           final carbsBlock = _MinorMacroBlock(macro: data.carbs);
           final fatBlock = _MinorMacroBlock(macro: data.fat);
 
@@ -2165,11 +2254,22 @@ class _StatusCard extends StatelessWidget {
 
 class _HeroFigureBlock extends StatelessWidget {
   final TodayFigure figure;
+  final double? primaryMinHeight;
+  final double? captionMinHeight;
 
-  const _HeroFigureBlock({required this.figure});
+  const _HeroFigureBlock({
+    required this.figure,
+    this.primaryMinHeight,
+    this.captionMinHeight,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final primaryWidget = OrangeHeroNumber(text: figure.primary);
+    final captionWidget = Text(
+      figure.secondary,
+      style: OrangeTypography.heroStatLabel,
+    );
     return Semantics(
       container: true,
       label: figure.semanticsLabel,
@@ -2178,9 +2278,25 @@ class _HeroFigureBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          OrangeHeroNumber(text: figure.primary),
+          if (primaryMinHeight != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: primaryMinHeight!),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                widthFactor: 1.0,
+                child: primaryWidget,
+              ),
+            )
+          else
+            primaryWidget,
           const SizedBox(height: 4),
-          Text(figure.secondary, style: OrangeTypography.heroStatLabel),
+          if (captionMinHeight != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: captionMinHeight!),
+              child: captionWidget,
+            )
+          else
+            captionWidget,
           if (figure.share != null) ...[
             const SizedBox(height: 9),
             ClipRRect(

@@ -22,8 +22,6 @@ import '../features/workouts/workout_progress_providers.dart';
 /// Today, Progress, and Cardio steps providers without triggering an unrelated
 /// cardio sessions load.
 ///
-/// When [followClock] is true (opened for today), saving uses the live clock
-/// at save time so a sheet left open past midnight saves to the new day.
 /// When [fetchInitialIfMissing] is true and [initialSteps] is null, fetches the
 /// existing step count for [day] before allowing Save so an existing past-day
 /// value is never silently replaced with a blank.
@@ -33,7 +31,6 @@ Future<bool> showStepsSheet(
   required DateTime today,
   int? initialSteps,
   bool orangeTheme = false,
-  bool followClock = false,
   bool fetchInitialIfMissing = false,
   Future<void> Function(int stepCount)? onSave,
 }) async {
@@ -48,7 +45,6 @@ Future<bool> showStepsSheet(
         today: today,
         initialSteps: initialSteps,
         orangeTheme: true,
-        followClock: followClock,
         fetchInitialIfMissing: fetchInitialIfMissing,
         onSave: onSave,
       ),
@@ -67,7 +63,6 @@ Future<bool> showStepsSheet(
         today: today,
         initialSteps: initialSteps,
         orangeTheme: false,
-        followClock: followClock,
         fetchInitialIfMissing: fetchInitialIfMissing,
         onSave: onSave,
       ),
@@ -81,7 +76,6 @@ class StepsSheet extends ConsumerStatefulWidget {
   final DateTime today;
   final int? initialSteps;
   final bool orangeTheme;
-  final bool followClock;
   final bool fetchInitialIfMissing;
   final Future<void> Function(int stepCount)? onSave;
 
@@ -91,7 +85,6 @@ class StepsSheet extends ConsumerStatefulWidget {
     required this.today,
     this.initialSteps,
     this.orangeTheme = false,
-    this.followClock = false,
     this.fetchInitialIfMissing = false,
     this.onSave,
   });
@@ -172,9 +165,7 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
     // Capture dependencies before any await so closing mid-save is safe.
     final container = ProviderScope.containerOf(context, listen: false);
     final customSave = widget.onSave;
-    final saveDay = widget.followClock
-        ? stripTime(container.read(todayClockProvider)())
-        : stripTime(widget.day);
+    final saveDay = stripTime(widget.day);
     final wireDate = formatWireDate(saveDay);
 
     setState(() => _isSaving = true);

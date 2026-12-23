@@ -339,7 +339,7 @@ void main() {
       );
       expectNoOverflow(tester);
 
-      final noteFinder = find.text('includes 140 kcal from cardio');
+      final noteFinder = find.text('includes 140\u00A0kcal from cardio');
       expect(noteFinder, findsOneWidget);
 
       final largeBars = tester
@@ -368,6 +368,202 @@ void main() {
         greaterThanOrEqualTo(kcalBarRect.bottom - 0.5),
         reason:
             'Cardio note (${noteRect.top}) must sit under the calorie bar (${kcalBarRect.bottom})',
+      );
+    },
+  );
+
+  for (final width in [390.0, 360.0]) {
+    testWidgets(
+      'past day status card keeps units attached and large bars level at ${width.round()} wide with real Roboto',
+      (tester) async {
+        await _loadSdkFonts();
+        final today = DateTime(2026, 12, 15, 14, 0);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: {
+            'name': 'Jishnu',
+            'daily_calorie_target': 2100,
+            'daily_protein_target_g': 180,
+            'daily_carbs_target_g': 210,
+            'daily_fat_target_g': 60,
+            'cardio_adds_to_budget': true,
+            'onboarding_completed': true,
+          },
+          meals: [
+            {
+              'id': 'm-yday',
+              'user_id': 'a@test.com',
+              'name': 'Breakfast',
+              'calories': 1240,
+              'protein_g': 78.0,
+              'carbs_g': 120.0,
+              'fat_g': 40.0,
+              'fiber_g': null,
+              'meal_type': 'breakfast',
+              'date': '2026-12-14',
+              'source': 'manual',
+              'logged_at': '2026-12-14T08:00:00Z',
+              'created_at': '2026-12-14T08:00:00Z',
+              'updated_at': '2026-12-14T08:00:00Z',
+            },
+          ],
+          cardioSessions: [
+            {
+              'id': 'c-yday',
+              'user_id': 'a@test.com',
+              'activity_type': 'running',
+              'intensity': 'moderate',
+              'duration_minutes': 25,
+              'calories_burned': 140,
+              'date': '2026-12-14',
+              'created_at': '2026-12-14T09:00:00Z',
+              'updated_at': '2026-12-14T09:00:00Z',
+            },
+          ],
+        );
+        final backend = FakeBackend([user]);
+        await pumpTodayRouterApp(
+          tester,
+          width: width,
+          height: 844,
+          textScale: 1.0,
+          backend: backend,
+          today: today,
+        );
+
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        // Protein caption joins number and unit with non-breaking space.
+        final captionFinder = find.text('protein under your 180\u00A0g');
+        expect(captionFinder, findsOneWidget);
+        expect(find.text('includes 140\u00A0kcal from cardio'), findsOneWidget);
+        expect(find.text('Carbs 120 of 210\u00A0g'), findsOneWidget);
+        expect(find.text('Fat 40 of 60\u00A0g'), findsOneWidget);
+
+        // "180\u00A0g" must stay together on one line (never orphaned "g").
+        final paragraph = tester.renderObject(captionFinder);
+        final boxes = (paragraph as dynamic).getBoxesForSelection(
+          const TextSelection(
+            baseOffset: 0,
+            extentOffset: 'protein under your 180\u00A0g'.length,
+          ),
+        );
+        final startOfUnit = 'protein under your '.length;
+        final unitBoxes = (paragraph as dynamic).getBoxesForSelection(
+          TextSelection(
+            baseOffset: startOfUnit,
+            extentOffset: 'protein under your 180\u00A0g'.length,
+          ),
+        );
+        final unitLines = {for (final b in unitBoxes) b.top.round()};
+        expect(
+          unitLines.length,
+          1,
+          reason: '"180 g" split across lines: $boxes',
+        );
+
+        // Both large bars start at the exact same vertical position.
+        final barFinders = find.byWidgetPredicate(
+          (w) => w is LinearProgressIndicator && w.minHeight == 6,
+        );
+        expect(barFinders, findsNWidgets(2));
+        final kcalBarRect = tester.getRect(barFinders.at(0));
+        final proteinBarRect = tester.getRect(barFinders.at(1));
+        expect(
+          (kcalBarRect.top - proteinBarRect.top).abs(),
+          lessThan(0.5),
+          reason:
+              'Calorie bar top (${kcalBarRect.top}) must equal protein bar top (${proteinBarRect.top})',
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'side-by-side large bars stay level when one caption takes two lines and the other takes one',
+    (tester) async {
+      await _loadSdkFonts();
+      final today = DateTime(2026, 12, 15, 14, 0);
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: {
+          'name': 'Jishnu',
+          'daily_calorie_target': 2100,
+          'daily_protein_target_g': 180,
+          'daily_carbs_target_g': 210,
+          'daily_fat_target_g': 60,
+          'cardio_adds_to_budget': false,
+          'onboarding_completed': true,
+        },
+        meals: [
+          {
+            'id': 'm-yday',
+            'user_id': 'a@test.com',
+            'name': 'Breakfast',
+            'calories': 2100,
+            'protein_g': 78.0,
+            'carbs_g': 120.0,
+            'fat_g': 40.0,
+            'fiber_g': null,
+            'meal_type': 'breakfast',
+            'date': '2026-12-14',
+            'source': 'manual',
+            'logged_at': '2026-12-14T08:00:00Z',
+            'created_at': '2026-12-14T08:00:00Z',
+            'updated_at': '2026-12-14T08:00:00Z',
+          },
+        ],
+      );
+      final backend = FakeBackend([user]);
+      await pumpTodayRouterApp(
+        tester,
+        width: 360,
+        height: 844,
+        textScale: 1.0,
+        backend: backend,
+        today: today,
+      );
+
+      await tester.tap(find.byTooltip('Previous day'));
+      await tester.pumpAndSettle();
+
+      // Verify kcal caption is 1 line ("on target") and protein caption wraps to 2 lines.
+      final kcalCaption = find.text('on target');
+      final proCaption = find.text('protein under your 180\u00A0g');
+      expect(kcalCaption, findsOneWidget);
+      expect(proCaption, findsOneWidget);
+
+      final kcalBoxes = (tester.renderObject(kcalCaption) as dynamic)
+          .getBoxesForSelection(
+            const TextSelection(baseOffset: 0, extentOffset: 9),
+          );
+      final proBoxes = (tester.renderObject(proCaption) as dynamic)
+          .getBoxesForSelection(
+            const TextSelection(
+              baseOffset: 0,
+              extentOffset: 'protein under your 180\u00A0g'.length,
+            ),
+          );
+      final kcalLines = {for (final b in kcalBoxes) b.top.round()}.length;
+      final proLines = {for (final b in proBoxes) b.top.round()}.length;
+      expect(kcalLines, 1);
+      expect(proLines, 2);
+
+      final barFinders = find.byWidgetPredicate(
+        (w) => w is LinearProgressIndicator && w.minHeight == 6,
+      );
+      expect(barFinders, findsNWidgets(2));
+      final kcalBarRect = tester.getRect(barFinders.at(0));
+      final proteinBarRect = tester.getRect(barFinders.at(1));
+      expect(
+        (kcalBarRect.top - proteinBarRect.top).abs(),
+        lessThan(0.5),
+        reason:
+            'Calorie bar top (${kcalBarRect.top}) must equal protein bar top (${proteinBarRect.top})',
       );
     },
   );

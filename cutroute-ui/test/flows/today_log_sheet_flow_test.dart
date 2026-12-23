@@ -591,7 +591,7 @@ void main() {
   );
 
   testWidgets(
-    'Weight and Steps opened from + sheet before midnight save to new day after midnight',
+    'Weight opened before midnight saves to new day, Steps saves to the day the sheet names',
     (tester) async {
       var now = DateTime(2026, 12, 23, 23, 59);
       final user = FakeUser(
@@ -608,7 +608,7 @@ void main() {
         size: const Size(390, 1200),
       );
 
-      // Weight opened before midnight, saved after midnight
+      // Weight opened before midnight, saved after midnight stays on new day
       await tester.tap(find.byKey(const Key('today-log-fab')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Weight'));
@@ -634,12 +634,13 @@ void main() {
       await tester.tap(find.byKey(const Key('log-sheet-row-steps')));
       await tester.pumpAndSettle();
       expect(find.byType(StepsSheet), findsOneWidget);
+      expect(find.text('Steps for today'), findsOneWidget);
       now = DateTime(2026, 12, 25, 0, 1);
       backend.serverTodayOverride = now;
       await tester.enterText(find.byType(TextField).last, '5000');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(backend.stepsSaveBodies.last['date'], '2026-12-25');
+      expect(backend.stepsSaveBodies.last['date'], '2026-12-24');
     },
   );
 
@@ -818,6 +819,178 @@ void main() {
 
         expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
         expect(find.text('Resume Push Day A'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping Resume when routines are slow waits and opens the workout without saying deleted',
+      (tester) async {
+        final holdRoutines = Completer<void>();
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine(id: 'r1', name: 'Push Day A')],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-23T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-23',
+            'sets': [],
+          },
+        );
+        final backend = FakeBackend([user])..holdRoutinesGet = holdRoutines;
+
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        DateTime clock() => DateTime(2026, 12, 23, 14, 0);
+        backend.serverTodayOverride = clock();
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+            todayClockProvider.overrideWithValue(clock),
+            nutritionClockProvider.overrideWithValue(clock),
+            cardioClockProvider.overrideWithValue(clock),
+            weightClockProvider.overrideWithValue(clock),
+            workoutsClockProvider.overrideWithValue(clock),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(apiClientProvider).dio.httpClientAdapter = backend;
+        final router = container.read(routerProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go('/today');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.text('Resume Push Day A'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          find.text("This workout's routine was deleted. You can discard it."),
+          findsNothing,
+        );
+        expect(find.byType(ActiveWorkoutScreen), findsNothing);
+
+        holdRoutines.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("This workout's routine was deleted. You can discard it."),
+          findsNothing,
+        );
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping Resume when routines failed then work retries and opens the workout',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine(id: 'r1', name: 'Push Day A')],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-23T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-23',
+            'sets': [],
+          },
+        );
+        final backend = FakeBackend([user])..failRoutinesGet = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+          disableRetry: true,
+        );
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+        expect(find.text('Resume Push Day A'), findsOneWidget);
+
+        backend.failRoutinesGet = false;
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text("This workout's routine was deleted. You can discard it."),
+          findsNothing,
+        );
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tapping Resume when routines keep failing shows the load error and not deleted',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine(id: 'r1', name: 'Push Day A')],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-23T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-23',
+            'sets': [],
+          },
+        );
+        final backend = FakeBackend([user])..failRoutinesGet = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+          disableRetry: true,
+        );
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+        expect(find.text('Resume Push Day A'), findsOneWidget);
+
+        final callsBefore = backend.routinesGetCallCount;
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pumpAndSettle();
+
+        expect(backend.routinesGetCallCount, greaterThan(callsBefore));
+        expect(
+          find.text("This workout's routine was deleted. You can discard it."),
+          findsNothing,
+        );
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(find.byType(ActiveWorkoutScreen), findsNothing);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
