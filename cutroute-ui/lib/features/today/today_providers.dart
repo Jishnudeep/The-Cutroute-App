@@ -70,7 +70,7 @@ class SelectedTodayDateNotifier extends Notifier<TodayDateState> {
 }
 
 final selectedTodayDateProvider =
-    NotifierProvider<SelectedTodayDateNotifier, TodayDateState>(
+    NotifierProvider.autoDispose<SelectedTodayDateNotifier, TodayDateState>(
       SelectedTodayDateNotifier.new,
     );
 

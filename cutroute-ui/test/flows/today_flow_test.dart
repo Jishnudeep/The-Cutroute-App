@@ -7,6 +7,7 @@ import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/utils/date_formatting.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
@@ -221,6 +222,143 @@ void main() {
       },
     );
 
+    Map<String, dynamic> noTargetsProfile() => {
+      'name': 'Jishnu',
+      'gender': 'male',
+      'age': 30,
+      'height_cm': 180.0,
+      'weight_kg': 80.0,
+      'activity_level': 'moderately_active',
+      'goal': 'lose_fat',
+      'onboarding_completed': true,
+    };
+
+    testWidgets(
+      'Daily targets opened from Today returns to Today via app bar back button',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: noTargetsProfile(),
+        );
+        final backend = FakeBackend([user]);
+        await _pumpTodayApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+        );
+        await tester.tap(find.text('Set your daily targets'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DailyTargetsScreen), findsOneWidget);
+        expect(find.byType(BackButton), findsOneWidget);
+
+        user.profile['daily_calorie_target'] = 2100;
+        user.profile['daily_protein_target_g'] = 180;
+        user.profile['daily_carbs_target_g'] = 210;
+        user.profile['daily_fat_target_g'] = 60;
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('kcal left of 2,100'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Daily targets opened from Today returns to Today via Not now on no-targets state',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: noTargetsProfile(),
+        );
+        final backend = FakeBackend([user]);
+        await _pumpTodayApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+        );
+        await tester.tap(find.text('Set your daily targets'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DailyTargetsScreen), findsOneWidget);
+
+        user.profile['daily_calorie_target'] = 2200;
+        user.profile['daily_protein_target_g'] = 175;
+        user.profile['daily_carbs_target_g'] = 220;
+        user.profile['daily_fat_target_g'] = 65;
+
+        await tester.tap(find.text('Not now'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('kcal left of 2,200'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Daily targets opened from Today returns to Today via Not now on error state',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: noTargetsProfile(),
+        );
+        final backend = FakeBackend([user])..failProfileGet = true;
+        await _pumpTodayApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+        );
+        await tester.tap(find.text('Set your daily targets'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DailyTargetsScreen), findsOneWidget);
+        expect(find.byType(ErrorBanner), findsOneWidget);
+
+        backend.failProfileGet = false;
+        user.profile['daily_calorie_target'] = 2300;
+        user.profile['daily_protein_target_g'] = 170;
+        user.profile['daily_carbs_target_g'] = 230;
+        user.profile['daily_fat_target_g'] = 70;
+
+        await tester.tap(find.text('Not now'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('kcal left of 2,300'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Daily targets opened from Today returns to Today via Start tracking',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: noTargetsProfile(),
+        );
+        final backend = FakeBackend([user]);
+        await _pumpTodayApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+        );
+        await tester.tap(find.text('Set your daily targets'));
+        await tester.pumpAndSettle();
+        expect(find.byType(DailyTargetsScreen), findsOneWidget);
+
+        await tester.tap(find.text('Work out my targets'));
+        await tester.pumpAndSettle();
+        expect(find.text('Start tracking'), findsOneWidget);
+        final expectedTarget = user.profile['daily_calorie_target'] as int;
+
+        await tester.tap(find.text('Start tracking'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(
+          find.text('kcal left of ${formatCommaInt(expectedTarget)}'),
+          findsOneWidget,
+        );
+      },
+    );
+
     testWidgets('one macro target missing shows eaten grams with no bar', (
       tester,
     ) async {
@@ -413,6 +551,88 @@ void main() {
 
       expect(find.text('1,800'), findsOneWidget); // 2100 - 300
     });
+
+    testWidgets(
+      'returning to Today tab after midnight on Nutrition starts on the new day',
+      (tester) async {
+        var now = DateTime(2026, 12, 15, 23, 55);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          meals: [
+            _meal(id: 'm1', date: '2026-12-15', calories: 1460),
+            _meal(id: 'm2', date: '2026-12-16', calories: 500),
+          ],
+        );
+        final backend = FakeBackend([user]);
+        await _pumpTodayApp(tester, backend, clock: () => now);
+        expect(find.text('640'), findsOneWidget);
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(KineticBottomNav),
+            matching: find.text('Nutrition'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+
+        // Pass midnight while on Nutrition.
+        now = DateTime(2026, 12, 16, 0, 5);
+        backend.serverTodayOverride = now;
+        final summaryCountBefore = backend.mealSummaryDates.length;
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(KineticBottomNav),
+            matching: find.text('Today'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('Today'), findsWidgets);
+        expect(find.text('1,600'), findsOneWidget); // 2100 - 500 for Dec 16
+        final newDates = backend.mealSummaryDates.sublist(summaryCountBefore);
+        expect(newDates, contains('2026-12-16'));
+        expect(newDates, isNot(contains('2026-12-15')));
+      },
+    );
+
+    testWidgets(
+      'opening Profile from a past day and popping back keeps that past day',
+      (tester) async {
+        final now = DateTime(2026, 12, 15, 12, 0);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          meals: [
+            _meal(id: 'm1', date: '2026-12-14', calories: 1200),
+            _meal(id: 'm2', date: '2026-12-15', calories: 1460),
+          ],
+        );
+        final backend = FakeBackend([user]);
+        await _pumpTodayApp(tester, backend, clock: () => now);
+        expect(find.text('640'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('900'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Profile'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProfileScreen), findsOneWidget);
+
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('Yesterday'), findsOneWidget);
+        expect(find.text('900'), findsOneWidget);
+      },
+    );
 
     testWidgets('arrows enforce 30-day limit and request past date', (
       tester,

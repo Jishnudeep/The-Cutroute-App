@@ -63,12 +63,24 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
     }
   }
 
+  void _closeScreen(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null && router.canPop()) {
+      router.pop();
+    } else if (router != null) {
+      router.go('/workouts');
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final passed = _reloadFromProvider
         ? null
         : (_overrideProfile ?? widget.initialProfile);
     final profileAsync = passed == null ? ref.watch(profileProvider) : null;
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? false;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -76,7 +88,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
         backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
         elevation: 0,
-        automaticallyImplyLeading: false,
+        automaticallyImplyLeading: canPop,
         title: Text(
           'Your daily targets',
           style: AppTypography.titleLarge.copyWith(
@@ -108,7 +120,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                             KineticButton(
                               text: 'Not now',
                               variant: KineticButtonVariant.secondary,
-                              onPressed: () => context.go('/workouts'),
+                              onPressed: () => _closeScreen(context),
                             ),
                           ],
                         ),
@@ -139,7 +151,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                     const SizedBox(height: 24),
                     KineticButton(
                       text: 'Start tracking',
-                      onPressed: () => context.go('/workouts'),
+                      onPressed: () => _closeScreen(context),
                     ),
                   ],
                 )
@@ -202,7 +214,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                       variant: KineticButtonVariant.secondary,
                       onPressed: _calculating
                           ? null
-                          : () => context.go('/workouts'),
+                          : () => _closeScreen(context),
                     ),
                   ],
                 ),

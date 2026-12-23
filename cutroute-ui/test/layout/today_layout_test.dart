@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
+import 'package:cutroute/core/router/app_router.dart';
+import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/features/today/today_providers.dart';
 import 'package:cutroute/screens/today_screen.dart';
 import '../test_utils/fake_backend.dart';
@@ -172,4 +174,201 @@ void main() {
       },
     );
   }
+
+  Future<ProviderContainer> pumpTodayRouterApp(
+    WidgetTester tester, {
+    required double width,
+    required double height,
+    required double textScale,
+    required FakeBackend backend,
+    required DateTime today,
+  }) async {
+    tester.view.physicalSize = Size(width, height);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    backend.serverTodayOverride = today;
+    final store = InMemoryTokenStore(
+      const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        tokenStoreProvider.overrideWithValue(store),
+        timezoneProvider.overrideWithValue(() async => 'UTC'),
+        todayClockProvider.overrideWithValue(() => today),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(apiClientProvider).dio.httpClientAdapter = backend;
+    final router = container.read(routerProvider);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp.router(
+          theme: AppTheme.darkTheme,
+          routerConfig: router,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+        ),
+      ),
+    );
+    router.go('/today');
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  FakeUser makeSampleUser() => FakeUser(
+    email: 'a@test.com',
+    accessToken: 'tok-a',
+    profile: {
+      'name': 'Jishnu',
+      'daily_calorie_target': 2100,
+      'daily_protein_target_g': 180,
+      'daily_carbs_target_g': 210,
+      'daily_fat_target_g': 60,
+      'cardio_adds_to_budget': true,
+      'onboarding_completed': true,
+    },
+    meals: [
+      {
+        'id': 'm1',
+        'user_id': 'a@test.com',
+        'name': 'Lunch',
+        'calories': 1460,
+        'protein_g': 118.0,
+        'carbs_g': 151.0,
+        'fat_g': 43.0,
+        'fiber_g': null,
+        'meal_type': 'lunch',
+        'date': '2026-12-15',
+        'source': 'manual',
+        'logged_at': '2026-12-15T12:00:00Z',
+        'created_at': '2026-12-15T12:00:00Z',
+        'updated_at': '2026-12-15T12:00:00Z',
+      },
+    ],
+    cardioSessions: [
+      {
+        'id': 'c1',
+        'user_id': 'a@test.com',
+        'activity_type': 'running',
+        'intensity': 'moderate',
+        'duration_minutes': 25,
+        'calories_burned': 140,
+        'date': '2026-12-15',
+        'created_at': '2026-12-15T08:00:00Z',
+        'updated_at': '2026-12-15T08:00:00Z',
+      },
+    ],
+  );
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets(
+      'Today header at 360 wide @ ${scale}x keeps avatar within 16 px of right edge and Yesterday unshrunk',
+      (tester) async {
+        await _loadSdkFonts();
+        final today = DateTime(2026, 12, 15, 14, 0);
+        final backend = FakeBackend([makeSampleUser()]);
+        await pumpTodayRouterApp(
+          tester,
+          width: 360,
+          height: 640,
+          textScale: scale,
+          backend: backend,
+          today: today,
+        );
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final avatarCircle = find.descendant(
+          of: find.byTooltip('Profile'),
+          matching: find.byType(Container),
+        );
+        final avatarRect = tester.getRect(avatarCircle);
+        expect(
+          360.0 - avatarRect.right,
+          lessThanOrEqualTo(16.0),
+          reason:
+              'Avatar circle right edge (${avatarRect.right}) must be within 16 px of 360',
+        );
+
+        final yesterdayText = tester.widget<Text>(find.text('Yesterday'));
+        final renderedSize = (yesterdayText.style?.fontSize ?? 0) * scale;
+        if (scale >= 2.0) {
+          // At 360 wide beside three 48 dp buttons (196 px left), "Yesterday"
+          // at 2x must not collapse down to its 1x rendered size (24 px).
+          expect(
+            renderedSize,
+            greaterThan(24.0),
+            reason:
+                'Expected "Yesterday" at ${scale}x to render larger than 1x (24 px), got $renderedSize (base ${yesterdayText.style?.fontSize})',
+          );
+        } else {
+          expect(
+            renderedSize,
+            greaterThanOrEqualTo(24.0),
+            reason:
+                'Expected "Yesterday" at ${scale}x to render at >= 24 px, got $renderedSize',
+          );
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'Status card large bars stay level at 390 wide @ 1x with cardio note under calorie bar',
+    (tester) async {
+      await _loadSdkFonts();
+      final today = DateTime(2026, 12, 15, 14, 0);
+      final backend = FakeBackend([makeSampleUser()]);
+      await pumpTodayRouterApp(
+        tester,
+        width: 390,
+        height: 844,
+        textScale: 1.0,
+        backend: backend,
+        today: today,
+      );
+      expectNoOverflow(tester);
+
+      final noteFinder = find.text('includes 140 kcal from cardio');
+      expect(noteFinder, findsOneWidget);
+
+      final largeBars = tester
+          .widgetList<LinearProgressIndicator>(
+            find.byType(LinearProgressIndicator),
+          )
+          .where((bar) => bar.minHeight == 6)
+          .toList();
+      expect(largeBars.length, 2);
+
+      final barFinders = find.byWidgetPredicate(
+        (w) => w is LinearProgressIndicator && w.minHeight == 6,
+      );
+      final kcalBarRect = tester.getRect(barFinders.at(0));
+      final proteinBarRect = tester.getRect(barFinders.at(1));
+      final noteRect = tester.getRect(noteFinder);
+
+      expect(
+        (kcalBarRect.top - proteinBarRect.top).abs(),
+        lessThan(0.5),
+        reason:
+            'Calorie bar top (${kcalBarRect.top}) must equal protein bar top (${proteinBarRect.top})',
+      );
+      expect(
+        noteRect.top,
+        greaterThanOrEqualTo(kcalBarRect.bottom - 0.5),
+        reason:
+            'Cardio note (${noteRect.top}) must sit under the calorie bar (${kcalBarRect.bottom})',
+      );
+    },
+  );
 }

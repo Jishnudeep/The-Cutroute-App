@@ -130,6 +130,7 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> mealCreateBodies = [];
   final List<Map<String, dynamic>> mealUpdateBodies = [];
   final List<String> mealsGetDates = [];
+  final List<String> mealSummaryDates = [];
 
   /// Meal estimate test hooks.
   int mealEstimateStatus = 200;
@@ -799,6 +800,7 @@ class FakeBackend implements HttpClientAdapter {
     RequestOptions options,
   ) async {
     final date = (options.queryParameters['date'] ?? _todayWire()).toString();
+    mealSummaryDates.add(date);
     final hold = holdMealsByDate[date];
     if (hold != null) await hold.future;
     if (failMealsGet) return _json({'detail': 'boom'}, 500);

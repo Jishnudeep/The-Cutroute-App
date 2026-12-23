@@ -245,38 +245,50 @@ class _TodayHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          IconButton(
-            tooltip: 'Previous day',
-            onPressed: canGoPrevious ? onPrevious : null,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: Icon(
-              Icons.chevron_left,
-              color: canGoPrevious
-                  ? OrangeColors.textSecondary
-                  : OrangeColors.textSecondary.withValues(alpha: 0.4),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Previous day',
+                  onPressed: canGoPrevious ? onPrevious : null,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Icon(
+                    Icons.chevron_left,
+                    color: canGoPrevious
+                        ? OrangeColors.textSecondary
+                        : OrangeColors.textSecondary.withValues(alpha: 0.4),
+                  ),
+                ),
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: OrangeWordFitHeadline(
+                      text: title,
+                      style: OrangeTypography.screenTitle,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next day',
+                  onPressed: canGoNext ? onNext : null,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Icon(
+                    Icons.chevron_right,
+                    color: canGoNext
+                        ? OrangeColors.textSecondary
+                        : OrangeColors.textSecondary.withValues(alpha: 0.4),
+                  ),
+                ),
+              ],
             ),
           ),
-          Flexible(
-            child: Semantics(
-              header: true,
-              child: OrangeWordFitHeadline(
-                text: title,
-                style: OrangeTypography.screenTitle,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'Next day',
-            onPressed: canGoNext ? onNext : null,
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            icon: Icon(
-              Icons.chevron_right,
-              color: canGoNext
-                  ? OrangeColors.textSecondary
-                  : OrangeColors.textSecondary.withValues(alpha: 0.4),
-            ),
-          ),
-          const Spacer(),
           Semantics(
             button: true,
             label: 'Profile',
@@ -584,13 +596,6 @@ class _HeroFigureBlock extends StatelessWidget {
           OrangeHeroNumber(text: figure.primary),
           const SizedBox(height: 4),
           Text(figure.secondary, style: OrangeTypography.heroStatLabel),
-          if (figure.note != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              figure.note!,
-              style: OrangeTypography.heroStatLabel.copyWith(fontSize: 12),
-            ),
-          ],
           if (figure.share != null) ...[
             const SizedBox(height: 9),
             ClipRRect(
@@ -603,6 +608,13 @@ class _HeroFigureBlock extends StatelessWidget {
                   OrangeColors.onAccent,
                 ),
               ),
+            ),
+          ],
+          if (figure.note != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              figure.note!,
+              style: OrangeTypography.heroStatLabel.copyWith(fontSize: 12),
             ),
           ],
         ],
