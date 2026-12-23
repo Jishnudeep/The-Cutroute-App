@@ -88,6 +88,9 @@ async def fetch_routine_names(
     }
 
 
+SESSION_ID_BATCH_SIZE = 100
+
+
 async def filter_counted_completed_sessions(
     supabase_client: AsyncClient,
     user_id: str,
@@ -97,15 +100,25 @@ async def filter_counted_completed_sessions(
     completed_sessions = [s for s in sessions if s.get("status") == "completed"]
     if not completed_sessions:
         return []
-    completed_sets = await fetch_all_rows(
-        lambda: (
-            supabase_client.table("workout_sets_logged")
-            .select("id, session_id, completed")
-            .eq("user_id", user_id)
-            .eq("completed", True)
-            .order("id")
-        )
+    completed_ids = sorted(
+        {str(s["id"]) for s in completed_sessions if s.get("id") is not None}
     )
+    if not completed_ids:
+        return []
+    completed_sets: list[dict[str, Any]] = []
+    for i in range(0, len(completed_ids), SESSION_ID_BATCH_SIZE):
+        batch = completed_ids[i : i + SESSION_ID_BATCH_SIZE]
+        batch_rows = await fetch_all_rows(
+            lambda b=batch: (
+                supabase_client.table("workout_sets_logged")
+                .select("id, session_id, completed")
+                .eq("user_id", user_id)
+                .eq("completed", True)
+                .in_("session_id", b)
+                .order("id")
+            )
+        )
+        completed_sets.extend(batch_rows)
     active_sessions, _ = filter_counted_sessions_and_sets(
         completed_sessions, completed_sets
     )

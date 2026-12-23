@@ -1895,3 +1895,177 @@ async def test_calendar_pages_over_1000_sets_in_month(client, fake_db):
     res = await client.get("/api/workouts/calendar?month=2026-03")
     assert res.status_code == 200
     assert res.json()["dates"] == ["2026-03-01", "2026-03-20"]
+
+
+@pytest.mark.asyncio
+async def test_calendar_sets_query_only_names_requested_month_sessions(client, fake_db, monkeypatch):
+    from backend.tests.fakes import FakeQuery
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    fake_db.table("workout_sessions").insert([
+        {
+            "id": "feb-1",
+            "user_id": "user-a",
+            "start_time": "2026-02-20T10:00:00Z",
+            "end_time": "2026-02-20T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-02-20",
+        },
+        {
+            "id": "mar-counted",
+            "user_id": "user-a",
+            "start_time": "2026-03-05T10:00:00Z",
+            "end_time": "2026-03-05T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-03-05",
+        },
+        {
+            "id": "mar-empty",
+            "user_id": "user-a",
+            "start_time": "2026-03-06T10:00:00Z",
+            "end_time": "2026-03-06T10:05:00Z",
+            "status": "completed",
+            "local_date": "2026-03-06",
+        },
+        {
+            "id": "apr-1",
+            "user_id": "user-a",
+            "start_time": "2026-04-02T10:00:00Z",
+            "end_time": "2026-04-02T11:00:00Z",
+            "status": "completed",
+            "local_date": "2026-04-02",
+        },
+        {
+            "id": "may-active",
+            "user_id": "user-a",
+            "start_time": "2026-05-01T10:00:00Z",
+            "status": "active",
+            "local_date": "2026-05-01",
+        },
+    ])
+    fake_db.table("workout_sets_logged").insert([
+        {
+            "id": "set-feb-1",
+            "user_id": "user-a",
+            "session_id": "feb-1",
+            "exercise_id": "ex-1",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 100.0,
+            "completed": True,
+        },
+        {
+            "id": "set-mar-1",
+            "user_id": "user-a",
+            "session_id": "mar-counted",
+            "exercise_id": "ex-1",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 102.5,
+            "completed": True,
+        },
+        {
+            "id": "set-apr-1",
+            "user_id": "user-a",
+            "session_id": "apr-1",
+            "exercise_id": "ex-1",
+            "exercise_name": "Squat",
+            "set_number": 1,
+            "reps": 5,
+            "weight_kg": 105.0,
+            "completed": True,
+        },
+    ])
+
+    orig_in = FakeQuery.in_
+    set_session_batches: list[list[str]] = []
+
+    def tracking_in(self, col, vals):
+        val_list = list(vals)
+        if self.table_name == "workout_sets_logged" and col == "session_id":
+            set_session_batches.append([str(v) for v in val_list])
+        return orig_in(self, col, val_list)
+
+    monkeypatch.setattr(FakeQuery, "in_", tracking_in)
+    fake_db.select_history.clear()
+
+    res = await client.get("/api/workouts/calendar?month=2026-03")
+    assert res.status_code == 200
+    assert res.json()["dates"] == ["2026-03-05"]
+    assert len(set_session_batches) == 1
+    assert set(set_session_batches[0]) == {"mar-counted", "mar-empty"}
+
+    # Month with no completed sessions issues no sets query.
+    fake_db.select_history.clear()
+    set_session_batches.clear()
+    res_empty = await client.get("/api/workouts/calendar?month=2026-05")
+    assert res_empty.status_code == 200
+    assert res_empty.json()["dates"] == []
+    assert [t for t, _ in fake_db.select_history if t == "workout_sets_logged"] == []
+    assert set_session_batches == []
+
+
+@pytest.mark.asyncio
+async def test_workout_history_batches_250_sessions_in_three_batches(client, fake_db, monkeypatch):
+    from datetime import timedelta
+    from backend.tests.fakes import FakeQuery
+
+    fake_db.table("profiles").insert({"id": "user-a", "timezone": "UTC"})
+    base = datetime(2026, 3, 1, 6, 0, 0, tzinfo=timezone.utc)
+    sessions = []
+    sets = []
+    expected_counted: set[str] = set()
+    all_completed_ids: set[str] = set()
+
+    for i in range(250):
+        sid = f"b-sess-{i:03d}"
+        all_completed_ids.add(sid)
+        day = (i % 28) + 1
+        st = base + timedelta(days=i % 28, minutes=i)
+        sessions.append({
+            "id": sid,
+            "user_id": "user-a",
+            "start_time": st.isoformat(),
+            "end_time": (st + timedelta(minutes=30)).isoformat(),
+            "status": "completed",
+            "local_date": f"2026-03-{day:02d}",
+        })
+        if i % 10 != 0:
+            expected_counted.add(sid)
+            sets.append({
+                "id": f"b-set-{i:03d}",
+                "user_id": "user-a",
+                "session_id": sid,
+                "exercise_id": "ex-1",
+                "exercise_name": "Bench",
+                "set_number": 1,
+                "reps": 8,
+                "weight_kg": 60.0,
+                "completed": True,
+            })
+
+    fake_db.table("workout_sessions").insert(sessions)
+    fake_db.table("workout_sets_logged").insert(sets)
+
+    orig_in = FakeQuery.in_
+    set_session_batches: list[list[str]] = []
+
+    def tracking_in(self, col, vals):
+        val_list = list(vals)
+        if self.table_name == "workout_sets_logged" and col == "session_id":
+            set_session_batches.append([str(v) for v in val_list])
+        return orig_in(self, col, val_list)
+
+    monkeypatch.setattr(FakeQuery, "in_", tracking_in)
+
+    res = await client.get("/api/workouts/history?month=2026-03")
+    assert res.status_code == 200
+    returned_ids = {r["id"] for r in res.json()}
+    assert returned_ids == expected_counted
+    assert len(set_session_batches) == 3
+    assert [len(b) for b in set_session_batches] == [100, 100, 50]
+    flattened = [sid for batch in set_session_batches for sid in batch]
+    assert len(flattened) == 250
+    assert set(flattened) == all_completed_ids
