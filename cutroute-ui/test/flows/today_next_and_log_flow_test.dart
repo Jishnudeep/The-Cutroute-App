@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -647,6 +648,7 @@ void main() {
     testWidgets('recent meal chip opens filled form without saving', (
       tester,
     ) async {
+      final semantics = tester.ensureSemantics();
       final user = FakeUser(
         email: 'a@test.com',
         accessToken: 'tok-a',
@@ -684,6 +686,22 @@ void main() {
       expect(find.byType(MealFormScreen), findsOneWidget);
       expect(backend.mealCreateBodies, isEmpty);
       expect(find.text('Chicken rice bowl'), findsWidgets);
+
+      final dinnerChip = tester.getSemantics(
+        find.byKey(const Key('meal-type-dinner')),
+      );
+      final lunchChip = tester.getSemantics(
+        find.byKey(const Key('meal-type-lunch')),
+      );
+      expect(
+        dinnerChip.getSemanticsData().flagsCollection.isSelected,
+        Tristate.isTrue,
+      );
+      expect(
+        lunchChip.getSemanticsData().flagsCollection.isSelected,
+        Tristate.isFalse,
+      );
+      semantics.dispose();
     });
   });
 
@@ -1249,6 +1267,12 @@ void main() {
       expect(find.text('Push Day A'), findsOneWidget);
       expect(find.text('82.4 kg'), findsOneWidget);
       expect(find.text('4,200 steps'), findsOneWidget);
+      expect(find.text('Running, 20 min'), findsNothing);
+
+      bCardio.failCardioSessionsGet = false;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Running, 20 min'), findsOneWidget);
     });
 
     testWidgets(
