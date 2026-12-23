@@ -107,7 +107,7 @@ void main() {
   testWidgets(
     'opening AI Reviews from Progress pushes AiReviewsHubScreen with no bottom bar and no mock text',
     (tester) async {
-      await pumpReviewsApp(tester, initialRoute: '/dashboard');
+      await pumpReviewsApp(tester, initialRoute: '/today');
 
       await tester.tap(find.text('Progress'));
       await tester.pumpAndSettle();

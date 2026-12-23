@@ -10,8 +10,10 @@ import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
@@ -131,6 +133,7 @@ void main() {
           workoutRepositoryProvider.overrideWithValue(workoutRepo),
           routineRepositoryProvider.overrideWithValue(routineRepo),
           liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),

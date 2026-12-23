@@ -11,7 +11,7 @@ import 'profile_repository.dart';
 /// The three onboarding screens share this count.
 const int onboardingStepCount = 3;
 
-/// "Skip for now": marks onboarding done and goes to Workouts at once.
+/// "Skip for now": marks onboarding done and goes to Today at once.
 /// The save is best effort and never blocks the user.
 void skipOnboarding(BuildContext context, WidgetRef ref) {
   final repo = ref.read(profileRepositoryProvider);
@@ -25,7 +25,7 @@ void skipOnboarding(BuildContext context, WidgetRef ref) {
           },
         ),
   );
-  context.go('/workouts');
+  context.go('/today');
 }
 
 class OnboardingStepHeader extends StatelessWidget {

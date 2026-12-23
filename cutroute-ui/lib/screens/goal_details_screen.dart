@@ -117,7 +117,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
     if (saved.goal == null) {
       if (mounted) {
         setState(() => _saving = false);
-        context.go('/workouts');
+        context.go('/today');
       }
       return;
     }

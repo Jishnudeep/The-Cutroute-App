@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
+import '../test_utils/fake_backend.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/screens/confirm_email_screen.dart';
 import '../test_utils/layout_harness.dart';
@@ -57,9 +59,22 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(repo),
+        tokenStoreProvider.overrideWithValue(
+          InMemoryTokenStore(const Tokens(access: 'tok-a', refresh: 'ref-a')),
+        ),
+        timezoneProvider.overrideWithValue(() async => 'UTC'),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(apiClientProvider).dio.httpClientAdapter = FakeBackend([
+      FakeUser(email: 'a@example.com', accessToken: 'tok-a'),
+    ]);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [authRepositoryProvider.overrideWithValue(repo)],
+      UncontrolledProviderScope(
+        container: container,
         child: MaterialApp.router(routerConfig: router),
       ),
     );

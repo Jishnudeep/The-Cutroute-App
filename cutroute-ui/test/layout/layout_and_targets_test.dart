@@ -9,8 +9,10 @@ import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -268,6 +270,9 @@ void main() {
           overrides: [
             routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -306,6 +311,9 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
           );
           await tester.pumpAndSettle();
@@ -327,6 +335,9 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
           );
           await tester.pumpAndSettle();
@@ -1113,6 +1124,9 @@ void main() {
           overrides: [
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
             routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -1130,6 +1144,7 @@ void main() {
         overrides: [
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
           routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
         ],
       );
       await tester.pumpAndSettle();

@@ -59,7 +59,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       await ref.read(authControllerProvider.notifier).signIn(email, password);
       if (mounted) {
-        context.go('/workouts');
+        context.go('/today');
       }
     } catch (e) {
       debugPrint('Sign in failed: $e');

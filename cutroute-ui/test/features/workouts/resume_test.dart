@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import '../../test_utils/fake_profile_repository.dart';
 
 class MockWorkoutRepository extends Mock implements WorkoutRepository {}
 
@@ -60,6 +62,9 @@ void main() {
           overrides: [
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
             routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         addTearDown(container.dispose);

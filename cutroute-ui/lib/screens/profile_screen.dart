@@ -10,9 +10,11 @@ import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/auth/auth_controller.dart';
 import '../features/cardio/cardio_validation.dart';
+import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/daily_targets_card.dart';
 import '../features/profile/profile_models.dart';
 import '../features/profile/profile_repository.dart';
+import '../features/today/today_providers.dart';
 
 /// Who is signed in, their saved daily targets, a link to edit details, and
 /// the way out. Sign out stays visible and usable in every state.
@@ -136,7 +138,7 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-class _DailyTargetsSection extends StatelessWidget {
+class _DailyTargetsSection extends ConsumerStatefulWidget {
   final Profile profile;
   final ProfilePlanState planState;
   final VoidCallback onRecalculate;
@@ -150,13 +152,77 @@ class _DailyTargetsSection extends StatelessWidget {
   });
 
   @override
+  ConsumerState<_DailyTargetsSection> createState() =>
+      _DailyTargetsSectionState();
+}
+
+class _DailyTargetsSectionState extends ConsumerState<_DailyTargetsSection> {
+  bool _savingCardio = false;
+  bool? _pendingCardioValue;
+  bool? _confirmedCardioValue;
+  String? _cardioError;
+
+  @override
+  void didUpdateWidget(covariant _DailyTargetsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.profile.cardioAddsToBudget !=
+        widget.profile.cardioAddsToBudget) {
+      _confirmedCardioValue = null;
+    }
+  }
+
+  Future<void> _toggleCardioAddsToBudget(bool next) async {
+    if (_savingCardio) return;
+    final container = ProviderScope.containerOf(context, listen: false);
+    setState(() {
+      _savingCardio = true;
+      _pendingCardioValue = next;
+      _cardioError = null;
+    });
+    try {
+      final updated = await container.read(profileRepositoryProvider).update({
+        'cardio_adds_to_budget': next,
+      });
+      container.invalidate(profileProvider);
+      container.invalidate(todaySummaryProvider);
+      container.invalidate(nutritionDayControllerProvider);
+      if (!mounted) return;
+      setState(() {
+        _savingCardio = false;
+        _pendingCardioValue = null;
+        _confirmedCardioValue = updated.cardioAddsToBudget;
+      });
+    } catch (e) {
+      debugPrint('Failed to save cardio_adds_to_budget: ${e.runtimeType}');
+      if (!mounted) return;
+      final message =
+          (e is ApiException &&
+              e.statusCode == 503 &&
+              e.message.trim().isNotEmpty)
+          ? e.message.trim()
+          : userMessageFor(e);
+      setState(() {
+        _savingCardio = false;
+        _pendingCardioValue = null;
+        _cardioError = message;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
+    final planState = widget.planState;
     final missing = profile.missingPlanDetails;
     final canRecalculate = profile.goal != null && missing.isEmpty;
     final stepGoal = profile.stepGoal;
     final stepGoalText = stepGoal != null
         ? '${formatCommaInt(stepGoal)} ${stepGoal == 1 ? 'step' : 'steps'}'
         : 'No step goal';
+    final cardioSwitchValue =
+        _pendingCardioValue ??
+        _confirmedCardioValue ??
+        profile.cardioAddsToBudget;
 
     return KineticCard(
       padding: const EdgeInsets.all(20),
@@ -225,15 +291,40 @@ class _DailyTargetsSection extends StatelessWidget {
                 tooltip: 'Edit step goal',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 color: AppColors.primary,
-                onPressed: onEditStepGoal,
+                onPressed: widget.onEditStepGoal,
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: AppColors.outline.withValues(alpha: 0.35)),
+          const SizedBox(height: 4),
+          SwitchListTile(
+            key: const Key('cardio-budget-switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Add cardio calories to budget',
+              style: AppTypography.titleMedium.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            subtitle: Text(
+              "Calories you log in cardio raise that day's calorie budget",
+              style: AppTypography.bodyMedium.copyWith(
+                color: AppColors.onSurfaceVariant,
+              ),
+            ),
+            value: cardioSwitchValue,
+            onChanged: _savingCardio ? null : _toggleCardioAddsToBudget,
+          ),
+          if (_cardioError != null) ...[
+            const SizedBox(height: 8),
+            ErrorBanner(_cardioError!),
+          ],
           if (planState.error != null) ...[
             const SizedBox(height: 16),
             ErrorBanner(
               userMessageFor(planState.error!),
-              onRetry: planState.canRetry ? onRecalculate : null,
+              onRetry: planState.canRetry ? widget.onRecalculate : null,
             ),
           ],
           if (canRecalculate) ...[
@@ -241,7 +332,7 @@ class _DailyTargetsSection extends StatelessWidget {
             KineticButton(
               text: 'Work out again',
               isLoading: planState.isCalculating,
-              onPressed: onRecalculate,
+              onPressed: widget.onRecalculate,
             ),
           ],
         ],

@@ -109,6 +109,7 @@ void main() {
     await tester.pumpAndSettle();
 
     if (initialRoute != '/workouts') {
+      backend.mealsGetDates.clear();
       container.read(routerProvider).go(initialRoute);
       await tester.pumpAndSettle();
     }

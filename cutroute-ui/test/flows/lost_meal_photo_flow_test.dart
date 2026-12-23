@@ -18,8 +18,8 @@ import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 import 'package:cutroute/screens/welcome_screen.dart';
-import 'package:cutroute/screens/workouts_routines_screen.dart';
 import '../test_utils/fake_backend.dart';
 
 class _LostFakeMealImagePicker implements MealImagePicker {
@@ -357,7 +357,7 @@ void main() {
         lostPhoto: PickedMealImage(_validJpeg()),
       );
 
-      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.byType(MealFormScreen), findsNothing);
       expect(backend.mealEstimateBodies, isEmpty);
       expect(fakePicker.lostImage, isNull);
@@ -375,7 +375,7 @@ void main() {
         lostPhoto: PickedMealImage(_validJpeg()),
       );
 
-      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.byType(MealFormScreen), findsNothing);
       expect(backend.mealEstimateBodies, isEmpty);
       expect(fakePicker.lostImage, isNull);

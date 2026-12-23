@@ -36,7 +36,7 @@ class _AppPurposeScreenState extends ConsumerState<AppPurposeScreen> {
       if (!mounted) return;
       ref.invalidate(profileProvider);
       ref.invalidate(nutritionDayControllerProvider);
-      context.go('/workouts');
+      context.go('/today');
     } catch (e) {
       debugPrint('Onboarding tracking-only save failed: $e');
       if (mounted) setState(() => _error = userMessageFor(e));

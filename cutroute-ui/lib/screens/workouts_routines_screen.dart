@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/confirm_destructive.dart';
@@ -11,11 +12,12 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
-import '../core/widgets/kinetic_profile_avatar.dart';
+import '../features/profile/profile_repository.dart';
 import '../features/routines/routine_editor_controller.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
 import '../features/routines/routine_repository.dart';
+import '../features/today/today_logic.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
 import '../features/workouts/workout_day_picker.dart';
@@ -122,6 +124,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final routinesAsync = ref.watch(routineListControllerProvider);
+    final profileAsync = ref.watch(profileProvider);
+    final initial = profileAvatarInitial(profileAsync.value);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -129,14 +133,56 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
         elevation: 0,
+        titleSpacing: 8,
         title: Row(
           children: [
-            const KineticProfileAvatar(
-              imageUrl:
-                  'https://lh3.googleusercontent.com/aida-public/AB6AXuAzt3VOrq7dd0iH3W7SsewN3YXTeXbTSsrKRDtxFROOoZA_n7Myr5Ch7qlMgF5NNMcWuMl7kf97tUd14BSy7vV-FDjh5l7WRDZT1J_P_RPYwQRBbU_3Yv1OOKuZ9k7u3WvwnXatUZc5O3uT8CDrPnk7rFajRmL57xb4Ac_Zx6_QI7qDf7BMyT5jrd6OsxgcdlGYtaFzpejzXwLYyzHcIruBapZsGebEbD4MFC9mL6o8uWP64K0xgW7qAldw6dnUYVWISGhODvMZfs8',
-              size: 32,
+            Semantics(
+              button: true,
+              label: 'Profile',
+              excludeSemantics: true,
+              child: Tooltip(
+                message: 'Profile',
+                child: InkWell(
+                  onTap: () => context.push('/profile'),
+                  customBorder: const CircleBorder(),
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: Center(
+                      child: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: OrangeColors.card,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: OrangeColors.outline,
+                            width: 1,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: initial != null
+                            ? Text(
+                                initial,
+                                style: OrangeTypography.cardTitle.copyWith(
+                                  fontFamily:
+                                      OrangeTypography.screenTitle.fontFamily,
+                                  fontWeight: FontWeight.w700,
+                                  color: OrangeColors.text,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.person_outline,
+                                size: 20,
+                                color: OrangeColors.textSecondary,
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(
                 'Workouts',

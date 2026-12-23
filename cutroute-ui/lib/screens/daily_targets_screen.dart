@@ -68,7 +68,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
     if (router != null && router.canPop()) {
       router.pop();
     } else if (router != null) {
-      router.go('/workouts');
+      router.go('/today');
     } else {
       Navigator.of(context).maybePop();
     }

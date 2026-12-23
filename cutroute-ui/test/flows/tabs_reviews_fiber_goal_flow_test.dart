@@ -198,7 +198,7 @@ void main() {
               weightTrendOverride: _sampleTrend(),
             ),
           ],
-          initialRoute: '/dashboard',
+          initialRoute: '/today',
         );
 
         final homeNav = tester.widget<BottomNavigationBar>(
@@ -677,6 +677,8 @@ void main() {
 
       // Sign out and sign in as B through the real screens.
       container.read(routerProvider).go('/profile');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Sign out'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
+import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
 import 'package:cutroute/main.dart';
@@ -70,6 +71,8 @@ void main() {
         child: const CutRouteApp(),
       ),
     );
+    await tester.pumpAndSettle();
+    container.read(routerProvider).go('/workouts');
     await tester.pumpAndSettle();
     expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
   }

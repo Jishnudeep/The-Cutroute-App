@@ -100,6 +100,8 @@ class FakeBackend implements HttpClientAdapter {
   /// Profile & calorie plan test hooks.
   bool failProfileGet = false;
   bool failProfileUpdate = false;
+  int failProfileUpdateStatus = 500;
+  String failProfileUpdateDetail = 'boom';
   int? failCalculatePlanStatus;
   String? failCalculatePlanDetail;
   Completer<void>? holdProfileGet;
@@ -616,7 +618,11 @@ class FakeBackend implements HttpClientAdapter {
     profileUpdateBodies.add(body);
     final hold = holdProfileUpdate;
     if (hold != null) await hold.future;
-    if (failProfileUpdate) return _json({'detail': 'boom'}, 500);
+    if (failProfileUpdate) {
+      return _json({
+        'detail': failProfileUpdateDetail,
+      }, failProfileUpdateStatus);
+    }
     for (final entry in body.entries) {
       user.profile[entry.key] = entry.value;
     }

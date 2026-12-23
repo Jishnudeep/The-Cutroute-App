@@ -87,6 +87,9 @@ Future<(ProviderContainer, InMemoryTokenStore)> _pumpApp(
     UncontrolledProviderScope(container: container, child: const CutRouteApp()),
   );
   await tester.pumpAndSettle();
+  container.read(routerProvider).go('/workouts');
+  await tester.pumpAndSettle();
+  backend.workoutHistoryDaysQueries.clear();
   return (container, store);
 }
 
@@ -335,7 +338,7 @@ void main() {
       find.bySemanticsLabel('Tuesday 15 December, workout done'),
     );
     await tester.pump();
-    container.read(routerProvider).go('/dashboard');
+    container.read(routerProvider).go('/today');
     await tester.pumpAndSettle();
 
     hold.complete();

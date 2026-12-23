@@ -13,7 +13,6 @@ import '../../screens/cardio_session_form_screen.dart';
 import '../../screens/cardio_tracking_screen.dart';
 import '../../screens/confirm_email_screen.dart';
 import '../../screens/daily_targets_screen.dart';
-import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
 import '../../screens/lift_detail_screen.dart';
 import '../../screens/meal_form_screen.dart';
@@ -54,7 +53,7 @@ String? computeRedirect(
 
   if (authState == AuthState.signedIn) {
     if (isPublic) {
-      return '/workouts';
+      return '/today';
     }
     return null;
   }
@@ -77,7 +76,6 @@ class _RootAuthGate extends ConsumerWidget {
 
 List<RouteBase> get appRoutes => [
   GoRoute(path: '/', builder: (context, state) => const _RootAuthGate()),
-  GoRoute(path: '/welcome', builder: (context, state) => const WelcomeScreen()),
   GoRoute(path: '/signin', builder: (context, state) => const SignInScreen()),
   GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
   GoRoute(
@@ -107,10 +105,7 @@ List<RouteBase> get appRoutes => [
     ),
   ),
   GoRoute(path: '/today', builder: (context, state) => const TodayScreen()),
-  GoRoute(
-    path: '/dashboard',
-    builder: (context, state) => const DashboardScreen(),
-  ),
+  GoRoute(path: '/dashboard', redirect: (context, state) => '/today'),
   GoRoute(
     path: '/workouts',
     builder: (context, state) => const WorkoutsRoutinesScreen(),

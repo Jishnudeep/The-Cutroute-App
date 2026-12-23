@@ -133,6 +133,9 @@ void main() {
           overrides: [
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
             routineRepositoryProvider.overrideWithValue(routineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();

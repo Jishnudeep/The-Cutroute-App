@@ -129,7 +129,9 @@ class LostMealPhotoRecovery {
 
     final router = _ref.read(routerProvider);
     final currentPath = router.routerDelegate.currentConfiguration.uri.path;
-    if (currentPath != '/workouts' && currentPath != '/') {
+    if (currentPath != '/today' &&
+        currentPath != '/workouts' &&
+        currentPath != '/') {
       return;
     }
 

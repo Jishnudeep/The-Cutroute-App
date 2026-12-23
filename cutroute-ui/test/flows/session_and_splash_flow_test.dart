@@ -14,7 +14,7 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/sign_in_screen.dart';
-import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 
 class _PendingRestoreAuthRepo implements AuthRepository {
   final Completer<RestoreResult> restoreCompleter;
@@ -122,7 +122,7 @@ void main() {
         completer.complete(RestoreResult.unreachable);
         await tester.pumpAndSettle();
 
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
         expect(find.text('Get Started'), findsNothing);
       },
     );
@@ -190,6 +190,53 @@ void main() {
               },
             );
           }
+          if (!return401All && options.path != '/api/auth/refresh') {
+            final body = switch (options.path) {
+              '/api/meals/summary' => {
+                'date': '2026-12-23',
+                'targets': null,
+                'consumed': {
+                  'calories': 0,
+                  'protein_g': 0,
+                  'carbs_g': 0,
+                  'fat_g': 0,
+                  'fiber_g': 0,
+                },
+                'cardio_adds_to_budget': false,
+                'cardio_kcal': 0,
+              },
+              '/api/weight/latest' => {'data': null},
+              '/api/weight/trend' => {
+                'points': [],
+                'trend_kg': null,
+                'latest_weight_kg': null,
+                'latest_date': null,
+                'stale': false,
+                'average_7d_kg': null,
+                'weekly_rate_kg': null,
+                'changes': [],
+                'target_weight_kg': null,
+                'to_target_kg': null,
+                'target_reached': false,
+                'pace': null,
+                'projection': {
+                  'date': null,
+                  'reason': 'no_weigh_ins',
+                  'weigh_ins_needed': 2,
+                  'days_needed': 7,
+                },
+              },
+              '/api/workouts/recovery' => {'muscles': []},
+              _ => {'data': []},
+            };
+            return ResponseBody.fromString(
+              jsonEncode(body),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
           return ResponseBody.fromString(
             jsonEncode({'detail': 'Unauthorized'}),
             401,
@@ -200,7 +247,7 @@ void main() {
         });
 
         await tester.pumpAndSettle();
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
         expect(container.read(authControllerProvider), AuthState.signedIn);
 
         // Now every endpoint including /api/auth/refresh returns 401.

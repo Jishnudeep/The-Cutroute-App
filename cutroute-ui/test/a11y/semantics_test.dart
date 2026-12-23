@@ -19,6 +19,7 @@ import 'package:cutroute/features/cardio/cardio_repository.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
@@ -49,7 +50,6 @@ import 'package:cutroute/screens/sign_up_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import 'package:cutroute/screens/your_details_screen.dart';
-import '../test_utils/fake_profile_repository.dart';
 import '../test_utils/layout_harness.dart';
 
 class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
@@ -401,6 +401,7 @@ void main() {
       final overrides = [
         workoutRepositoryProvider.overrideWithValue(workoutRepo),
         routineRepositoryProvider.overrideWithValue(routineRepo),
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
       ];
       final screens = <String, Widget>{
         'WorkoutsRoutinesScreen': const WorkoutsRoutinesScreen(),

@@ -3,6 +3,7 @@ import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/theme/theme.dart';
 import 'package:cutroute/core/widgets/kinetic_bottom_nav.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../test_utils/fake_profile_repository.dart';
 import '../../test_utils/wcag_contrast.dart';
 
 class _MockRoutineRepository extends Mock implements RoutineRepository {}
@@ -356,6 +358,9 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
             child: MaterialApp(
               theme: AppTheme.darkTheme,

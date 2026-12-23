@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import '../test_utils/fake_profile_repository.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
 
@@ -30,6 +32,7 @@ void main() {
         overrides: [
           routineRepositoryProvider.overrideWithValue(mockRepo),
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
         ],
         child: const MaterialApp(home: WorkoutsRoutinesScreen()),
       );
