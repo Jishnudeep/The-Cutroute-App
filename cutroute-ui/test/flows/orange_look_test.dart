@@ -4,6 +4,7 @@ import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
+import 'package:cutroute/core/widgets/kinetic_button.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
@@ -361,6 +362,187 @@ List<String> findOrangeLookViolations(WidgetTester tester) {
   }
 
   return violations;
+}
+
+/// Returns human-readable labels for all filled orange buttons visible in the
+/// active (current) modal route: any primary [KineticButton] or any
+/// [FilledButton] whose rendered fill matches [OrangeColors.accent].
+List<String> findFilledOrangeButtons(WidgetTester tester) {
+  final accentRgb = OrangeColors.accent.toARGB32() & 0x00FFFFFF;
+  final found = <String>[];
+
+  String labelFor(Element element) {
+    final texts = <String>[];
+    void visit(Element e) {
+      final w = e.widget;
+      if (w is Text && w.data != null && w.data!.trim().isNotEmpty) {
+        texts.add(w.data!.trim());
+      }
+      e.visitChildren(visit);
+    }
+
+    visit(element);
+    return texts.isEmpty ? '<no label>' : texts.join(' ');
+  }
+
+  for (final element in tester.allElements) {
+    final route = ModalRoute.of(element);
+    if (route != null && !route.isCurrent) continue;
+
+    final widget = element.widget;
+    if (widget is KineticButton &&
+        widget.variant == KineticButtonVariant.primary) {
+      found.add('KineticButton("${widget.text}")');
+    } else if (widget is FilledButton) {
+      final states = widget.onPressed == null
+          ? const <WidgetState>{WidgetState.disabled}
+          : const <WidgetState>{};
+      final theme = Theme.of(element);
+      final bg =
+          widget.style?.backgroundColor?.resolve(states) ??
+          theme.filledButtonTheme.style?.backgroundColor?.resolve(states) ??
+          (widget.onPressed == null ? null : theme.colorScheme.primary);
+      Color? renderedBg;
+      void findMaterial(Element e) {
+        if (renderedBg != null) return;
+        final w = e.widget;
+        if (w is Material && w.color != null) {
+          renderedBg = w.color;
+          return;
+        }
+        e.visitChildren(findMaterial);
+      }
+
+      findMaterial(element);
+      final effective = renderedBg ?? bg;
+      if (effective != null &&
+          effective.a > 0 &&
+          (effective.toARGB32() & 0x00FFFFFF) == accentRgb) {
+        found.add('FilledButton("${labelFor(element)}")');
+      }
+    }
+  }
+
+  return found;
+}
+
+/// Returns human-readable violations for any error color ([OrangeColors.error]
+/// or [AppColors.errorContainer]) anywhere in the widget tree.
+List<String> findErrorColorUsages(WidgetTester tester) {
+  final errorRgb = OrangeColors.error.toARGB32() & 0x00FFFFFF;
+  final errorContainerRgb = AppColors.errorContainer.toARGB32() & 0x00FFFFFF;
+  final found = <String>[];
+
+  void checkColor(String where, Color? color) {
+    if (color == null || color.a == 0) return;
+    final rgb = color.toARGB32() & 0x00FFFFFF;
+    if (rgb == errorRgb || rgb == errorContainerRgb) {
+      found.add(
+        '$where: 0x${color.toARGB32().toRadixString(16).toUpperCase()}',
+      );
+    }
+  }
+
+  void checkStyle(String where, TextStyle? style) {
+    if (style == null) return;
+    checkColor('$where.color', style.color);
+    checkColor('$where.backgroundColor', style.backgroundColor);
+  }
+
+  void checkSpan(String where, InlineSpan? span) {
+    if (span == null) return;
+    checkStyle(where, span.style);
+    if (span is TextSpan && span.children != null) {
+      for (final child in span.children!) {
+        checkSpan(where, child);
+      }
+    }
+  }
+
+  void checkBorder(String where, BoxBorder? border) {
+    if (border == null) return;
+    checkColor('$where.top', border.top.color);
+    checkColor('$where.bottom', border.bottom.color);
+    if (border is Border) {
+      checkColor('$where.left', border.left.color);
+      checkColor('$where.right', border.right.color);
+    }
+  }
+
+  void checkShape(String where, ShapeBorder? shape) {
+    if (shape is OutlinedBorder && shape.side.style != BorderStyle.none) {
+      checkColor('$where.side', shape.side.color);
+    }
+  }
+
+  for (final element in tester.allElements) {
+    final w = element.widget;
+    final where = w.runtimeType.toString();
+
+    if (w is Text) {
+      final label = w.data != null ? '("${w.data}")' : '';
+      checkStyle('$where$label', w.style);
+      checkSpan('$where$label', w.textSpan);
+    } else if (w is RichText) {
+      final plain = w.text.toPlainText();
+      final short = plain.length > 32 ? '${plain.substring(0, 32)}...' : plain;
+      checkSpan('$where("$short")', w.text);
+    } else if (w is Icon) {
+      checkColor(where, w.color);
+    } else if (w is Container && w.decoration is BoxDecoration) {
+      final d = w.decoration! as BoxDecoration;
+      checkColor(where, d.color);
+      checkBorder(where, d.border);
+    } else if (w is DecoratedBox && w.decoration is BoxDecoration) {
+      final d = w.decoration as BoxDecoration;
+      checkColor(where, d.color);
+      checkBorder(where, d.border);
+    } else if (w is Material) {
+      checkColor(where, w.color);
+      checkShape(where, w.shape);
+    } else if (w is ColoredBox) {
+      checkColor(where, w.color);
+    } else if (w is Divider) {
+      checkColor(where, w.color);
+    } else if (w is CircleAvatar) {
+      checkColor(where, w.backgroundColor);
+      checkColor(where, w.foregroundColor);
+    } else if (w is LinearProgressIndicator) {
+      checkColor(where, w.color);
+      checkColor(where, w.backgroundColor);
+      if (w.valueColor is AlwaysStoppedAnimation<Color?>) {
+        checkColor(
+          where,
+          (w.valueColor! as AlwaysStoppedAnimation<Color?>).value,
+        );
+      }
+    } else if (w is CircularProgressIndicator) {
+      checkColor(where, w.color);
+      checkColor(where, w.backgroundColor);
+      if (w.valueColor is AlwaysStoppedAnimation<Color?>) {
+        checkColor(
+          where,
+          (w.valueColor! as AlwaysStoppedAnimation<Color?>).value,
+        );
+      }
+    } else if (w is ButtonStyleButton) {
+      const states = <WidgetState>{};
+      checkColor(
+        '$where.backgroundColor',
+        w.style?.backgroundColor?.resolve(states),
+      );
+      checkColor(
+        '$where.foregroundColor',
+        w.style?.foregroundColor?.resolve(states),
+      );
+      final side = w.style?.side?.resolve(states);
+      if (side != null && side.style != BorderStyle.none) {
+        checkColor('$where.side', side.color);
+      }
+    }
+  }
+
+  return found;
 }
 
 class _OrangeLookCase {
@@ -1094,6 +1276,15 @@ void main() {
               '${c.name} had old palette or Manrope violations:\n'
               '${violations.join('\n')}',
         );
+
+        final filledButtons = findFilledOrangeButtons(tester);
+        expect(
+          filledButtons.length,
+          lessThanOrEqualTo(1),
+          reason:
+              '${c.name} showed more than one filled orange button:\n'
+              '${filledButtons.join('\n')}',
+        );
       });
     }
   });
@@ -1283,6 +1474,130 @@ void main() {
         );
         expect((box.decoration! as BoxDecoration).color, OrangeColors.card);
         expect(findOrangeLookViolations(tester), isEmpty);
+      },
+    );
+  });
+
+  group('Batch 2 orange look specifics', () {
+    testWidgets(
+      'Meal form shows a check mark only on the selected meal type chip',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: mealFormOverrides(),
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: MealFormScreen(
+                args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // fixedNow is 12:30, so lunch is initially selected.
+        for (final type in MealType.values) {
+          final chip = find.byKey(Key('meal-type-${type.wire}'));
+          final check = find.descendant(
+            of: chip,
+            matching: find.byIcon(Icons.check),
+          );
+          expect(
+            check,
+            type == MealType.lunch ? findsOneWidget : findsNothing,
+            reason:
+                'Initially only lunch should show a check (checking ${type.wire})',
+          );
+        }
+
+        // Selecting breakfast moves the check mark there only.
+        final breakfastChip = find.byKey(const Key('meal-type-breakfast'));
+        await tester.ensureVisible(breakfastChip);
+        await tester.tap(breakfastChip);
+        await tester.pumpAndSettle();
+
+        for (final type in MealType.values) {
+          final chip = find.byKey(Key('meal-type-${type.wire}'));
+          final check = find.descendant(
+            of: chip,
+            matching: find.byIcon(Icons.check),
+          );
+          expect(
+            check,
+            type == MealType.breakfast ? findsOneWidget : findsNothing,
+            reason:
+                'After tapping breakfast only breakfast should show a check (checking ${type.wire})',
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'Workout feedback with sets logged shows no error color anywhere',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepo()),
+            ],
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: WorkoutFeedbackScreen(finishResult: sampleFinishResult),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final errorColors = findErrorColorUsages(tester);
+        expect(
+          errorColors,
+          isEmpty,
+          reason:
+              'WorkoutFeedbackScreen with sets logged must not use error color:\n'
+              '${errorColors.join('\n')}',
+        );
+      },
+    );
+
+    testWidgets(
+      'Workout feedback with no sets uses red destructive style on Discard workout',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              workoutRepositoryProvider.overrideWithValue(_MockWorkoutRepo()),
+            ],
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: WorkoutFeedbackScreen(finishResult: zeroSetsFinishResult),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final discardFinder = find.widgetWithText(
+          ElevatedButton,
+          'Discard workout',
+        );
+        expect(discardFinder, findsOneWidget);
+
+        final button = tester.widget<ElevatedButton>(discardFinder);
+        const states = <WidgetState>{};
+        expect(
+          button.style?.backgroundColor?.resolve(states),
+          AppColors.errorContainer,
+        );
+        expect(
+          button.style?.foregroundColor?.resolve(states),
+          OrangeColors.error,
+        );
+
+        final material = tester.widget<Material>(
+          find
+              .descendant(of: discardFinder, matching: find.byType(Material))
+              .first,
+        );
+        expect(material.color, AppColors.errorContainer);
       },
     );
   });
