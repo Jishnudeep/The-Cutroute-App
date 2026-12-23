@@ -530,7 +530,7 @@ void main() {
   });
 
   group('Weight sheet day helpers', () {
-    test('shouldUpdateProfileWeight checks both directions', () {
+    test('shouldUpdateProfileWeight checks date and latest fetch failure', () {
       final newer = WeightLogEntry(
         id: 'w-new',
         weightKg: 82.4,
@@ -541,18 +541,19 @@ void main() {
       expect(
         shouldUpdateProfileWeight(
           savedDay: yesterday,
+          today: today,
           latest: newer,
-          trend: null,
         ),
         isFalse,
       );
       expect(
-        shouldUpdateProfileWeight(savedDay: today, latest: newer, trend: null),
+        shouldUpdateProfileWeight(savedDay: today, today: today, latest: newer),
         isTrue,
       );
       expect(
         shouldUpdateProfileWeight(
           savedDay: yesterday,
+          today: today,
           latest: WeightLogEntry(
             id: 'w-old',
             weightKg: 83.0,
@@ -560,15 +561,32 @@ void main() {
             createdAt: DateTime(2026, 12, 12, 7, 0),
             updatedAt: DateTime(2026, 12, 12, 7, 0),
           ),
-          trend: null,
         ),
         isTrue,
       );
       expect(
         shouldUpdateProfileWeight(
           savedDay: yesterday,
+          today: today,
           latest: null,
-          trend: null,
+        ),
+        isTrue,
+      );
+      expect(
+        shouldUpdateProfileWeight(
+          savedDay: yesterday,
+          today: today,
+          latest: null,
+          latestFetchFailed: true,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldUpdateProfileWeight(
+          savedDay: today,
+          today: today,
+          latest: null,
+          latestFetchFailed: true,
         ),
         isTrue,
       );

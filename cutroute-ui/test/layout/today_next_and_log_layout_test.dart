@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -259,4 +260,301 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    '12-hour times at 1x align all logged row icons on one left edge',
+    (tester) async {
+      await _loadSdkFonts();
+      final today = DateTime(2026, 12, 15, 19, 0);
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: {
+          'name': 'Jishnu',
+          'daily_calorie_target': 2100,
+          'daily_protein_target_g': 180,
+          'onboarding_completed': true,
+        },
+        weightLogs: [
+          {
+            'id': 'w1',
+            'user_id': 'a@test.com',
+            'weight_kg': 82.4,
+            'date': '2026-12-15',
+            'created_at': '2026-12-15T08:05:00',
+            'updated_at': '2026-12-15T08:05:00',
+          },
+        ],
+        meals: [
+          {
+            'id': 'm1',
+            'user_id': 'a@test.com',
+            'name': 'Chicken rice bowl',
+            'calories': 620,
+            'protein_g': 48.0,
+            'carbs_g': 65.0,
+            'fat_g': 16.0,
+            'meal_type': 'lunch',
+            'date': '2026-12-15',
+            'source': 'manual',
+            'logged_at': '2026-12-15T12:40:00',
+            'created_at': '2026-12-15T12:40:00',
+            'updated_at': '2026-12-15T12:40:00',
+          },
+        ],
+        workoutSessions: [
+          {
+            'id': 'ws1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-15T18:00:00',
+            'end_time': '2026-12-15T18:45:00',
+            'status': 'completed',
+            'local_date': '2026-12-15',
+            'duration_minutes': 45,
+          },
+        ],
+        cardioSessions: [
+          {
+            'id': 'c1',
+            'user_id': 'a@test.com',
+            'activity_type': 'running',
+            'duration_minutes': 30,
+            'date': '2026-12-15',
+            'created_at': '2026-12-16T09:00:00',
+            'updated_at': '2026-12-16T09:00:00',
+          },
+        ],
+      );
+
+      final backend = FakeBackend([user])..serverTodayOverride = today;
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final store = InMemoryTokenStore(
+        const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          timezoneProvider.overrideWithValue(() async => 'UTC'),
+          todayClockProvider.overrideWithValue(() => today),
+          nutritionClockProvider.overrideWithValue(() => today),
+          cardioClockProvider.overrideWithValue(() => today),
+          weightClockProvider.overrideWithValue(() => today),
+          workoutsClockProvider.overrideWithValue(() => today),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(apiClientProvider).dio.httpClientAdapter = backend;
+
+      final router = container.read(routerProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(390, 1400),
+              textScaler: TextScaler.linear(1.0),
+              alwaysUse24HourFormat: false,
+            ),
+            child: MaterialApp.router(
+              theme: AppTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      router.go('/today');
+      await tester.pumpAndSettle();
+
+      final list = find.byType(ListView).first;
+      final iconXs = [
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: list,
+                matching: find.byIcon(Icons.monitor_weight_outlined),
+              ),
+            )
+            .dx,
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: list,
+                matching: find.byIcon(Icons.restaurant_outlined),
+              ),
+            )
+            .dx,
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: list,
+                matching: find.byIcon(Icons.fitness_center),
+              ),
+            )
+            .dx,
+        tester
+            .getTopLeft(
+              find.descendant(
+                of: list,
+                matching: find.byIcon(Icons.directions_run),
+              ),
+            )
+            .dx,
+      ];
+      for (final x in iconXs.skip(1)) {
+        expect(x, iconXs.first);
+      }
+    },
+  );
+
+  testWidgets(
+    'at 360 wide and 2x with real Roboto, Review my day is one line and logged title is at least 220 px wide',
+    (tester) async {
+      await _loadSdkFonts();
+      final today = DateTime(2026, 12, 15, 19, 0);
+      final user = FakeUser(
+        email: 'a@test.com',
+        accessToken: 'tok-a',
+        profile: {
+          'name': 'Jishnu',
+          'step_goal': 10000,
+          'daily_calorie_target': 2100,
+          'daily_protein_target_g': 180,
+          'onboarding_completed': true,
+        },
+        routines: [
+          {
+            'id': 'r1',
+            'name': 'Push Day A',
+            'exercises': [
+              {
+                'id': 're1',
+                'exercise_id': 'ex-bench',
+                'name': 'Bench Press',
+                'muscle_group': 'chest',
+                'sort_order': 0,
+                'target_sets': 3,
+                'target_reps_min': 8,
+                'target_reps_max': 12,
+              },
+            ],
+          },
+        ],
+        meals: [
+          {
+            'id': 'm1',
+            'user_id': 'a@test.com',
+            'name': 'Chicken rice bowl with roasted vegetables',
+            'calories': 620,
+            'protein_g': 48.0,
+            'carbs_g': 65.0,
+            'fat_g': 16.0,
+            'meal_type': 'lunch',
+            'date': '2026-12-15',
+            'source': 'manual',
+            'logged_at': '2026-12-15T12:40:00',
+            'created_at': '2026-12-15T12:40:00',
+            'updated_at': '2026-12-15T12:40:00',
+          },
+        ],
+      );
+
+      final backend = FakeBackend([user])..serverTodayOverride = today;
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final store = InMemoryTokenStore(
+        const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+      );
+      final container = ProviderContainer(
+        overrides: [
+          tokenStoreProvider.overrideWithValue(store),
+          timezoneProvider.overrideWithValue(() async => 'UTC'),
+          todayClockProvider.overrideWithValue(() => today),
+          nutritionClockProvider.overrideWithValue(() => today),
+          cardioClockProvider.overrideWithValue(() => today),
+          weightClockProvider.overrideWithValue(() => today),
+          workoutsClockProvider.overrideWithValue(() => today),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(apiClientProvider).dio.httpClientAdapter = backend;
+
+      final router = container.read(routerProvider);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 640),
+              textScaler: TextScaler.linear(2.0),
+              alwaysUse24HourFormat: false,
+            ),
+            child: MaterialApp.router(
+              theme: AppTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        ),
+      );
+      router.go('/today');
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Review my day'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      final reviewParagraph = tester.renderObject<RenderParagraph>(
+        find.text('Review my day'),
+      );
+      final reviewBoxes = reviewParagraph.getBoxesForSelection(
+        const TextSelection(
+          baseOffset: 0,
+          extentOffset: 'Review my day'.length,
+        ),
+      );
+      final reviewLines = {for (final b in reviewBoxes) b.top.round()};
+      expect(reviewLines.length, 1);
+      final reviewBtnFinder = find.widgetWithText(FilledButton, 'Review');
+      expect(
+        tester.getTopLeft(reviewBtnFinder).dy,
+        greaterThanOrEqualTo(
+          tester.getBottomLeft(find.text('Review my day')).dy,
+        ),
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('Lunch, 620 kcal'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+
+      final titleBox = tester.renderObject<RenderBox>(
+        find.text('Lunch, 620 kcal'),
+      );
+      expect(titleBox.constraints.maxWidth, greaterThanOrEqualTo(220.0));
+      expect(
+        tester.getBottomLeft(find.text('12:40 PM')).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.text('Lunch, 620 kcal')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.byIcon(Icons.restaurant_outlined)).dx,
+        lessThan(tester.getTopLeft(find.text('Lunch, 620 kcal')).dx),
+      );
+      expectNoOverflow(tester);
+    },
+  );
 }

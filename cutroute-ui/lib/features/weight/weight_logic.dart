@@ -141,18 +141,19 @@ double? resolveWeightSheetPrefill({
 }
 
 /// Only updates `profile.weight_kg` when no newer weigh-in exists than
-/// [savedDay].
+/// [savedDay]. When fetching the latest weigh-in fails ([latestFetchFailed]),
+/// update for today and keep the current profile weight for a past day.
 bool shouldUpdateProfileWeight({
   required DateTime savedDay,
+  required DateTime today,
   required WeightLogEntry? latest,
-  required WeightTrend? trend,
+  bool latestFetchFailed = false,
 }) {
   final target = stripTime(savedDay);
-  if (latest != null && stripTime(latest.date).isAfter(target)) {
-    return false;
+  if (latestFetchFailed) {
+    return target == stripTime(today);
   }
-  if (trend?.latestDate != null &&
-      stripTime(trend!.latestDate!).isAfter(target)) {
+  if (latest != null && stripTime(latest.date).isAfter(target)) {
     return false;
   }
   return true;

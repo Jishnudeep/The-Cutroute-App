@@ -22,11 +22,13 @@ import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import 'package:cutroute/screens/log_weight_sheet.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/past_workout_screen.dart';
 import 'package:cutroute/screens/progress_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
+import 'package:cutroute/screens/steps_sheet.dart';
 import 'package:cutroute/screens/today_screen.dart';
 import '../test_utils/fake_backend.dart';
 
@@ -410,6 +412,202 @@ void main() {
       expect(backend.workoutStartCallCount, 1);
       expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
     });
+
+    testWidgets(
+      'last completed workout 40 days ago shows the routine after it',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [
+            _routine(id: 'r1', name: 'Push Day A'),
+            _routine(id: 'r2', name: 'Pull Day B'),
+          ],
+          workoutSessions: [
+            {
+              'id': 'ws-old',
+              'routine_id': 'r1',
+              'routine_name': 'Push Day A',
+              'start_time': '2026-11-05T09:00:00',
+              'end_time': '2026-11-05T09:50:00',
+              'status': 'completed',
+              'local_date': '2026-11-05',
+              'duration_minutes': 50,
+              'sets': [
+                {
+                  'id': 's1',
+                  'exercise_id': 'ex-bench',
+                  'exercise_name': 'Bench Press',
+                  'set_number': 1,
+                  'reps': 8,
+                  'weight_kg': 80.0,
+                  'completed': true,
+                },
+              ],
+            },
+          ],
+        );
+        final backend = FakeBackend([user]);
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+          size: const Size(390, 1200),
+        );
+
+        expect(find.text('Pull Day B'), findsOneWidget);
+        expect(find.text('Push Day A'), findsNothing);
+        expect(backend.workoutHistoryDaysQueries, contains(365));
+      },
+    );
+
+    testWidgets(
+      'calling Resume onPressed twice in one frame pushes only one workout screen',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'start_time': '2026-12-15T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-15',
+            'sets': [
+              {
+                'client_id': 'c1',
+                'exercise_id': 'ex-bench',
+                'set_number': 1,
+                'reps': 8,
+                'weight_kg': 80.0,
+              },
+            ],
+          },
+        );
+        await _pumpApp(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+          size: const Size(390, 1200),
+        );
+
+        final resumeBtn = tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Resume'),
+        );
+        resumeBtn.onPressed!();
+        resumeBtn.onPressed!();
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+
+        Navigator.of(tester.element(find.byType(ActiveWorkoutScreen))).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveWorkoutScreen), findsNothing);
+        expect(find.byType(TodayScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'first loading weigh-in, workout, and steps shows skeleton rows in Next',
+      (tester) async {
+        final weightGate = Completer<void>();
+        final workoutGate = Completer<void>();
+        final stepsGate = Completer<void>();
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+        );
+        final backend = FakeBackend([user])
+          ..holdWeightHistory = weightGate
+          ..holdWorkoutHistory = workoutGate
+          ..holdStepsGet = stepsGate;
+
+        tester.view.physicalSize = const Size(390, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        DateTime clock() => DateTime(2026, 12, 15, 14, 0);
+        backend.serverTodayOverride = clock();
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+            reviewConsentStoreProvider.overrideWithValue(
+              InMemoryConsentStore(accepted: true),
+            ),
+            photoConsentStoreProvider.overrideWithValue(
+              InMemoryPhotoConsentStore(accepted: true),
+            ),
+            mealPhotoDraftStoreProvider.overrideWithValue(
+              InMemoryMealPhotoDraftStore(),
+            ),
+            todayClockProvider.overrideWithValue(clock),
+            nutritionClockProvider.overrideWithValue(clock),
+            cardioClockProvider.overrideWithValue(clock),
+            weightClockProvider.overrideWithValue(clock),
+            workoutsClockProvider.overrideWithValue(clock),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(apiClientProvider).dio.httpClientAdapter = backend;
+        final router = container.read(routerProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go('/today');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(
+          find.byKey(const Key('today-next-weigh-skeleton')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('today-next-workout-skeleton')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('today-next-steps-skeleton')),
+          findsOneWidget,
+        );
+
+        weightGate.complete();
+        workoutGate.complete();
+        stepsGate.complete();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('today-next-weigh-skeleton')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('today-next-workout-skeleton')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('today-next-steps-skeleton')),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('today-next-weigh')), findsOneWidget);
+        expect(find.byKey(const Key('today-next-workout')), findsOneWidget);
+        expect(find.byKey(const Key('today-next-steps')), findsOneWidget);
+      },
+    );
   });
 
   group('Meal slot, presets and recent chips', () {
@@ -650,6 +848,183 @@ void main() {
         await tester.pumpAndSettle();
         expect(backend.weightLogBodies.last['date'], '2026-12-14');
         expect(backend.profileUpdateBodies.last['weight_kg'], 82.9);
+      },
+    );
+
+    testWidgets(
+      'past day weigh-in with latest request failing does not update profile weight',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(weightKg: 82.4),
+          weightLogs: [
+            {
+              'id': 'w-yest',
+              'user_id': 'a@test.com',
+              'weight_kg': 82.9,
+              'date': '2026-12-14',
+              'created_at': '2026-12-14T07:10:00',
+              'updated_at': '2026-12-14T07:10:00',
+            },
+          ],
+        );
+        final backend = FakeBackend([user])
+          ..failWeightLatest = true
+          ..failWeightTrend = true;
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+          size: const Size(390, 1200),
+        );
+
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('82.9 kg'));
+        await tester.pumpAndSettle();
+        final latestCallsBefore = backend.weightLatestCallCount;
+        await tester.tap(find.byKey(const Key('log-weight-save-button')));
+        await tester.pumpAndSettle();
+
+        expect(backend.weightLogBodies.last['date'], '2026-12-14');
+        expect(backend.weightLatestCallCount, greaterThan(latestCallsBefore));
+        expect(backend.profileUpdateBodies, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'today weigh-in with latest request failing still updates profile weight',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(weightKg: 83.0),
+          weightLogs: [
+            {
+              'id': 'w-today',
+              'user_id': 'a@test.com',
+              'weight_kg': 82.4,
+              'date': '2026-12-15',
+              'created_at': '2026-12-15T07:10:00',
+              'updated_at': '2026-12-15T07:10:00',
+            },
+          ],
+        );
+        final backend = FakeBackend([user])
+          ..failWeightLatest = true
+          ..failWeightTrend = true;
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+          size: const Size(390, 1200),
+        );
+
+        await tester.tap(find.text('82.4 kg'));
+        await tester.pumpAndSettle();
+        final latestCallsBefore = backend.weightLatestCallCount;
+        await tester.tap(find.byKey(const Key('log-weight-save-button')));
+        await tester.pumpAndSettle();
+
+        expect(backend.weightLogBodies.last['date'], '2026-12-15');
+        expect(backend.weightLatestCallCount, greaterThan(latestCallsBefore));
+        expect(backend.profileUpdateBodies.last['weight_kg'], 82.4);
+      },
+    );
+
+    testWidgets(
+      'weigh-in opened for today via Next Log or logged row saves to new day after midnight',
+      (tester) async {
+        var now = DateTime(2026, 12, 15, 23, 59);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(weightKg: 82.4),
+        );
+        final backend = FakeBackend([user]);
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => now,
+          size: const Size(390, 1200),
+        );
+
+        // Open via Next "Log" button before midnight, save after midnight.
+        final weighRow = find.byKey(const Key('today-next-weigh'));
+        await tester.tap(
+          find.descendant(of: weighRow, matching: find.text('Log')),
+        );
+        await tester.pumpAndSettle();
+        now = DateTime(2026, 12, 16, 0, 1);
+        backend.serverTodayOverride = now;
+        await tester.tap(find.byKey(const Key('log-weight-save-button')));
+        await tester.pumpAndSettle();
+        expect(backend.weightLogBodies.last['date'], '2026-12-16');
+
+        // Open via today's logged row before midnight, save after midnight.
+        now = DateTime(2026, 12, 16, 23, 59);
+        backend.serverTodayOverride = now;
+        await tester.pumpAndSettle();
+        final todayRow = find.text('82.4 kg');
+        // Refresh SelectedTodayDateNotifier to 2026-12-16 so logged row is today's row.
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(TodayScreen)),
+        );
+        container.read(selectedTodayDateProvider.notifier).syncWithClock();
+        await tester.pumpAndSettle();
+        await tester.tap(todayRow);
+        await tester.pumpAndSettle();
+        now = DateTime(2026, 12, 17, 0, 1);
+        backend.serverTodayOverride = now;
+        await tester.tap(find.byKey(const Key('log-weight-save-button')));
+        await tester.pumpAndSettle();
+        expect(backend.weightLogBodies.last['date'], '2026-12-17');
+      },
+    );
+
+    testWidgets(
+      'calling weigh-in Log and steps Add onPressed twice in one frame opens only one sheet each',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(weightKg: 82.4),
+        );
+        await _pumpApp(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 15, 14, 0),
+          size: const Size(390, 1200),
+        );
+
+        final weighBtn = tester.widget<OutlinedButton>(
+          find.descendant(
+            of: find.byKey(const Key('today-next-weigh')),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        weighBtn.onPressed!();
+        weighBtn.onPressed!();
+        await tester.pumpAndSettle();
+        expect(find.byType(LogWeightSheet), findsOneWidget);
+        Navigator.of(tester.element(find.byType(LogWeightSheet))).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(LogWeightSheet), findsNothing);
+
+        final stepsBtn = tester.widget<OutlinedButton>(
+          find.descendant(
+            of: find.byKey(const Key('today-next-steps')),
+            matching: find.byType(OutlinedButton),
+          ),
+        );
+        stepsBtn.onPressed!();
+        stepsBtn.onPressed!();
+        await tester.pumpAndSettle();
+        expect(find.byType(StepsSheet), findsOneWidget);
+        Navigator.of(tester.element(find.byType(StepsSheet))).pop();
+        await tester.pumpAndSettle();
+        expect(find.byType(StepsSheet), findsNothing);
       },
     );
   });

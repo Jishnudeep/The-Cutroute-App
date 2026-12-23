@@ -52,7 +52,6 @@ void resetUserScopedProviders(Ref ref) {
   ref.invalidate(todaySummaryProvider);
   ref.invalidate(todayMealsProvider);
   ref.invalidate(todayRecentMealsProvider);
-  ref.invalidate(todayWorkoutsHistoryProvider);
   ref.invalidate(todayCardioSessionsProvider);
   ref.invalidate(todayStepsProvider);
 }

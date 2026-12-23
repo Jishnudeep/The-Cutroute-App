@@ -317,10 +317,6 @@ void main() {
         todayRecentMealsProvider,
         (_, _) {},
       );
-      final todayWorkoutsSub = container.listen(
-        todayWorkoutsHistoryProvider,
-        (_, _) {},
-      );
       final todayCardioSub = container.listen(
         todayCardioSessionsProvider,
         (_, _) {},
@@ -342,7 +338,6 @@ void main() {
       addTearDown(weightHistorySub.close);
       addTearDown(todayMealsSub.close);
       addTearDown(todayRecentsSub.close);
-      addTearDown(todayWorkoutsSub.close);
       addTearDown(todayCardioSub.close);
       addTearDown(todayStepsSub.close);
 
@@ -374,9 +369,6 @@ void main() {
       final aTodayRecents = await container.read(
         todayRecentMealsProvider.future,
       );
-      final aTodayWorkouts = await container.read(
-        todayWorkoutsHistoryProvider.future,
-      );
       final aTodayCardio = await container.read(
         todayCardioSessionsProvider.future,
       );
@@ -400,7 +392,6 @@ void main() {
       expect(aWeightHist.single.weightKg, 82.4);
       expect(aTodayMeals, isEmpty);
       expect(aTodayRecents.single.name, 'Alice Oats');
-      expect(aTodayWorkouts.single.routineName, 'Alice Push');
       expect(aTodayCardio.single.durationMinutes, 45);
       expect(aTodaySteps.single.stepCount, 11000);
 
@@ -440,9 +431,6 @@ void main() {
       final bTodayRecents = await container.read(
         todayRecentMealsProvider.future,
       );
-      final bTodayWorkouts = await container.read(
-        todayWorkoutsHistoryProvider.future,
-      );
       final bTodayCardio = await container.read(
         todayCardioSessionsProvider.future,
       );
@@ -463,7 +451,6 @@ void main() {
       expect(bWeightHist.single.weightKg, 64.0);
       expect(bTodayMeals, isEmpty);
       expect(bTodayRecents.single.name, 'Bob Chicken');
-      expect(bTodayWorkouts.single.routineName, 'Bob Legs');
       expect(bTodayCardio.single.durationMinutes, 20);
       expect(bTodaySteps.single.stepCount, 4000);
     },

@@ -219,8 +219,10 @@ class FakeBackend implements HttpClientAdapter {
   bool failWeightTrend = false;
   bool failWeightHistory = false;
   Completer<void>? holdWeightTrend;
+  Completer<void>? holdWeightHistory;
   int weightTrendCallCount = 0;
   int weightHistoryCallCount = 0;
+  int weightLatestCallCount = 0;
   final List<int> weightHistoryDaysQueries = [];
   bool failWeightLog = false;
   Completer<void>? holdWeightLog;
@@ -439,6 +441,7 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/workouts/history':
         workoutHistoryCallCount++;
         final month = options.queryParameters['month']?.toString();
+        String? start;
         if (month != null) {
           workoutHistoryMonthQueries.add(month);
           final parts = month.split('-');
@@ -452,15 +455,20 @@ class FakeBackend implements HttpClientAdapter {
           final days =
               int.tryParse('${options.queryParameters['days'] ?? 30}') ?? 30;
           workoutHistoryDaysQueries.add(days);
+          start = _windowStartWire(days);
         }
         final hold = holdWorkoutHistory;
         if (hold != null) await hold.future;
         if (failWorkoutHistory) return _json({'detail': 'boom'}, 500);
         return _json([
           for (final s in user.workoutSessions)
-            if ((month == null ||
-                    (s['local_date'] is String &&
-                        (s['local_date'] as String).startsWith(month))) &&
+            if ((month == null
+                    ? (start == null ||
+                          (s['local_date'] is String &&
+                              (s['local_date'] as String).compareTo(start) >=
+                                  0))
+                    : (s['local_date'] is String &&
+                          (s['local_date'] as String).startsWith(month))) &&
                 (!filterEmptyWorkoutsInHistory ||
                     s['status'] != 'completed' ||
                     ((s['sets'] as List?) ?? const []).any(
@@ -1454,6 +1462,7 @@ class FakeBackend implements HttpClientAdapter {
   }
 
   Future<ResponseBody> _getWeightLatest(FakeUser user) async {
+    weightLatestCallCount++;
     if (failWeightLatest) return _json({'detail': 'boom'}, 500);
     if (user.weightLogs.isEmpty) {
       return _json({'detail': 'No weight log found'}, 404);
@@ -1474,6 +1483,8 @@ class FakeBackend implements HttpClientAdapter {
         int.tryParse((options.queryParameters['days'] ?? '30').toString()) ??
         30;
     weightHistoryDaysQueries.add(days);
+    final hold = holdWeightHistory;
+    if (hold != null) await hold.future;
     if (failWeightHistory) return _json({'detail': 'boom'}, 500);
     final start = _windowStartWire(days);
     final sorted =

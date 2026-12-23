@@ -135,15 +135,12 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
     final navigator = Navigator.of(context);
     final weightRepo = container.read(weightRepositoryProvider);
     final profileRepo = container.read(profileRepositoryProvider);
-    final latestBefore = container.read(latestWeightLogProvider).asData?.value;
-    final trendBefore = container.read(weightTrendProvider).asData?.value;
 
     // When opened for today, use the live clock at save time (handles midnight
     // rollover while the sheet is open). When opened for a past day, save to
     // that explicit day.
-    final saveDay = widget.date != null
-        ? _targetDay
-        : stripTime(container.read(weightClockProvider)());
+    final todayAtSave = stripTime(container.read(weightClockProvider)());
+    final saveDay = widget.date != null ? _targetDay : todayAtSave;
     final saveDate = formatWireDate(saveDay);
 
     setState(() {
@@ -162,10 +159,19 @@ class _LogWeightSheetState extends ConsumerState<LogWeightSheet> {
       return;
     }
 
+    WeightLogEntry? latestAfter;
+    var latestFetchFailed = false;
+    try {
+      latestAfter = await weightRepo.getLatest();
+    } catch (_) {
+      latestFetchFailed = true;
+    }
+
     final shouldUpdateProfile = shouldUpdateProfileWeight(
       savedDay: saveDay,
-      latest: latestBefore,
-      trend: trendBefore,
+      today: todayAtSave,
+      latest: latestAfter,
+      latestFetchFailed: latestFetchFailed,
     );
 
     var profileUpdated = true;

@@ -47,6 +47,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   bool _openingReviews = false;
   bool _openingWorkoutDetail = false;
   bool _openingRoutineEditor = false;
+  bool _openingWeightSheet = false;
+  bool _openingStepsSheet = false;
   bool _isStartingWorkout = false;
 
   @override
@@ -95,6 +97,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     ref.invalidate(weightHistoryProvider);
     ref.invalidate(activeWorkoutSessionProvider);
     ref.invalidate(muscleRecoveryProvider);
+    ref.invalidate(recoveryHistoryProvider);
     ref.invalidate(profileProvider);
   }
 
@@ -114,7 +117,6 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
 
   void _reloadWorkouts() {
     ref.invalidate(activeWorkoutSessionProvider);
-    ref.invalidate(todayWorkoutsHistoryProvider);
     ref.invalidate(muscleRecoveryProvider);
     ref.invalidate(recoveryHistoryProvider);
     ref.invalidate(workoutCalendarProvider);
@@ -158,7 +160,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
           .read(weightHistoryProvider.future)
           .catchError((_) => <WeightLogEntry>[]),
       ref
-          .read(todayWorkoutsHistoryProvider.future)
+          .read(recoveryHistoryProvider.future)
           .catchError((_) => <WorkoutSession>[]),
       ref
           .read(todayCardioSessionsProvider.future)
@@ -251,14 +253,12 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     }
   }
 
-  void _pushActiveWorkout() {
-    unawaited(
-      pushActiveWorkoutRoute(
-        context,
-        onReturned: () {
-          _reloadWorkouts();
-        },
-      ),
+  Future<void> _pushActiveWorkout() async {
+    await pushActiveWorkoutRoute(
+      context,
+      onReturned: () {
+        _reloadWorkouts();
+      },
     );
   }
 
@@ -282,7 +282,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             .read(activeWorkoutControllerProvider.notifier)
             .resume(matching, session),
       );
-      _pushActiveWorkout();
+      await _pushActiveWorkout();
     } finally {
       if (mounted) setState(() => _isStartingWorkout = false);
     }
@@ -291,11 +291,14 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
   Future<void> _startRoutine(Routine routine) async {
     if (_isStartingWorkout) return;
     setState(() => _isStartingWorkout = true);
+    Future<void>? navFuture;
     try {
       await startRoutineWithConflictCheck(
         ref: ref,
         routine: routine,
-        onReadyToNavigate: _pushActiveWorkout,
+        onReadyToNavigate: () {
+          navFuture = _pushActiveWorkout();
+        },
         onConflict: (existing) {
           if (!mounted) return;
           showUnfinishedWorkoutDialog(
@@ -304,7 +307,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
             routine,
             existing,
             orangeTheme: true,
-            onPushActiveWorkout: _pushActiveWorkout,
+            onPushActiveWorkout: () {
+              unawaited(_pushActiveWorkout());
+            },
             onDiscardedAndStarted: () {
               if (!mounted) return;
               _reloadWorkouts();
@@ -312,27 +317,42 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
           );
         },
       );
+      if (navFuture != null) {
+        await navFuture;
+      }
     } finally {
       if (mounted) setState(() => _isStartingWorkout = false);
     }
   }
 
-  Future<void> _openWeightSheet(DateTime day) async {
-    await showLogWeightSheet(context, date: day);
-    if (!mounted) return;
-    _reloadWeights();
+  Future<void> _openWeightSheet(DateTime? day) async {
+    if (_openingWeightSheet) return;
+    _openingWeightSheet = true;
+    try {
+      await showLogWeightSheet(context, date: day);
+      if (!mounted) return;
+      _reloadWeights();
+    } finally {
+      _openingWeightSheet = false;
+    }
   }
 
   Future<void> _openStepsSheet(DateTime today, int? currentSteps) async {
-    final saved = await showStepsSheet(
-      context,
-      day: today,
-      today: today,
-      initialSteps: currentSteps,
-      orangeTheme: true,
-    );
-    if (saved && mounted) {
-      ref.invalidate(todayStepsProvider);
+    if (_openingStepsSheet) return;
+    _openingStepsSheet = true;
+    try {
+      final saved = await showStepsSheet(
+        context,
+        day: today,
+        today: today,
+        initialSteps: currentSteps,
+        orangeTheme: true,
+      );
+      if (saved && mounted) {
+        ref.invalidate(todayStepsProvider);
+      }
+    } finally {
+      _openingStepsSheet = false;
     }
   }
 
@@ -356,7 +376,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
     final latestWeightAsync = ref.watch(latestWeightLogProvider);
     final routinesAsync = ref.watch(routineListControllerProvider);
     final activeSessionAsync = ref.watch(activeWorkoutSessionProvider);
-    final workoutsHistoryAsync = ref.watch(todayWorkoutsHistoryProvider);
+    final workoutsHistoryAsync = ref.watch(recoveryHistoryProvider);
     final recoveryAsync = ref.watch(muscleRecoveryProvider);
     final cardioAsync = ref.watch(todayCardioSessionsProvider);
     final stepsAsync = ref.watch(todayStepsProvider);
@@ -411,7 +431,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
       if (workoutsHistoryAsync.hasError && !isToday)
         _SourceError(
           message: userMessageFor(workoutsHistoryAsync.error!),
-          onRetry: () => ref.invalidate(todayWorkoutsHistoryProvider),
+          onRetry: () => ref.invalidate(recoveryHistoryProvider),
         ),
       if (cardioAsync.hasError)
         _SourceError(
@@ -518,7 +538,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                     onResumeWorkout: _resumeWorkout,
                     onStartRoutine: _startRoutine,
                     onBuildRoutine: _openBuildRoutine,
-                    onLogWeight: () => _openWeightSheet(today),
+                    onLogWeight: () => _openWeightSheet(null),
                     onAddMeal: (mealType) => _openMealForm(
                       MealFormArgs(
                         mode: MealFormMode.add,
@@ -543,7 +563,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                     onRetryActive: () =>
                         ref.invalidate(activeWorkoutSessionProvider),
                     onRetryWorkoutHistory: () =>
-                        ref.invalidate(todayWorkoutsHistoryProvider),
+                        ref.invalidate(recoveryHistoryProvider),
                     onRetryRecents: () =>
                         ref.invalidate(todayRecentMealsProvider),
                     onRetrySteps: () => ref.invalidate(todayStepsProvider),
@@ -584,35 +604,59 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                   else
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Column(
-                        children: [
-                          for (final item in loggedItems)
-                            _LoggedRow(
-                              item: item,
-                              onTap: () {
-                                switch (item.kind) {
-                                  case TodayLoggedItemKind.weighIn:
-                                    _openWeightSheet(selectedDay);
-                                  case TodayLoggedItemKind.meal:
-                                    if (item.meal != null) {
-                                      _openMealForm(
-                                        MealFormArgs(
-                                          mode: MealFormMode.edit,
-                                          date: selectedDay,
-                                          meal: item.meal,
-                                        ),
-                                      );
+                      child: Builder(
+                        builder: (rowContext) {
+                          final timeStyle = DefaultTextStyle.of(rowContext)
+                              .style
+                              .merge(
+                                OrangeTypography.rowSubtitle.copyWith(
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              );
+                          final timeColumnWidth = _measureLoggedTimeColumnWidth(
+                            rowContext,
+                            timeStyle,
+                            itemTimes: [
+                              for (final item in loggedItems)
+                                if (item.time != null) item.time!,
+                            ],
+                          );
+                          return Column(
+                            children: [
+                              for (final item in loggedItems)
+                                _LoggedRow(
+                                  item: item,
+                                  timeColumnWidth: timeColumnWidth,
+                                  onTap: () {
+                                    switch (item.kind) {
+                                      case TodayLoggedItemKind.weighIn:
+                                        _openWeightSheet(
+                                          isToday ? null : selectedDay,
+                                        );
+                                      case TodayLoggedItemKind.meal:
+                                        if (item.meal != null) {
+                                          _openMealForm(
+                                            MealFormArgs(
+                                              mode: MealFormMode.edit,
+                                              date: selectedDay,
+                                              meal: item.meal,
+                                            ),
+                                          );
+                                        }
+                                      case TodayLoggedItemKind.workout:
+                                        if (item.workout != null) {
+                                          _openPastWorkout(item.workout!.id);
+                                        }
+                                      case TodayLoggedItemKind.cardio:
+                                        _openCardioTab();
                                     }
-                                  case TodayLoggedItemKind.workout:
-                                    if (item.workout != null) {
-                                      _openPastWorkout(item.workout!.id);
-                                    }
-                                  case TodayLoggedItemKind.cardio:
-                                    _openCardioTab();
-                                }
-                              },
-                            ),
-                        ],
+                                  },
+                                ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                 ],
@@ -747,6 +791,15 @@ class _NextSection extends StatelessWidget {
               : () => onResumeWorkout(data.activeSession!),
         );
       }
+    } else if (activeSession != null && routinesAsync.hasError) {
+      workoutWidget = ErrorBanner(
+        userMessageFor(routinesAsync.error!),
+        onRetry: onRetryRoutines,
+      );
+    } else if (!activeSessionAsync.hasValue) {
+      workoutWidget = const _NextRowSkeleton(
+        key: Key('today-next-workout-skeleton'),
+      );
     } else if (routinesAsync.hasError) {
       workoutWidget = ErrorBanner(
         userMessageFor(routinesAsync.error!),
@@ -788,6 +841,10 @@ class _NextSection extends StatelessWidget {
                 },
         );
       }
+    } else {
+      workoutWidget = const _NextRowSkeleton(
+        key: Key('today-next-workout-skeleton'),
+      );
     }
 
     // Weigh in slot.
@@ -818,6 +875,10 @@ class _NextSection extends StatelessWidget {
           onPressed: onLogWeight,
         );
       }
+    } else {
+      weighInWidget = const _NextRowSkeleton(
+        key: Key('today-next-weigh-skeleton'),
+      );
     }
 
     if (workoutIsResume && workoutWidget != null) {
@@ -896,6 +957,10 @@ class _NextSection extends StatelessWidget {
           ),
           onPressed: () => onAddSteps(stepsData.loggedSteps),
         ),
+      );
+    } else {
+      entries.add(
+        const _NextRowSkeleton(key: Key('today-next-steps-skeleton')),
       );
     }
 
@@ -976,6 +1041,7 @@ class _NextActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stack = MediaQuery.textScalerOf(context).scale(1.0) >= 1.6;
     final button = primary
         ? FilledButton(
             onPressed: onPressed,
@@ -1002,47 +1068,115 @@ class _NextActionRow extends StatelessWidget {
             child: Text(buttonLabel),
           );
 
+    final textBlock = Semantics(
+      label: semanticsLabel,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title, style: OrangeTypography.rowTitle),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(subtitle!, style: OrangeTypography.rowSubtitle),
+          ],
+          if (progress != null) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: EdgeInsets.only(right: stack ? 0 : 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: OrangeColors.divider,
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    OrangeColors.accent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (stack) {
+      return Column(
+        key: rowKey,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [textBlock, const SizedBox(height: 12), button],
+      );
+    }
+
     return Row(
       key: rowKey,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: Semantics(
-            label: semanticsLabel,
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(title, style: OrangeTypography.rowTitle),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(subtitle!, style: OrangeTypography.rowSubtitle),
-                ],
-                if (progress != null) ...[
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 6,
-                        backgroundColor: OrangeColors.divider,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          OrangeColors.accent,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+        Expanded(child: textBlock),
         const SizedBox(width: 12),
         button,
       ],
+    );
+  }
+}
+
+class _NextRowSkeleton extends StatelessWidget {
+  const _NextRowSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final stack = MediaQuery.textScalerOf(context).scale(1.0) >= 1.6;
+    final lines = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 120,
+          height: 16,
+          decoration: BoxDecoration(
+            color: OrangeColors.raised,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: 180,
+          height: 12,
+          decoration: BoxDecoration(
+            color: OrangeColors.raised,
+            borderRadius: BorderRadius.circular(6),
+          ),
+        ),
+      ],
+    );
+    final pill = Container(
+      width: 72,
+      height: 48,
+      decoration: BoxDecoration(
+        color: OrangeColors.raised,
+        borderRadius: BorderRadius.circular(24),
+      ),
+    );
+
+    return Semantics(
+      label: 'Loading',
+      excludeSemantics: true,
+      child: stack
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [lines, const SizedBox(height: 12), pill],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: lines),
+                const SizedBox(width: 12),
+                pill,
+              ],
+            ),
     );
   }
 }
@@ -1159,11 +1293,55 @@ class _ReviewDayRow extends StatelessWidget {
   }
 }
 
+double _measureLoggedTimeColumnWidth(
+  BuildContext context,
+  TextStyle style, {
+  Iterable<DateTime> itemTimes = const [],
+}) {
+  final loc = MaterialLocalizations.of(context);
+  final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final textDirection = Directionality.of(context);
+  final samples = <String>{
+    for (final tod in const [
+      TimeOfDay(hour: 0, minute: 59),
+      TimeOfDay(hour: 10, minute: 48),
+      TimeOfDay(hour: 12, minute: 59),
+      TimeOfDay(hour: 22, minute: 48),
+      TimeOfDay(hour: 23, minute: 59),
+    ])
+      loc.formatTimeOfDay(tod, alwaysUse24HourFormat: use24Hour),
+    for (final t in itemTimes)
+      loc.formatTimeOfDay(
+        TimeOfDay.fromDateTime(t),
+        alwaysUse24HourFormat: use24Hour,
+      ),
+  };
+  var maxWidth = 46.0;
+  for (final sample in samples) {
+    final painter = TextPainter(
+      text: TextSpan(text: sample, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout();
+    if (painter.width > maxWidth) {
+      maxWidth = painter.width;
+    }
+  }
+  return maxWidth.ceilToDouble();
+}
+
 class _LoggedRow extends StatelessWidget {
   final TodayLoggedItem item;
+  final double timeColumnWidth;
   final VoidCallback onTap;
 
-  const _LoggedRow({required this.item, required this.onTap});
+  const _LoggedRow({
+    required this.item,
+    required this.timeColumnWidth,
+    required this.onTap,
+  });
 
   IconData _iconFor(TodayLoggedItemKind kind) {
     return switch (kind) {
@@ -1176,6 +1354,10 @@ class _LoggedRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final stack = MediaQuery.textScalerOf(context).scale(1.0) >= 1.6;
+    final timeStyle = OrangeTypography.rowSubtitle.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     final timeText = item.time != null
         ? MaterialLocalizations.of(context).formatTimeOfDay(
             TimeOfDay.fromDateTime(item.time!),
@@ -1191,6 +1373,41 @@ class _LoggedRow extends StatelessWidget {
       '${item.actionHint}.',
     ];
 
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (stack && timeText != null) ...[
+          Text(timeText, style: timeStyle),
+          const SizedBox(height: 2),
+        ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(item.title, style: OrangeTypography.rowTitle),
+            if (item.isEstimate)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: OrangeColors.raised,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Estimate',
+                  style: OrangeTypography.badge.copyWith(fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+        if (item.subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(item.subtitle!, style: OrangeTypography.rowSubtitle),
+        ],
+      ],
+    );
+
     return Semantics(
       button: true,
       label: sentenceParts.join(', '),
@@ -1202,67 +1419,44 @@ class _LoggedRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 46),
-                  child: Text(
-                    timeText ?? '',
-                    style: OrangeTypography.rowSubtitle.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Icon(
-                  _iconFor(item.kind),
-                  size: 22,
-                  color: OrangeColors.textSecondary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+            child: stack
+                ? Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(item.title, style: OrangeTypography.rowTitle),
-                          if (item.isEstimate)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: OrangeColors.raised,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Estimate',
-                                style: OrangeTypography.badge.copyWith(
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                      if (item.subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          item.subtitle!,
-                          style: OrangeTypography.rowSubtitle,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          _iconFor(item.kind),
+                          size: 22,
+                          color: OrangeColors.textSecondary,
                         ),
-                      ],
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: details),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: timeColumnWidth,
+                        child: Text(
+                          timeText ?? '',
+                          maxLines: 1,
+                          softWrap: false,
+                          style: timeStyle,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Icon(
+                        _iconFor(item.kind),
+                        size: 22,
+                        color: OrangeColors.textSecondary,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: details),
                     ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ),
