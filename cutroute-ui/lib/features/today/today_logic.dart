@@ -134,15 +134,30 @@ class TodayStatusCardData {
 
 /// Builds the display data for Today's status card. Returns null when no
 /// calorie target is set so the screen can show "Set your daily targets".
-TodayStatusCardData? buildTodayStatusCardData(DailySummary summary) {
+/// On past days, "left" becomes "under your" and exact matches say "on target".
+TodayStatusCardData? buildTodayStatusCardData(
+  DailySummary summary, {
+  bool isPastDay = false,
+}) {
   final budget = computeDailyCalorieBudget(summary);
   if (budget == null) return null;
 
   final budgetText = formatCommaInt(budget.budget);
-  final kcalPrimary = formatCommaInt(budget.diff);
-  final kcalSecondary = budget.isOver
-      ? 'kcal over your $budgetText'
-      : 'kcal left of $budgetText';
+  final String kcalPrimary;
+  final String kcalSecondary;
+  if (isPastDay && budget.eaten == budget.budget) {
+    kcalPrimary = '0';
+    kcalSecondary = 'on target';
+  } else {
+    kcalPrimary = formatCommaInt(budget.diff);
+    if (budget.isOver) {
+      kcalSecondary = 'kcal over your $budgetText';
+    } else {
+      kcalSecondary = isPastDay
+          ? 'kcal under your $budgetText'
+          : 'kcal left of $budgetText';
+    }
+  }
   final kcalNote = budget.cardioNote;
   final kcalSemantics = kcalNote != null
       ? '$kcalPrimary $kcalSecondary, $kcalNote'
@@ -159,6 +174,32 @@ TodayStatusCardData? buildTodayStatusCardData(DailySummary summary) {
       share: null,
       semanticsLabel: '$eatenText protein eaten',
     );
+  } else if (isPastDay) {
+    // Compare rounded displayed grams so a past day never reads "0 g under".
+    final roundedEaten = roundMacroGrams(consumed.proteinG);
+    final targetDouble = proTarget.toDouble();
+    final share = macroProgressShare(consumed.proteinG, proTarget);
+    if (roundedEaten == targetDouble) {
+      protein = TodayFigure(
+        primary: '0 g',
+        secondary: 'on target',
+        share: share,
+        semanticsLabel: '0 g on target',
+      );
+    } else {
+      final isOver = roundedEaten > targetDouble;
+      final diff = (roundedEaten - targetDouble).abs();
+      final primary = '${formatMacroGrams(diff)} g';
+      final secondary = isOver
+          ? 'protein over your ${formatCommaInt(proTarget)} g'
+          : 'protein under your ${formatCommaInt(proTarget)} g';
+      protein = TodayFigure(
+        primary: primary,
+        secondary: secondary,
+        share: share,
+        semanticsLabel: '$primary $secondary',
+      );
+    }
   } else {
     final isOver = consumed.proteinG > proTarget;
     final diff = isOver

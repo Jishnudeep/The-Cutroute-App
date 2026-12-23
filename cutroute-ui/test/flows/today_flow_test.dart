@@ -937,4 +937,109 @@ void main() {
       expect(find.text('940'), findsOneWidget);
     });
   });
+
+  group('Batch 5: past-day status card wording', () {
+    testWidgets(
+      'past day below target says under your, exact says on target, today keeps left',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final user = FakeUser(
+            email: 'a@test.com',
+            accessToken: 'tok-a',
+            profile: _profile(cal: 2100, protein: 180),
+            meals: [
+              // Today (Dec 15): below -> "left"
+              _meal(
+                id: 'm-today',
+                date: '2026-12-15',
+                calories: 1460,
+                protein: 118,
+              ),
+              // Yesterday (Dec 14): below -> "under your"
+              _meal(
+                id: 'm-under',
+                date: '2026-12-14',
+                calories: 1240,
+                protein: 78,
+              ),
+              // Sun 13 Dec: exact -> "on target"
+              _meal(
+                id: 'm-exact',
+                date: '2026-12-13',
+                calories: 2100,
+                protein: 180,
+              ),
+              // Sat 12 Dec: over -> "over your"
+              _meal(
+                id: 'm-over',
+                date: '2026-12-12',
+                calories: 2220,
+                protein: 192,
+              ),
+            ],
+          );
+          await _pumpTodayApp(
+            tester,
+            FakeBackend([user]),
+            clock: () => DateTime(2026, 12, 15, 14, 0),
+          );
+
+          // Today keeps "left".
+          expect(find.text('kcal left of 2,100'), findsOneWidget);
+          expect(find.text('protein left of 180 g'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel('640 kcal left of 2,100'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('62 g protein left of 180 g'),
+            findsOneWidget,
+          );
+
+          // Yesterday: below target.
+          await tester.tap(find.byTooltip('Previous day'));
+          await tester.pumpAndSettle();
+          expect(find.text('860'), findsOneWidget);
+          expect(find.text('kcal under your 2,100'), findsOneWidget);
+          expect(find.text('102 g'), findsOneWidget);
+          expect(find.text('protein under your 180 g'), findsOneWidget);
+          expect(find.textContaining('left'), findsNothing);
+          expect(
+            find.bySemanticsLabel('860 kcal under your 2,100'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('102 g protein under your 180 g'),
+            findsOneWidget,
+          );
+
+          // Sun 13 Dec: exact target.
+          await tester.tap(find.byTooltip('Previous day'));
+          await tester.pumpAndSettle();
+          expect(find.text('0'), findsOneWidget);
+          expect(find.text('0 g'), findsOneWidget);
+          expect(find.text('on target'), findsNWidgets(2));
+          expect(find.bySemanticsLabel('0 on target'), findsOneWidget);
+          expect(find.bySemanticsLabel('0 g on target'), findsOneWidget);
+
+          // Sat 12 Dec: over target (unchanged).
+          await tester.tap(find.byTooltip('Previous day'));
+          await tester.pumpAndSettle();
+          expect(find.text('kcal over your 2,100'), findsOneWidget);
+          expect(find.text('protein over your 180 g'), findsOneWidget);
+          expect(
+            find.bySemanticsLabel('120 kcal over your 2,100'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('12 g protein over your 180 g'),
+            findsOneWidget,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+  });
 }

@@ -225,6 +225,59 @@ void main() {
     test('returns null when calorie target is missing', () {
       expect(buildTodayStatusCardData(_summary(calTarget: null)), isNull);
     });
+
+    test('past day below target says under your and updates semantics', () {
+      final data = buildTodayStatusCardData(
+        _summary(
+          eatenCal: 1240,
+          eatenPro: 78,
+          cardioAddsToBudget: true,
+          cardioKcal: 140,
+        ),
+        isPastDay: true,
+      )!;
+      expect(data.calories.primary, '1,000');
+      expect(data.calories.secondary, 'kcal under your 2,240');
+      expect(data.calories.note, 'includes 140 kcal from cardio');
+      expect(
+        data.calories.semanticsLabel,
+        '1,000 kcal under your 2,240, includes 140 kcal from cardio',
+      );
+      expect(data.protein.primary, '102 g');
+      expect(data.protein.secondary, 'protein under your 180 g');
+      expect(data.protein.semanticsLabel, '102 g protein under your 180 g');
+    });
+
+    test('past day above target keeps over your wording', () {
+      final data = buildTodayStatusCardData(
+        _summary(eatenCal: 2220, eatenPro: 192),
+        isPastDay: true,
+      )!;
+      expect(data.calories.primary, '120');
+      expect(data.calories.secondary, 'kcal over your 2,100');
+      expect(data.calories.semanticsLabel, '120 kcal over your 2,100');
+      expect(data.protein.primary, '12 g');
+      expect(data.protein.secondary, 'protein over your 180 g');
+      expect(data.protein.semanticsLabel, '12 g protein over your 180 g');
+    });
+
+    test(
+      'past day on target (including values rounding to target) says on target',
+      () {
+        for (final protein in [180.0, 179.96, 180.04]) {
+          final data = buildTodayStatusCardData(
+            _summary(eatenCal: 2100, eatenPro: protein),
+            isPastDay: true,
+          )!;
+          expect(data.calories.primary, '0');
+          expect(data.calories.secondary, 'on target');
+          expect(data.calories.semanticsLabel, '0 on target');
+          expect(data.protein.primary, '0 g');
+          expect(data.protein.secondary, 'on target');
+          expect(data.protein.semanticsLabel, '0 g on target');
+        }
+      },
+    );
   });
 
   group('header title, limits and avatar initial', () {

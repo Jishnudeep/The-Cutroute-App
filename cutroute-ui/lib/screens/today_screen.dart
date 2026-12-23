@@ -606,7 +606,10 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                       onRetry: () => ref.invalidate(todaySummaryProvider),
                     ),
                     data: (summary) {
-                      final cardData = buildTodayStatusCardData(summary);
+                      final cardData = buildTodayStatusCardData(
+                        summary,
+                        isPastDay: !isToday,
+                      );
                       if (cardData == null) {
                         return _NoTargetsCard(onSetTargets: _openDailyTargets);
                       }
