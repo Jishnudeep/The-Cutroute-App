@@ -2,9 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../core/theme/colors.dart';
 import '../../core/theme/orange_theme.dart';
-import '../../core/theme/typography.dart';
 import '../../core/widgets/error_banner.dart';
 import '../../core/widgets/kinetic_button.dart';
 import 'profile_repository.dart';
@@ -41,7 +39,10 @@ class OnboardingStepHeader extends StatelessWidget {
       children: [
         Text(
           'Step $step of $onboardingStepCount',
-          style: AppTypography.bodyMedium.copyWith(fontWeight: FontWeight.w600),
+          style: OrangeTypography.bodyMuted.copyWith(
+            color: OrangeColors.text,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         const SizedBox(height: 8),
         ExcludeSemantics(
@@ -54,8 +55,8 @@ class OnboardingStepHeader extends StatelessWidget {
                     height: 6,
                     decoration: BoxDecoration(
                       color: i <= step
-                          ? AppColors.primary
-                          : AppColors.surfaceContainerHighest,
+                          ? OrangeColors.accent
+                          : OrangeColors.raised,
                       borderRadius: BorderRadius.circular(3),
                     ),
                   ),
@@ -202,9 +203,9 @@ class OnboardingScaffold extends ConsumerWidget {
             : null,
         title: Text(
           'CutRoute',
-          style: AppTypography.titleLarge.copyWith(
-            fontWeight: FontWeight.w900,
-            color: AppColors.primary,
+          style: OrangeTypography.screenTitle.copyWith(
+            fontSize: 22,
+            color: OrangeColors.accent,
           ),
         ),
         centerTitle: true,
@@ -215,7 +216,7 @@ class OnboardingScaffold extends ConsumerWidget {
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
+                  horizontal: 20,
                   vertical: 16,
                 ),
                 child: Center(
@@ -226,14 +227,9 @@ class OnboardingScaffold extends ConsumerWidget {
                       children: [
                         OnboardingStepHeader(step: step),
                         const SizedBox(height: 24),
-                        Text(title, style: AppTypography.headlineMedium),
+                        Text(title, style: OrangeTypography.screenTitle),
                         const SizedBox(height: 8),
-                        Text(
-                          subtitle,
-                          style: AppTypography.bodyLarge.copyWith(
-                            color: AppColors.onSurfaceVariant,
-                          ),
-                        ),
+                        Text(subtitle, style: OrangeTypography.bodyMuted),
                         const SizedBox(height: 24),
                         ...children,
                       ],
@@ -249,7 +245,7 @@ class OnboardingScaffold extends ConsumerWidget {
                 maxHeight: MediaQuery.sizeOf(context).height * 0.5,
               ),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
@@ -269,16 +265,15 @@ class OnboardingScaffold extends ConsumerWidget {
                           ),
                         TextButton(
                           style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            foregroundColor: AppColors.onSurface,
+                            foregroundColor: OrangeColors.text,
                           ),
                           onPressed: saving
                               ? null
                               : () => skipOnboarding(context, ref),
                           child: Text(
                             'Skip for now',
-                            style: AppTypography.titleMedium.copyWith(
-                              color: AppColors.onSurface,
+                            style: OrangeTypography.cardTitle.copyWith(
+                              color: OrangeColors.text,
                             ),
                           ),
                         ),

@@ -94,8 +94,8 @@ void main() {
   }
 
   Future<void> tapSignUp(WidgetTester tester) async {
-    await tester.ensureVisible(find.text('Sign Up').first);
-    await tester.tap(find.widgetWithText(Semantics, 'Sign Up').first);
+    await tester.ensureVisible(find.text('Sign up').first);
+    await tester.tap(find.widgetWithText(Semantics, 'Sign up').first);
     await tester.pumpAndSettle();
   }
 
@@ -150,7 +150,7 @@ void main() {
       tester,
     ) async {
       await pumpAt(tester, '/signin');
-      await tester.tap(find.widgetWithText(Semantics, 'Sign In').first);
+      await tester.tap(find.widgetWithText(Semantics, 'Sign in').first);
       await tester.pumpAndSettle();
 
       expect(find.text('Enter your email'), findsOneWidget);
@@ -248,7 +248,7 @@ void main() {
 
         await tester.tap(find.text('Back to sign in'));
         await tester.pumpAndSettle();
-        expect(find.text('Welcome Back'), findsOneWidget);
+        expect(find.text('Welcome back'), findsOneWidget);
       },
     );
   });

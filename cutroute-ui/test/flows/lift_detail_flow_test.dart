@@ -318,7 +318,7 @@ void main() {
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), 'b@test.com');
     await tester.enterText(fields.at(1), 'password');
-    await tester.tap(find.widgetWithText(KineticButton, 'Sign In'));
+    await tester.tap(find.widgetWithText(KineticButton, 'Sign in'));
     await tester.pumpAndSettle();
 
     container

@@ -49,7 +49,7 @@ void main() {
       await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
       await tester.pump();
 
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       expect(find.text('Email or password is wrong.'), findsOneWidget);

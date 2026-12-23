@@ -49,8 +49,8 @@ void main() {
       );
       await tester.enterText(find.byType(TextField).at(1), 'password123');
       await tester.enterText(find.byType(TextField).at(2), 'password123');
-      await tester.ensureVisible(find.text('Sign Up'));
-      await tester.tap(find.text('Sign Up'));
+      await tester.ensureVisible(find.text('Sign up'));
+      await tester.tap(find.text('Sign up'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('session ended'), findsNothing);

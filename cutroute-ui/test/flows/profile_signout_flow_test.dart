@@ -224,12 +224,12 @@ void main() {
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // User B signs in through the real screens.
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(find.byType(TodayScreen), findsOneWidget);

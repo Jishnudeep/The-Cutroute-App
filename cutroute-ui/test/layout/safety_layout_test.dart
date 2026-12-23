@@ -98,8 +98,8 @@ void main() {
         await tester.enterText(find.byType(TextField).at(0), 'x');
         await tester.enterText(find.byType(TextField).at(1), 'abc');
         await tester.enterText(find.byType(TextField).at(2), 'abd');
-        await tester.ensureVisible(find.text('Sign Up').first);
-        await tester.tap(find.widgetWithText(Semantics, 'Sign Up').first);
+        await tester.ensureVisible(find.text('Sign up').first);
+        await tester.tap(find.widgetWithText(Semantics, 'Sign up').first);
         await tester.pumpAndSettle();
 
         expectNoOverflow(tester);

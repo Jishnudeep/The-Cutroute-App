@@ -90,11 +90,11 @@ void main() {
 
   Future<void> signUpToStepOne(WidgetTester tester) async {
     await pumpApp(tester);
-    await tapText(tester, 'Get Started');
+    await tapText(tester, 'Get started');
     await tester.enterText(find.byType(TextField).at(0), 'new@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'password123');
     await tester.enterText(find.byType(TextField).at(2), 'password123');
-    await tapText(tester, 'Sign Up');
+    await tapText(tester, 'Sign up');
     expect(find.text('Step 1 of 3'), findsOneWidget);
   }
 
@@ -603,10 +603,10 @@ void main() {
         await tapText(tester, 'Sign out');
 
         // Sign in as User B
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         // Now release user A's held calculatePlan
@@ -1035,10 +1035,10 @@ void main() {
         );
 
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);
@@ -1051,10 +1051,10 @@ void main() {
 
         // Part B: Sign in as A again, get 422 refusal, sign out -> B does not see refusal.
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);
@@ -1064,10 +1064,10 @@ void main() {
         expect(find.text('Refused for user A.'), findsOneWidget);
 
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);

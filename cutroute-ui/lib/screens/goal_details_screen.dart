@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/onboarding_widgets.dart';
@@ -169,7 +169,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('I want to', style: AppTypography.labelLarge),
+              Text('I want to', style: OrangeTypography.rowTitle),
               const SizedBox(height: 8),
               for (final option in goalOptions) ...[
                 ChoiceTile(
@@ -199,7 +199,7 @@ class _GoalDetailsScreenState extends ConsumerState<GoalDetailsScreen> {
                     validateWeightKg(text, noun: 'target weight'),
               ),
               const SizedBox(height: 24),
-              Text('How active are you?', style: AppTypography.labelLarge),
+              Text('How active are you?', style: OrangeTypography.rowTitle),
               const SizedBox(height: 8),
               for (final option in activityOptions) ...[
                 ChoiceTile(

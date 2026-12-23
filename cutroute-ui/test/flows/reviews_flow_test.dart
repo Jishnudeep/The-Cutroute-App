@@ -228,7 +228,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'pass1234');
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       container.read(routerProvider).go('/ai-reviews');
       await tester.pumpAndSettle();
@@ -710,12 +710,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // User B signs in.
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
-      await tester.ensureVisible(find.text('Sign In'));
-      await tester.tap(find.text('Sign In'));
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Progress'));
       await tester.pumpAndSettle();
@@ -781,12 +781,12 @@ void main() {
       backend.holdReviewsGet = holdBList;
       backend.failReviewsGet = true;
 
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
-      await tester.ensureVisible(find.text('Sign In'));
-      await tester.tap(find.text('Sign In'));
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Progress'));

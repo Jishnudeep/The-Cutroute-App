@@ -235,7 +235,7 @@ void main() {
       expect(fields, findsNWidgets(3));
       expect(_labelOf(tester, fields.at(0)), contains('Email'));
       expect(_labelOf(tester, fields.at(1)), contains('Password'));
-      expect(_labelOf(tester, fields.at(2)), contains('Confirm Password'));
+      expect(_labelOf(tester, fields.at(2)), contains('Confirm password'));
       handle.dispose();
     });
 
@@ -348,7 +348,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
         ],
       );
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       // The error under the field is a live region, so a screen reader says

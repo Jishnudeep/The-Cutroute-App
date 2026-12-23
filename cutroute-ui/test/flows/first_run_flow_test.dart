@@ -99,11 +99,11 @@ void main() {
   /// Welcome -> Sign up -> submit, ending on onboarding step 1.
   Future<void> signUpToStepOne(WidgetTester tester) async {
     await pumpApp(tester);
-    await tapText(tester, 'Get Started');
+    await tapText(tester, 'Get started');
     await tester.enterText(find.byType(TextField).at(0), 'new@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'password123');
     await tester.enterText(find.byType(TextField).at(2), 'password123');
-    await tapText(tester, 'Sign Up');
+    await tapText(tester, 'Sign up');
     expect(find.text('Step 1 of 3'), findsOneWidget);
   }
 
@@ -414,11 +414,11 @@ void main() {
     'signing in (a returning user) goes to Workouts and never shows onboarding',
     (tester) async {
       await pumpApp(tester);
-      await tapText(tester, 'Sign In');
+      await tapText(tester, 'Sign in');
       await tester.enterText(find.byType(TextField).at(0), 'me@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
       // The sign-in button and the footer link share the "Sign In" label.
-      await tester.tap(find.text('Sign In').first);
+      await tester.tap(find.text('Sign in').first);
       await tester.pumpAndSettle();
 
       expect(find.byType(TodayScreen), findsOneWidget);

@@ -745,12 +745,12 @@ void main() {
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // Sign in as B
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Cardio'));
@@ -862,12 +862,12 @@ void main() {
         await tester.pumpAndSettle();
 
         // Sign in B, hold Cardio endpoints before entering Cardio tab
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         final holdSteps = Completer<void>();

@@ -72,14 +72,14 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Get started'), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
         expect(find.text('CutRoute'), findsOneWidget);
 
         completer.complete(RestoreResult.signedOut);
         await tester.pumpAndSettle();
 
-        expect(find.text('Get Started'), findsOneWidget);
+        expect(find.text('Get started'), findsOneWidget);
       },
     );
 
@@ -117,13 +117,13 @@ void main() {
           );
         });
 
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Get started'), findsNothing);
 
         completer.complete(RestoreResult.unreachable);
         await tester.pumpAndSettle();
 
         expect(find.byType(TodayScreen), findsOneWidget);
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Get started'), findsNothing);
       },
     );
   });
@@ -287,8 +287,8 @@ void main() {
           'user@example.com',
         );
         await tester.enterText(find.byType(TextField).at(1), 'badpass');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(
@@ -388,8 +388,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Navigate from WelcomeScreen to SignInScreen.
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -398,8 +398,8 @@ void main() {
           'user@example.com',
         );
         await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(find.text('Email or password is wrong.'), findsOneWidget);
@@ -408,8 +408,8 @@ void main() {
         // Leave SignInScreen back to WelcomeScreen and reopen SignInScreen.
         await tester.tap(find.byIcon(Icons.arrow_back));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(
@@ -510,8 +510,8 @@ void main() {
         expect(container.read(sessionExpiredMessageProvider), isNull);
 
         // Opening SignInScreen again shows no stale session-expired banner.
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         expect(
           find.text('Your session ended. Please sign in again.'),
@@ -527,7 +527,7 @@ void main() {
           find.text('Your session ended. Please sign in again.'),
           findsOneWidget,
         );
-        final signUpLink = find.textContaining('Sign Up', findRichText: true);
+        final signUpLink = find.textContaining('Sign up', findRichText: true);
         await tester.ensureVisible(signUpLink);
         await tester.tap(signUpLink);
         await tester.pumpAndSettle();

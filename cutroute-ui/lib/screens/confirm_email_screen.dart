@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 
@@ -16,40 +15,40 @@ class ConfirmEmailScreen extends StatelessWidget {
       appBar: AppBar(
         title: Text(
           'CutRoute',
-          style: AppTypography.titleLarge.copyWith(
-            fontWeight: FontWeight.w900,
-            color: AppColors.primary,
+          style: OrangeTypography.screenTitle.copyWith(
+            fontSize: 22,
+            color: OrangeColors.accent,
           ),
         ),
         centerTitle: true,
       ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: KineticCard(
-              padding: const EdgeInsets.all(32),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 72,
                     height: 72,
-                    decoration: BoxDecoration(
+                    decoration: const BoxDecoration(
                       shape: BoxShape.circle,
-                      color: AppColors.primary.withValues(alpha: 0.1),
+                      color: OrangeColors.raised,
                     ),
                     child: const Icon(
                       Icons.mark_email_read_outlined,
-                      color: AppColors.primary,
+                      color: OrangeColors.accent,
                       size: 36,
                     ),
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Check Your Email',
-                    style: AppTypography.headlineMedium,
+                    'Check your email',
+                    style: OrangeTypography.screenTitle,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
@@ -57,9 +56,7 @@ class ConfirmEmailScreen extends StatelessWidget {
                     email != null && email!.isNotEmpty
                         ? 'We sent a confirmation link to $email. Open the link in that email, then come back and sign in.'
                         : 'We sent a confirmation link to your email address. Open the link in that email, then come back and sign in.',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/colors.dart';
@@ -29,13 +30,21 @@ import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
+import 'package:cutroute/screens/app_purpose_screen.dart';
 import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import 'package:cutroute/screens/confirm_email_screen.dart';
+import 'package:cutroute/screens/daily_targets_screen.dart';
+import 'package:cutroute/screens/goal_details_screen.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import 'package:cutroute/screens/onboarding_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
 import 'package:cutroute/screens/review_detail_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
+import 'package:cutroute/screens/sign_in_screen.dart';
+import 'package:cutroute/screens/sign_up_screen.dart';
+import 'package:cutroute/screens/splash_screen.dart';
 import 'package:cutroute/screens/steps_sheet.dart';
 import 'package:cutroute/screens/welcome_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
@@ -96,6 +105,35 @@ class _SignedOutAuthRepo implements AuthRepository {
   @override
   Future<AuthResult> signUp(String email, String password) async =>
       const ConfirmationRequired(email: 'a@example.com');
+}
+
+class _FailingAuthRepo implements AuthRepository {
+  final TokenStore _store = InMemoryTokenStore();
+  final Object error;
+  _FailingAuthRepo(this.error);
+
+  @override
+  TokenStore get tokenStore => _store;
+
+  @override
+  Future<RestoreResult> restore() async => RestoreResult.signedOut;
+
+  @override
+  Future<void> signIn(String email, String password) async => throw error;
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  Future<AuthResult> signUp(String email, String password) async => throw error;
+}
+
+class _FailingPlanProfileRepo extends FakeProfileRepository {
+  final Object planError;
+  _FailingPlanProfileRepo(super.profile, this.planError);
+
+  @override
+  Future<Profile> calculatePlan() async => throw planError;
 }
 
 /// Every color from the old [AppColors] palette except error, errorContainer
@@ -1244,6 +1282,200 @@ void main() {
         expect(find.text('Discard this workout?'), findsOneWidget);
       },
     ),
+    _OrangeLookCase(
+      name: 'Splash screen',
+      screen: const SplashScreen(),
+      // Indeterminate spinner never settles; pump once without settling.
+    ),
+    const _OrangeLookCase(name: 'Welcome screen', screen: WelcomeScreen()),
+    _OrangeLookCase(
+      name: 'Sign in screen',
+      screen: const SignInScreen(),
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_SignedOutAuthRepo()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Sign in wrong password error',
+      screen: const SignInScreen(),
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          _FailingAuthRepo(const ApiException.unauthorized('Unauthorized')),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
+        await tester.tap(find.byType(KineticButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Email or password is wrong.'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Sign up screen',
+      screen: const SignUpScreen(),
+      overrides: [
+        authRepositoryProvider.overrideWithValue(_SignedOutAuthRepo()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Sign up failed error',
+      screen: const SignUpScreen(),
+      overrides: [
+        authRepositoryProvider.overrideWithValue(
+          _FailingAuthRepo(const ApiException.server()),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
+        await tester.enterText(find.byType(TextField).at(1), 'password123');
+        await tester.enterText(find.byType(TextField).at(2), 'password123');
+        await tester.ensureVisible(find.byType(KineticButton));
+        await tester.tap(find.byType(KineticButton));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Something went wrong on our side. Please try again in a moment.',
+          ),
+          findsOneWidget,
+        );
+      },
+    ),
+    const _OrangeLookCase(
+      name: 'Confirm email screen',
+      screen: ConfirmEmailScreen(email: 'alex@example.com'),
+    ),
+    _OrangeLookCase(
+      name: 'Onboarding step 1',
+      screen: const OnboardingScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Onboarding step 1 failed save',
+      screen: const OnboardingScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..updateError = const ApiException.offline(),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.enterText(find.byType(TextField).at(0), '30');
+        await tester.ensureVisible(find.byType(KineticButton));
+        await tester.tap(find.byType(KineticButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Try again'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'App purpose step 2',
+      screen: const AppPurposeScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'App purpose step 2 failed save',
+      screen: const AppPurposeScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..updateError = const ApiException.server(),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.tap(find.text('Tracking only'));
+        await tester.pumpAndSettle();
+        expect(find.text('Try again'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Goal details step 3',
+      screen: const GoalDetailsScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Goal details step 3 failed save',
+      screen: const GoalDetailsScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..updateError = const ApiException.server(),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.ensureVisible(find.byType(KineticButton));
+        await tester.tap(find.byType(KineticButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Try again'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Daily targets with targets',
+      screen: const DailyTargetsScreen(initialProfile: fullProfile),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository(fullProfile),
+        ),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Daily targets missing details',
+      screen: const DailyTargetsScreen(
+        initialProfile: Profile(
+          goal: ProfileGoal.loseFat,
+          onboardingCompleted: true,
+        ),
+      ),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Daily targets calculate error',
+      screen: const DailyTargetsScreen(
+        initialProfile: Profile(
+          gender: Gender.male,
+          age: 30,
+          heightCm: 180,
+          weightKg: 80,
+          activityLevel: ProfileActivityLevel.moderatelyActive,
+          goal: ProfileGoal.loseFat,
+          onboardingCompleted: true,
+        ),
+      ),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          _FailingPlanProfileRepo(
+            const Profile(
+              gender: Gender.male,
+              age: 30,
+              heightCm: 180,
+              weightKg: 80,
+              activityLevel: ProfileActivityLevel.moderatelyActive,
+              goal: ProfileGoal.loseFat,
+              onboardingCompleted: true,
+            ),
+            const ApiException.server(),
+          ),
+        ),
+      ],
+      interact: (tester) async {
+        await tester.tap(find.text('Work out my targets'));
+        await tester.pumpAndSettle();
+        expect(find.text('Try again'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Daily targets profile load error',
+      screen: const DailyTargetsScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository()..getError = const ApiException.offline(),
+        ),
+      ],
+    ),
   ];
 
   group('Orange look check', () {
@@ -1262,7 +1494,12 @@ void main() {
             child: MaterialApp(theme: OrangeTheme.data, home: c.screen),
           ),
         );
-        await tester.pumpAndSettle();
+        if (c.name == 'Splash screen') {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+        } else {
+          await tester.pumpAndSettle();
+        }
 
         if (c.interact != null) {
           await c.interact!(tester);
@@ -1598,6 +1835,242 @@ void main() {
               .first,
         );
         expect(material.color, AppColors.errorContainer);
+      },
+    );
+  });
+
+  group('Batch 3 orange look specifics', () {
+    List<String> findGradients(WidgetTester tester) {
+      final found = <String>[];
+      for (final element in tester.allElements) {
+        final w = element.widget;
+        if (w is Container && w.decoration is BoxDecoration) {
+          final d = w.decoration! as BoxDecoration;
+          if (d.gradient != null) {
+            found.add('Container: ${d.gradient.runtimeType}');
+          }
+        } else if (w is DecoratedBox && w.decoration is BoxDecoration) {
+          final d = w.decoration as BoxDecoration;
+          if (d.gradient != null) {
+            found.add('DecoratedBox: ${d.gradient.runtimeType}');
+          }
+        }
+      }
+      return found;
+    }
+
+    List<String> findLargeOrangeBlocks(WidgetTester tester) {
+      final accentRgb = OrangeColors.accent.toARGB32() & 0x00FFFFFF;
+      final found = <String>[];
+      for (final element in tester.allElements) {
+        final w = element.widget;
+        if (element.findAncestorWidgetOfExactType<KineticButton>() != null) {
+          continue;
+        }
+        Color? color;
+        if (w is Container && w.decoration is BoxDecoration) {
+          color = (w.decoration! as BoxDecoration).color;
+        } else if (w is Material) {
+          color = w.color;
+        }
+        if (color != null &&
+            color.a > 0 &&
+            (color.toARGB32() & 0x00FFFFFF) == accentRgb) {
+          final box = element.renderObject;
+          if (box is RenderBox && box.size.width > 72 && box.size.height > 24) {
+            found.add('${w.runtimeType}(${box.size.width}x${box.size.height})');
+          }
+        }
+      }
+      return found;
+    }
+
+    testWidgets(
+      'SplashScreen uses solid accent mark, no gradient, no orange block',
+      (tester) async {
+        await tester.pumpWidget(const MaterialApp(home: SplashScreen()));
+        await tester.pump();
+
+        expect(findGradients(tester), isEmpty);
+        expect(findLargeOrangeBlocks(tester), isEmpty);
+
+        final icon = tester.widget<Icon>(find.byIcon(Icons.route_outlined));
+        expect(icon.color, OrangeColors.onAccent);
+
+        final markContainer = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byIcon(Icons.route_outlined),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final markDecoration = markContainer.decoration! as BoxDecoration;
+        expect(markDecoration.gradient, isNull);
+        expect(markDecoration.color, OrangeColors.accent);
+      },
+    );
+
+    testWidgets(
+      'WelcomeScreen uses solid accent mark, display font headline, sentence case, no gradient',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: const WelcomeScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(findGradients(tester), isEmpty);
+        expect(findLargeOrangeBlocks(tester), isEmpty);
+
+        final icon = tester.widget<Icon>(find.byIcon(Icons.route_outlined));
+        expect(icon.color, OrangeColors.onAccent);
+
+        final markContainer = tester.widget<Container>(
+          find
+              .ancestor(
+                of: find.byIcon(Icons.route_outlined),
+                matching: find.byType(Container),
+              )
+              .first,
+        );
+        final markDecoration = markContainer.decoration! as BoxDecoration;
+        expect(markDecoration.gradient, isNull);
+        expect(markDecoration.color, OrangeColors.accent);
+
+        final headline = tester.widget<Text>(find.text('Track your workouts'));
+        expect(
+          headline.style?.fontFamily?.toLowerCase(),
+          contains('bricolagegrotesque'),
+        );
+
+        expect(find.text('Get started'), findsOneWidget);
+        expect(find.text('Sign in'), findsOneWidget);
+        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Sign In'), findsNothing);
+      },
+    );
+
+    testWidgets('Sign in, sign up and confirm email use sentence case', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SignedOutAuthRepo()),
+          ],
+          child: MaterialApp(
+            theme: OrangeTheme.data,
+            home: const SignInScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Welcome back'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(find.text('Sign up'), findsOneWidget);
+      expect(findLargeOrangeBlocks(tester), isEmpty);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authRepositoryProvider.overrideWithValue(_SignedOutAuthRepo()),
+          ],
+          child: MaterialApp(
+            theme: OrangeTheme.data,
+            home: const SignUpScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Confirm password'), findsOneWidget);
+      expect(find.text('Sign up'), findsOneWidget);
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(findLargeOrangeBlocks(tester), isEmpty);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: OrangeTheme.data,
+          home: const ConfirmEmailScreen(email: 'a@example.com'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Check your email'), findsOneWidget);
+      expect(findLargeOrangeBlocks(tester), isEmpty);
+    });
+
+    testWidgets(
+      'Onboarding step bar uses accent on neutral track with screen reader text',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                profileRepositoryProvider.overrideWithValue(
+                  FakeProfileRepository(),
+                ),
+              ],
+              child: MaterialApp(
+                theme: OrangeTheme.data,
+                home: const AppPurposeScreen(),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(find.bySemanticsLabel('Step 2 of 3'), findsOneWidget);
+
+          final barContainers = tester.widgetList<Container>(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is Container &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration! as BoxDecoration).borderRadius ==
+                      BorderRadius.circular(3),
+            ),
+          );
+          final barColors = barContainers
+              .map((c) => (c.decoration! as BoxDecoration).color)
+              .toList();
+          expect(barColors, [
+            OrangeColors.accent,
+            OrangeColors.accent,
+            OrangeColors.raised,
+          ]);
+          expect(findLargeOrangeBlocks(tester), isEmpty);
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'GoalDetailsScreen selected choice shows check icon in addition to color',
+      (tester) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
+            ],
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: const GoalDetailsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byIcon(Icons.check_circle), findsNothing);
+        await tester.tap(find.text('Lose fat'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.check_circle), findsOneWidget);
       },
     );
   });

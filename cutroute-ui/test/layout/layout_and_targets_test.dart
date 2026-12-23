@@ -185,12 +185,12 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final signUpButton = find.widgetWithText(TextButton, 'Sign Up');
+        final signUpButton = find.widgetWithText(TextButton, 'Sign up');
         expect(signUpButton, findsOneWidget);
         expectMinTapTarget(tester, signUpButton, 48);
 
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.text('Sign Up'),
+          find.text('Sign up'),
         );
         expect(paragraph.textScaler.scale(14.0), 28.0);
       },
@@ -213,12 +213,12 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final signInButton = find.widgetWithText(TextButton, 'Sign In');
+        final signInButton = find.widgetWithText(TextButton, 'Sign in');
         expect(signInButton, findsOneWidget);
         expectMinTapTarget(tester, signInButton, 48);
 
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.text('Sign In'),
+          find.text('Sign in'),
         );
         expect(paragraph.textScaler.scale(14.0), 28.0);
       },

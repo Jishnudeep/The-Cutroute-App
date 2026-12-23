@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_input.dart';
@@ -122,16 +121,16 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         ),
         title: Text(
           'CutRoute',
-          style: AppTypography.titleLarge.copyWith(
-            fontWeight: FontWeight.w900,
-            color: AppColors.primary,
+          style: OrangeTypography.screenTitle.copyWith(
+            fontSize: 22,
+            color: OrangeColors.accent,
           ),
         ),
         centerTitle: true,
       ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: AutofillGroup(
@@ -140,14 +139,12 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 children: [
                   Text(
                     'Create your account',
-                    style: AppTypography.headlineMedium,
+                    style: OrangeTypography.screenTitle,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     'Sign up with your email to save your workouts.',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                   ),
                   const SizedBox(height: 32),
                   if (_errorMessage != null) ...[
@@ -180,7 +177,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   ),
                   const SizedBox(height: 24),
                   KineticInput(
-                    label: 'Confirm Password',
+                    label: 'Confirm password',
                     hintText: '••••••••',
                     controller: _confirmPasswordController,
                     obscureText: true,
@@ -192,7 +189,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   ),
                   const SizedBox(height: 40),
                   KineticButton(
-                    text: _isLoading ? 'Signing Up...' : 'Sign Up',
+                    text: _isLoading ? 'Signing up...' : 'Sign up',
                     isLoading: _isLoading,
                     onPressed: _handleSignUp,
                   ),
@@ -204,16 +201,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                       children: [
                         Text(
                           'Already have an account? ',
-                          style: AppTypography.bodyMedium,
+                          style: OrangeTypography.bodyMuted,
                         ),
                         TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                          ),
                           onPressed: () {
                             ref
                                 .read(authControllerProvider.notifier)
@@ -221,9 +211,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                             context.pushReplacement('/signin');
                           },
                           child: Text(
-                            'Sign In',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.primary,
+                            'Sign in',
+                            style: OrangeTypography.bodyMuted.copyWith(
+                              color: OrangeColors.accent,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

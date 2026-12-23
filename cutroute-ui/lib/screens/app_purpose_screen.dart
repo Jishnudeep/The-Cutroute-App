@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/onboarding_widgets.dart';
@@ -105,22 +104,23 @@ class _PurposeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: AppColors.primary, size: 32),
+            Icon(icon, color: OrangeColors.accent, size: 32),
             const SizedBox(height: 16),
             Text(
               title,
-              style: AppTypography.titleLarge.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: OrangeTypography.screenTitle.copyWith(fontSize: 20),
             ),
             const SizedBox(height: 8),
-            Text(description, style: AppTypography.bodyMedium),
+            Text(description, style: OrangeTypography.bodyMuted),
             const SizedBox(height: 16),
             if (showSpinner)
               const SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: OrangeColors.accent,
+                ),
               )
             else
               Row(
@@ -128,8 +128,8 @@ class _PurposeCard extends StatelessWidget {
                   Flexible(
                     child: Text(
                       'Choose this',
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.primary,
+                      style: OrangeTypography.bodyMuted.copyWith(
+                        color: OrangeColors.accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -138,7 +138,7 @@ class _PurposeCard extends StatelessWidget {
                   const Icon(
                     Icons.arrow_forward,
                     size: 16,
-                    color: AppColors.primary,
+                    color: OrangeColors.accent,
                   ),
                 ],
               ),

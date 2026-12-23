@@ -676,12 +676,12 @@ void main() {
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
-      await tester.ensureVisible(find.text('Sign In'));
-      await tester.tap(find.text('Sign In'));
+      await tester.ensureVisible(find.text('Sign in'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       // Hold User B's quota load so User A's quota would leak if not reset.

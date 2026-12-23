@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../features/auth/auth_controller.dart';
 
@@ -14,7 +13,7 @@ class WelcomeScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 32.0),
+          padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 32.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -25,24 +24,20 @@ class WelcomeScreen extends ConsumerWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
+                      color: OrangeColors.accent,
                       borderRadius: BorderRadius.circular(12),
-                      gradient: const LinearGradient(
-                        colors: [AppColors.primary, AppColors.primaryContainer],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
                     ),
                     child: const Icon(
                       Icons.route_outlined,
-                      color: AppColors.onGradient,
+                      color: OrangeColors.onAccent,
                     ),
                   ),
                   const SizedBox(width: 12),
                   Flexible(
                     child: Text(
                       'CutRoute',
-                      style: AppTypography.titleLarge.copyWith(
-                        fontWeight: FontWeight.w900,
+                      style: OrangeTypography.screenTitle.copyWith(
+                        fontSize: 22,
                         letterSpacing: -0.5,
                       ),
                     ),
@@ -54,9 +49,11 @@ class WelcomeScreen extends ConsumerWidget {
 
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final baseStyle = AppTypography.displayLarge.copyWith(
+                  final baseStyle = OrangeTypography.screenTitle.copyWith(
                     fontSize: 48,
+                    fontWeight: FontWeight.w800,
                     height: 1.05,
+                    letterSpacing: -0.88,
                   );
                   final fittedSize = _maxHeadlineFontSize(
                     words: const ['Track', 'your', 'workouts'],
@@ -76,8 +73,8 @@ class WelcomeScreen extends ConsumerWidget {
 
               Text(
                 'Log your sets and see how well you recover between sessions.',
-                style: AppTypography.bodyLarge.copyWith(
-                  color: AppColors.onSurfaceVariant,
+                style: OrangeTypography.body.copyWith(
+                  color: OrangeColors.textSecondary,
                 ),
               ),
 
@@ -85,7 +82,7 @@ class WelcomeScreen extends ConsumerWidget {
 
               // Actions
               KineticButton(
-                text: 'Get Started',
+                text: 'Get started',
                 onPressed: () {
                   ref
                       .read(authControllerProvider.notifier)
@@ -98,6 +95,9 @@ class WelcomeScreen extends ConsumerWidget {
 
               Center(
                 child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: OrangeColors.text,
+                  ),
                   onPressed: () {
                     ref
                         .read(authControllerProvider.notifier)
@@ -105,9 +105,9 @@ class WelcomeScreen extends ConsumerWidget {
                     context.push('/signin');
                   },
                   child: Text(
-                    'Sign In',
-                    style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.onSurface,
+                    'Sign in',
+                    style: OrangeTypography.cardTitle.copyWith(
+                      color: OrangeColors.text,
                     ),
                   ),
                 ),

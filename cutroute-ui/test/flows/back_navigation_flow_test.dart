@@ -262,7 +262,7 @@ void main() {
       tester,
     ) async {
       await pumpWelcome(tester);
-      await tester.tap(find.text('Get Started'));
+      await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
       expect(find.byType(SignUpScreen), findsOneWidget);
 
@@ -275,7 +275,7 @@ void main() {
       tester,
     ) async {
       await pumpWelcome(tester);
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -288,9 +288,9 @@ void main() {
       'switching from sign-in to sign-up keeps the welcome screen below',
       (tester) async {
         await pumpWelcome(tester);
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
+        await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
         await tester.pumpAndSettle();
         expect(find.byType(SignUpScreen), findsOneWidget);
 
