@@ -74,6 +74,75 @@ void main() {
     });
   });
 
+  group('resolveNextMealType', () {
+    Meal mealOn(String date, MealType? type) => Meal(
+      id: 'm-$date-${type?.wire}',
+      userId: 'u',
+      name: 'Food',
+      calories: 400,
+      mealType: type,
+      date: date,
+      source: MealSource.manual,
+      createdAt: DateTime(2026, 12, 15, 19),
+      updatedAt: DateTime(2026, 12, 15, 19),
+    );
+
+    test('dinner logged at 19:00 returns snack', () {
+      expect(
+        resolveNextMealType(
+          localNow: DateTime(2026, 12, 15, 19, 0),
+          today: today,
+          meals: [mealOn('2026-12-15', MealType.dinner)],
+        ),
+        MealType.snack,
+      );
+    });
+
+    test('only another meal type logged keeps dinner', () {
+      expect(
+        resolveNextMealType(
+          localNow: DateTime(2026, 12, 15, 19, 0),
+          today: today,
+          meals: [mealOn('2026-12-15', MealType.lunch)],
+        ),
+        MealType.dinner,
+      );
+    });
+
+    test('yesterday dinner does not count today', () {
+      expect(
+        resolveNextMealType(
+          localNow: DateTime(2026, 12, 15, 19, 0),
+          today: today,
+          meals: [mealOn('2026-12-14', MealType.dinner)],
+        ),
+        MealType.dinner,
+      );
+    });
+
+    test('past midnight uses the new day', () {
+      expect(
+        resolveNextMealType(
+          localNow: DateTime(2026, 12, 16, 0, 5),
+          today: DateTime(2026, 12, 16),
+          meals: [mealOn('2026-12-15', MealType.breakfast)],
+        ),
+        MealType.breakfast,
+      );
+    });
+
+    test('null meals (loading or failed) keeps time-of-day type', () {
+      expect(
+        resolveNextMealType(
+          localNow: DateTime(2026, 12, 15, 19, 0),
+          today: today,
+          meals: null,
+        ),
+        MealType.dinner,
+      );
+    });
+  });
+
   group('Workout slot recovery hint', () {
     final push = _routine('r1', 'Push Day A', [
       MuscleGroup.chest,

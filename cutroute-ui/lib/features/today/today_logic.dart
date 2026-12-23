@@ -253,6 +253,23 @@ TodayMinorMacro _buildMinorMacro(String name, double eatenG, int? targetG) {
   );
 }
 
+/// Picks the meal type for Today's Next meal row. If a meal of the current
+/// time's type is already logged on [today], switches to [MealType.snack].
+/// Pass null for [meals] while loading or on error to keep the time's type.
+MealType resolveNextMealType({
+  required DateTime localNow,
+  required DateTime today,
+  required List<Meal>? meals,
+}) {
+  final suggested = suggestedMealTypeForTime(localNow);
+  if (meals == null) return suggested;
+  final todayWire = formatWireDate(stripTime(today));
+  final alreadyLogged = meals.any(
+    (m) => m.date == todayWire && m.mealType == suggested,
+  );
+  return alreadyLogged ? MealType.snack : suggested;
+}
+
 /// From 18:00 onwards, "Review my day" becomes the most prominent action on
 /// Today and Start/Resume becomes outlined.
 bool isEveningReviewPrimary(DateTime localNow) => localNow.hour >= 18;

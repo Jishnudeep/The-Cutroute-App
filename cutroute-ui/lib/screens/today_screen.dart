@@ -10,7 +10,6 @@ import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/profile_initial_avatar.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
-import '../features/nutrition/nutrition_logic.dart';
 import '../features/nutrition/nutrition_models.dart';
 import '../features/nutrition/nutrition_providers.dart';
 import '../features/profile/profile_models.dart';
@@ -622,6 +621,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
                     now: now,
                     today: today,
                     summaryAsync: summaryAsync,
+                    mealsAsync: mealsAsync,
                     recentsAsync: recentsAsync,
                     weightHistoryAsync: weightHistoryAsync,
                     latestWeightAsync: latestWeightAsync,
@@ -1054,6 +1054,7 @@ class _NextSection extends StatelessWidget {
   final DateTime now;
   final DateTime today;
   final AsyncValue<DailySummary> summaryAsync;
+  final AsyncValue<List<Meal>> mealsAsync;
   final AsyncValue<List<Meal>> recentsAsync;
   final AsyncValue<List<WeightLogEntry>> weightHistoryAsync;
   final AsyncValue<WeightLogEntry?> latestWeightAsync;
@@ -1083,6 +1084,7 @@ class _NextSection extends StatelessWidget {
     required this.now,
     required this.today,
     required this.summaryAsync,
+    required this.mealsAsync,
     required this.recentsAsync,
     required this.weightHistoryAsync,
     required this.latestWeightAsync,
@@ -1112,7 +1114,14 @@ class _NextSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final eveningPrimary = isEveningReviewPrimary(now);
-    final mealType = suggestedMealTypeForTime(now);
+    final loadedMeals = (!mealsAsync.isLoading && !mealsAsync.hasError)
+        ? mealsAsync.asData?.value
+        : null;
+    final mealType = resolveNextMealType(
+      localNow: now,
+      today: today,
+      meals: loadedMeals,
+    );
     final summary = summaryAsync.asData?.value;
     final mealSubtitle = summary != null
         ? formatNextMealSubtitle(summary)

@@ -703,6 +703,185 @@ void main() {
       );
       semantics.dispose();
     });
+
+    testWidgets(
+      'dinner logged at 19:00 switches Next meal to Snack for Add and recent chip',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+          meals: [
+            _meal(
+              id: 'm-din',
+              date: '2026-12-15',
+              name: 'Pasta',
+              calories: 700,
+              mealType: 'dinner',
+              loggedAt: '2026-12-15T19:00:00',
+            ),
+            _meal(
+              id: 'm-old',
+              date: '2026-12-14',
+              name: 'Chicken rice bowl',
+              calories: 620,
+              mealType: 'lunch',
+            ),
+          ],
+        );
+        await _pumpApp(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 15, 19, 45),
+          size: const Size(390, 1200),
+        );
+
+        final mealRow = find.byKey(const Key('today-next-meal'));
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Snack')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Dinner')),
+          findsNothing,
+        );
+
+        // Add presets Snack.
+        await tester.tap(
+          find.descendant(of: mealRow, matching: find.text('Add')),
+        );
+        await tester.pumpAndSettle();
+        final addForm = tester.widget<MealFormScreen>(
+          find.byType(MealFormScreen),
+        );
+        expect(addForm.args.presetMealType?.formLabel, 'Snack');
+        Navigator.of(tester.element(find.byType(MealFormScreen))).pop();
+        await tester.pumpAndSettle();
+
+        // Recent chip also presets Snack.
+        await tester.tap(
+          find.descendant(
+            of: mealRow,
+            matching: find.text('Chicken rice bowl'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final repeatForm = tester.widget<MealFormScreen>(
+          find.byType(MealFormScreen),
+        );
+        expect(repeatForm.args.presetMealType?.formLabel, 'Snack');
+      },
+    );
+
+    testWidgets(
+      'only another meal type logged at 19:00 keeps Next meal as Dinner',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+          meals: [
+            _meal(
+              id: 'm-lun',
+              date: '2026-12-15',
+              name: 'Salad',
+              calories: 400,
+              mealType: 'lunch',
+            ),
+          ],
+        );
+        await _pumpApp(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 15, 19, 0),
+          size: const Size(390, 1200),
+        );
+        final mealRow = find.byKey(const Key('today-next-meal'));
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Dinner')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'yesterday dinner does not switch today 19:00 Next meal to Snack',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+          meals: [
+            _meal(
+              id: 'm-yest-din',
+              date: '2026-12-14',
+              name: 'Steak',
+              calories: 700,
+              mealType: 'dinner',
+            ),
+          ],
+        );
+        await _pumpApp(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 15, 19, 0),
+          size: const Size(390, 1200),
+        );
+        final mealRow = find.byKey(const Key('today-next-meal'));
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Dinner')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'past midnight uses the new day so yesterday dinner does not affect it',
+      (tester) async {
+        var now = DateTime(2026, 12, 15, 23, 55);
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+          meals: [
+            _meal(
+              id: 'm-din',
+              date: '2026-12-15',
+              name: 'Pasta',
+              calories: 700,
+              mealType: 'dinner',
+            ),
+          ],
+        );
+        final backend = FakeBackend([user]);
+        await _pumpApp(
+          tester,
+          backend,
+          clock: () => now,
+          size: const Size(390, 1200),
+        );
+        final mealRow = find.byKey(const Key('today-next-meal'));
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Snack')),
+          findsOneWidget,
+        );
+
+        now = DateTime(2026, 12, 16, 0, 5);
+        backend.serverTodayOverride = now;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: mealRow, matching: find.text('Breakfast')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   group('Cross-tab updates and log-weight sheet', () {
