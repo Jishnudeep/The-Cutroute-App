@@ -109,6 +109,9 @@ void main() {
       expect(find.text('No sets logged'), findsOneWidget);
 
       final calCallsBefore = backend.workoutCalendarMonthQueries.length;
+      final decCallsBefore = backend.workoutCalendarMonthQueries
+          .where((m) => m == '2026-12')
+          .length;
       final novCallsBefore = backend.workoutCalendarMonthQueries
           .where((m) => m == '2026-11')
           .length;
@@ -116,11 +119,16 @@ void main() {
       final historyBefore = backend.workoutHistoryCallCount;
       final recoveryBefore = backend.workoutRecoveryCallCount;
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Discard workout'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(ElevatedButton, 'Discard workout').last,
+      final discardButton = find.widgetWithText(
+        ElevatedButton,
+        'Discard workout',
       );
+      final onPressed = tester.widget<ElevatedButton>(discardButton).onPressed!;
+      onPressed();
+      onPressed();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(discardButton.last);
       await tester.pumpAndSettle();
 
       expect(backend.workoutDeleteCalls, ['sess-empty-1']);
@@ -132,6 +140,10 @@ void main() {
       expect(
         backend.workoutCalendarMonthQueries.length,
         greaterThan(calCallsBefore),
+      );
+      expect(
+        backend.workoutCalendarMonthQueries.where((m) => m == '2026-12').length,
+        greaterThan(decCallsBefore),
       );
       expect(
         backend.workoutCalendarMonthQueries.where((m) => m == '2026-11').length,
@@ -167,11 +179,16 @@ void main() {
       final calCallsBefore = backend.workoutCalendarMonthQueries.length;
       final statsBefore = backend.workoutStatsCallCount;
 
-      await tester.tap(find.widgetWithText(ElevatedButton, 'Discard workout'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(ElevatedButton, 'Discard workout').last,
+      final discardButton = find.widgetWithText(
+        ElevatedButton,
+        'Discard workout',
       );
+      final onPressed = tester.widget<ElevatedButton>(discardButton).onPressed!;
+      onPressed();
+      onPressed();
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tester.tap(discardButton.last);
       await tester.pumpAndSettle();
 
       expect(backend.workoutDeleteCalls, ['sess-empty-2']);
