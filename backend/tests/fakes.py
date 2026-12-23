@@ -25,6 +25,7 @@ CUTROUTE_TABLE_COLUMNS: dict[str, frozenset[str]] = {
         "daily_carbs_target_g",
         "daily_fat_target_g",
         "step_goal",
+        "cardio_adds_to_budget",
         "onboarding_completed",
         "created_at",
         "updated_at",
@@ -373,7 +374,20 @@ class FakeQuery:
 
         if self._select_cols != "*":
             cols = [c.strip() for c in self._select_cols.split(",")]
+            missing = self.fake_db.missing_columns.get(self.table_name, ())
+            for col in cols:
+                if col in missing:
+                    raise APIError({
+                        "message": f"column {self.table_name}.{col} does not exist",
+                        "code": "42703",
+                        "hint": None,
+                        "details": None,
+                    })
             res = [{col: r.get(col) for col in cols} for r in res]
+        else:
+            missing = self.fake_db.missing_columns.get(self.table_name, ())
+            if missing:
+                res = [{k: v for k, v in r.items() if k not in missing} for r in res]
 
         return FakeResponse(data=copy.deepcopy(res))
 
@@ -383,6 +397,7 @@ class FakeSupabase:
         self,
         tables: dict[str, list[dict]] | None = None,
         unique_constraints: dict[str, list[tuple[str, ...]]] | None = None,
+        missing_columns: dict[str, set[str] | frozenset[str]] | None = None,
     ):
         self.tables: dict[str, list[dict]] = (
             {k: [copy.deepcopy(r) for r in v] for k, v in tables.items()}
@@ -390,6 +405,11 @@ class FakeSupabase:
             else {}
         )
         self.unique_constraints: dict[str, list[tuple[str, ...]]] = unique_constraints or {}
+        self.missing_columns: dict[str, set[str]] = (
+            {k: set(v) for k, v in missing_columns.items()}
+            if missing_columns is not None
+            else {}
+        )
         self.select_history: list[tuple[str, str]] = []
 
     def table(self, name: str) -> FakeQuery:
@@ -398,12 +418,16 @@ class FakeSupabase:
     def add_unique_constraint(self, table_name: str, cols: tuple[str, ...]) -> None:
         self.unique_constraints.setdefault(table_name, []).append(cols)
 
+    def drop_column(self, table_name: str, column: str) -> None:
+        self.missing_columns.setdefault(table_name, set()).add(column)
+
     def _validate_columns(self, table_name: str, row: dict[str, Any]) -> None:
         allowed = CUTROUTE_TABLE_COLUMNS.get(table_name)
         if allowed is None:
             return
+        missing = self.missing_columns.get(table_name, ())
         for col in row:
-            if col not in allowed:
+            if col not in allowed or col in missing:
                 raise APIError({
                     "message": f"Could not find the '{col}' column of '{table_name}' in the schema cache",
                     "code": "PGRST204",

@@ -172,15 +172,17 @@ async def get_daily_summary(
 
     profile_res = await (
         supabase_client.table("profiles")
-        .select(", ".join(_TARGET_FIELDS))
+        .select("*")
         .eq("id", user_id)
         .execute()
     )
     targets: MealTargets | None = None
+    cardio_adds_to_budget = False
     if profile_res.data:
         profile_row = profile_res.data[0]
         if any(profile_row.get(k) is not None for k in _TARGET_FIELDS):
             targets = MealTargets(**{k: profile_row.get(k) for k in _TARGET_FIELDS})
+        cardio_adds_to_budget = bool(profile_row.get("cardio_adds_to_budget"))
 
     meals_res = await (
         supabase_client.table("meals")
@@ -189,8 +191,26 @@ async def get_daily_summary(
         .eq("date", str(date))
         .execute()
     )
+    cardio_res = await (
+        supabase_client.table("cardio_sessions")
+        .select("id, calories_burned")
+        .eq("user_id", user_id)
+        .eq("date", str(date))
+        .execute()
+    )
+    cardio_kcal = sum(
+        int(row["calories_burned"])
+        for row in (cardio_res.data or [])
+        if row.get("calories_burned") is not None
+    )
     consumed = summarize_meals_day(meals_res.data or [])
-    return MealSummaryResponse(date=date, targets=targets, consumed=consumed)
+    return MealSummaryResponse(
+        date=date,
+        targets=targets,
+        consumed=consumed,
+        cardio_adds_to_budget=cardio_adds_to_budget,
+        cardio_kcal=cardio_kcal,
+    )
 
 
 @router.post("/estimate", response_model=MealEstimateResponse)

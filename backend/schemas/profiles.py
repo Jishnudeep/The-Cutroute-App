@@ -43,7 +43,15 @@ class ProfileBase(BaseModel):
 class ProfileUpdate(ProfileBase):
     weekly_rate_kg: WeeklyRateKg | None = None
     step_goal: StepGoal | None = None
+    cardio_adds_to_budget: bool | None = None
     onboarding_completed: bool | None = None
+
+    @field_validator("cardio_adds_to_budget", mode="before")
+    @classmethod
+    def reject_null_cardio_adds_to_budget(cls, v: object) -> object:
+        if v is None:
+            raise ValueError("This field cannot be null.")
+        return v
 
 
 class ProfileResponse(ProfileBase):
@@ -54,7 +62,13 @@ class ProfileResponse(ProfileBase):
     daily_protein_target_g: int | None = None
     daily_carbs_target_g: int | None = None
     daily_fat_target_g: int | None = None
+    cardio_adds_to_budget: bool = False
     floor_applied: bool | None = None
     onboarding_completed: bool
     created_at: datetime
     updated_at: datetime
+
+    @field_validator("cardio_adds_to_budget", mode="before")
+    @classmethod
+    def default_false_if_none(cls, v: object) -> object:
+        return False if v is None else v

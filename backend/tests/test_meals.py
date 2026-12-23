@@ -494,6 +494,8 @@ async def test_meal_summary_null_targets_no_profile_null_macros_and_empty_day(cl
             "meal_count": 0,
             "fiber_meal_count": 0,
         },
+        "cardio_adds_to_budget": False,
+        "cardio_kcal": 0,
     }
 
     # Add an old row with null macros and a new row without profile

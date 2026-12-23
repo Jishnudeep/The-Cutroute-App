@@ -92,6 +92,8 @@ class MealSummaryResponse(BaseModel):
     date: date_type
     targets: MealTargets | None = None
     consumed: MealConsumed
+    cardio_adds_to_budget: bool = False
+    cardio_kcal: int = 0
 
 
 class EstimatedDish(BaseModel):
