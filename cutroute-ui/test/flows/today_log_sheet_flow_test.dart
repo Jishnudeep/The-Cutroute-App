@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +32,7 @@ import 'package:cutroute/screens/progress_screen.dart';
 import 'package:cutroute/screens/routine_editor_screen.dart';
 import 'package:cutroute/screens/steps_sheet.dart';
 import 'package:cutroute/screens/today_screen.dart';
+import 'package:cutroute/screens/workouts_routines_screen.dart';
 import '../test_utils/fake_backend.dart';
 import '../test_utils/layout_harness.dart';
 
@@ -112,6 +116,7 @@ Future<ProviderContainer> _pumpToday(
   required DateTime Function() clock,
   Size size = const Size(390, 900),
   double textScale = 1.0,
+  bool disableRetry = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -125,6 +130,7 @@ Future<ProviderContainer> _pumpToday(
     const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
   );
   final container = ProviderContainer(
+    retry: disableRetry ? (_, _) => null : null,
     overrides: [
       tokenStoreProvider.overrideWithValue(store),
       timezoneProvider.overrideWithValue(() async => 'UTC'),
@@ -721,4 +727,405 @@ void main() {
       },
     );
   }
+
+  group('Batch 4: Workout row always listed on today + sheet', () {
+    testWidgets(
+      'after a finished workout today shows Next routine after it and starts it',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [
+            _routine(id: 'r1', name: 'Push Day A'),
+            _routine(id: 'r2', name: 'Pull Day B'),
+          ],
+          workoutSessions: [
+            {
+              'id': 'ws-done',
+              'routine_id': 'r1',
+              'routine_name': 'Push Day A',
+              'start_time': '2026-12-23T09:00:00',
+              'end_time': '2026-12-23T09:50:00',
+              'status': 'completed',
+              'local_date': '2026-12-23',
+              'duration_minutes': 50,
+              'sets': [
+                {
+                  'id': 's1',
+                  'exercise_id': 'ex-bench',
+                  'exercise_name': 'Bench Press',
+                  'set_number': 1,
+                  'reps': 8,
+                  'weight_kg': 80.0,
+                  'completed': true,
+                },
+              ],
+            },
+          ],
+        );
+        final backend = FakeBackend([user])
+          ..filterEmptyWorkoutsInHistory = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+        );
+
+        // Next on Today screen still hides its workout slot after finishing.
+        expect(find.byKey(const Key('today-next-workout')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
+        expect(find.text('Next: Pull Day B'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveWorkoutScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'workout in progress shows Resume <name> even when routines fail',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine(id: 'r1', name: 'Push Day A')],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-23T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-23',
+            'sets': [],
+          },
+        );
+        final backend = FakeBackend([user])..failRoutinesGet = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+          disableRetry: true,
+        );
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
+        expect(find.text('Resume Push Day A'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'workout in progress shows Resume <name> even when history fails',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine(id: 'r1', name: 'Push Day A')],
+          activeSession: {
+            'id': 'ws-open',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-23T10:00:00Z',
+            'status': 'in_progress',
+            'local_date': '2026-12-23',
+            'sets': [],
+          },
+        );
+        final backend = FakeBackend([user])..failWorkoutHistory = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+        );
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
+        expect(find.text('Resume Push Day A'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when routines fail and nothing is in progress shows Start a workout and opens Workouts',
+      (tester) async {
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+        );
+        final backend = FakeBackend([user])..failRoutinesGet = true;
+        await _pumpToday(
+          tester,
+          backend,
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+          disableRetry: true,
+        );
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
+        expect(find.text('Start a workout'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pumpAndSettle();
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'when history is loading and nothing is in progress shows Start a workout and opens Workouts',
+      (tester) async {
+        final holdHistory = Completer<void>();
+        final user = FakeUser(
+          email: 'a@test.com',
+          accessToken: 'tok-a',
+          profile: _profile(),
+          routines: [_routine()],
+        );
+        final backend = FakeBackend([user])..holdWorkoutHistory = holdHistory;
+
+        tester.view.physicalSize = const Size(390, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+        DateTime clock() => DateTime(2026, 12, 23, 14, 0);
+        backend.serverTodayOverride = clock();
+        final store = InMemoryTokenStore(
+          const Tokens(access: 'tok-a', refresh: 'refresh-tok-a'),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            tokenStoreProvider.overrideWithValue(store),
+            timezoneProvider.overrideWithValue(() async => 'UTC'),
+            todayClockProvider.overrideWithValue(clock),
+            nutritionClockProvider.overrideWithValue(clock),
+            cardioClockProvider.overrideWithValue(clock),
+            weightClockProvider.overrideWithValue(clock),
+            workoutsClockProvider.overrideWithValue(clock),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(apiClientProvider).dio.httpClientAdapter = backend;
+        final router = container.read(routerProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: AppTheme.darkTheme,
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go('/today');
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        await tester.tap(find.byKey(const Key('today-log-fab')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(find.byKey(const Key('log-sheet-row-workout')), findsOneWidget);
+        expect(find.text('Start a workout'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('log-sheet-row-workout')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+
+        holdHistory.complete();
+        await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  group('Batch 4: screen reader tap actions on buttons', () {
+    SemanticsNode rootSemanticsOf(WidgetTester tester) {
+      var node = tester.getSemantics(find.byType(MaterialApp));
+      while (node.parent != null) {
+        node = node.parent!;
+      }
+      return node;
+    }
+
+    List<String> buttonsMissingTap(SemanticsNode root) {
+      final missing = <String>[];
+      void visit(SemanticsNode node) {
+        final data = node.getSemanticsData();
+        final enabled = data.flagsCollection.isEnabled != Tristate.isFalse;
+        if (data.flagsCollection.isButton &&
+            enabled &&
+            !data.flagsCollection.isHidden &&
+            !data.hasAction(SemanticsAction.tap)) {
+          missing.add(data.label.isNotEmpty ? data.label : '(id=${node.id})');
+        }
+        node.visitChildren((child) {
+          visit(child);
+          return true;
+        });
+      }
+
+      visit(root);
+      return missing;
+    }
+
+    FakeUser richUser() => FakeUser(
+      email: 'a@test.com',
+      accessToken: 'tok-a',
+      profile: _profile(),
+      routines: [_routine()],
+      meals: [
+        {
+          'id': 'm1',
+          'user_id': 'a@test.com',
+          'name': 'Chicken rice bowl',
+          'calories': 620,
+          'protein_g': 48.0,
+          'carbs_g': 65.0,
+          'fat_g': 16.0,
+          'meal_type': 'lunch',
+          'date': '2026-12-23',
+          'source': 'manual',
+          'logged_at': '2026-12-23T12:40:00',
+          'created_at': '2026-12-23T12:40:00',
+          'updated_at': '2026-12-23T12:40:00',
+        },
+        {
+          'id': 'm2',
+          'user_id': 'a@test.com',
+          'name': 'Oats and whey',
+          'calories': 450,
+          'protein_g': 35.0,
+          'carbs_g': 50.0,
+          'fat_g': 10.0,
+          'meal_type': 'breakfast',
+          'date': '2026-12-22',
+          'source': 'manual',
+          'logged_at': '2026-12-22T08:00:00',
+          'created_at': '2026-12-22T08:00:00',
+          'updated_at': '2026-12-22T08:00:00',
+        },
+      ],
+      weightLogs: [
+        {
+          'id': 'w1',
+          'user_id': 'a@test.com',
+          'weight_kg': 82.4,
+          'date': '2026-12-23',
+          'created_at': '2026-12-23T07:10:00',
+          'updated_at': '2026-12-23T07:10:00',
+        },
+      ],
+    );
+
+    for (final entry in <(String, int)>[('midday', 14), ('evening', 19)]) {
+      testWidgets(
+        'every enabled button on Today (${entry.$1}) and open + sheet has tap action',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          try {
+            await _pumpToday(
+              tester,
+              FakeBackend([richUser()]),
+              clock: () => DateTime(2026, 12, 23, entry.$2, 0),
+              size: const Size(390, 1400),
+            );
+
+            final root = rootSemanticsOf(tester);
+            expect(
+              buttonsMissingTap(root),
+              isEmpty,
+              reason: 'Enabled buttons on Today (${entry.$1}) lack tap action',
+            );
+
+            // Disabled next-day arrow on today must keep no tap action.
+            final nextArrow = tester.getSemantics(find.byTooltip('Next day'));
+            expect(
+              nextArrow.getSemanticsData().flagsCollection.isEnabled,
+              Tristate.isFalse,
+            );
+            expect(
+              nextArrow.getSemanticsData().hasAction(SemanticsAction.tap),
+              isFalse,
+            );
+
+            // Invoke + button through semantics and expect the sheet to open.
+            final fabFinder = find.semantics.byLabel('Log');
+            expect(fabFinder, findsOneWidget);
+            tester.semantics.performAction(fabFinder, SemanticsAction.tap);
+            await tester.pumpAndSettle();
+            expect(find.byKey(const Key('today-log-sheet')), findsOneWidget);
+
+            expect(
+              buttonsMissingTap(root),
+              isEmpty,
+              reason: 'Enabled buttons on open + sheet lack tap action',
+            );
+          } finally {
+            handle.dispose();
+          }
+        },
+      );
+    }
+
+    testWidgets('every enabled button on Workouts has tap action', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        final user = richUser()
+          ..workoutSessions.add({
+            'id': 'ws-done',
+            'routine_id': 'r1',
+            'routine_name': 'Push Day A',
+            'start_time': '2026-12-22T09:00:00',
+            'end_time': '2026-12-22T09:50:00',
+            'status': 'completed',
+            'local_date': '2026-12-22',
+            'duration_minutes': 50,
+            'sets': [
+              {
+                'id': 's1',
+                'exercise_id': 'ex-bench',
+                'exercise_name': 'Bench Press',
+                'set_number': 1,
+                'reps': 8,
+                'weight_kg': 80.0,
+                'completed': true,
+              },
+            ],
+          });
+        final container = await _pumpToday(
+          tester,
+          FakeBackend([user]),
+          clock: () => DateTime(2026, 12, 23, 14, 0),
+          size: const Size(390, 1200),
+        );
+        container.read(routerProvider).go('/workouts');
+        await tester.pumpAndSettle();
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+
+        final root = rootSemanticsOf(tester);
+        expect(
+          buttonsMissingTap(root),
+          isEmpty,
+          reason: 'Enabled buttons on Workouts lack tap action',
+        );
+      } finally {
+        handle.dispose();
+      }
+    });
+  });
 }

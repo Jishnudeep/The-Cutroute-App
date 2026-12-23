@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/colors.dart';
-import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
 import '../core/theme/typography.dart';
 import '../core/widgets/confirm_destructive.dart';
@@ -12,6 +11,7 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
+import '../core/widgets/profile_initial_avatar.dart';
 import '../features/profile/profile_repository.dart';
 import '../features/routines/routine_editor_controller.dart';
 import '../features/routines/routine_list_controller.dart';
@@ -136,51 +136,9 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         titleSpacing: 8,
         title: Row(
           children: [
-            Semantics(
-              button: true,
-              label: 'Profile',
-              excludeSemantics: true,
-              child: Tooltip(
-                message: 'Profile',
-                child: InkWell(
-                  onTap: () => context.push('/profile'),
-                  customBorder: const CircleBorder(),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: OrangeColors.card,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: OrangeColors.outline,
-                            width: 1,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: initial != null
-                            ? Text(
-                                initial,
-                                style: OrangeTypography.cardTitle.copyWith(
-                                  fontFamily:
-                                      OrangeTypography.screenTitle.fontFamily,
-                                  fontWeight: FontWeight.w700,
-                                  color: OrangeColors.text,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.person_outline,
-                                size: 20,
-                                color: OrangeColors.textSecondary,
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            ProfileInitialAvatar(
+              initial: initial,
+              onTap: () => context.push('/profile'),
             ),
             const SizedBox(width: 8),
             Flexible(

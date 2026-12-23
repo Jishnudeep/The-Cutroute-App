@@ -7,6 +7,7 @@ import '../core/api/api_exception.dart';
 import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
+import '../core/widgets/profile_initial_avatar.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/nutrition/nutrition_logic.dart';
@@ -407,6 +408,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
         case _LogSheetActionKind.weight:
           await _openWeightSheet(isToday ? null : selectedDay);
         case _LogSheetActionKind.workout:
+          if (action.openWorkouts) {
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              router.go('/workouts');
+            }
+            return;
+          }
           final workout = action.workout;
           if (workout == null) return;
           switch (workout.kind) {
@@ -760,6 +768,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen>
           button: true,
           label: 'Log',
           excludeSemantics: true,
+          onTap: _openLogSheet,
           child: SizedBox(
             width: 56,
             height: 56,
@@ -806,8 +815,9 @@ enum _LogSheetActionKind { meal, weight, workout, cardio, steps }
 class _LogSheetAction {
   final _LogSheetActionKind kind;
   final TodayWorkoutNextData? workout;
+  final bool openWorkouts;
 
-  const _LogSheetAction(this.kind, {this.workout});
+  const _LogSheetAction(this.kind, {this.workout, this.openWorkouts = false});
 }
 
 class _TodayLogSheet extends ConsumerStatefulWidget {
@@ -862,33 +872,22 @@ class _TodayLogSheetState extends ConsumerState<_TodayLogSheet> {
       steps: stepsAsync.asData?.value,
     );
 
-    TodayWorkoutNextData? workoutData;
-    String? workoutSubtitle;
+    TodayLogSheetWorkoutState? workoutState;
     if (isToday) {
-      final activeSession = activeSessionAsync.asData?.value;
-      final routines = routinesAsync.asData?.value;
-      final history = workoutsHistoryAsync.asData?.value;
-      if (activeSession != null && routines != null) {
-        workoutData = buildTodayWorkoutNext(
-          today: today,
-          routines: routines,
-          history: history ?? const [],
-          activeSession: activeSession,
-          recovery: null,
-        );
-      } else if (activeSessionAsync.hasValue &&
-          activeSession == null &&
-          routines != null &&
-          history != null) {
-        workoutData = buildTodayWorkoutNext(
-          today: today,
-          routines: routines,
-          history: history,
-          activeSession: null,
-          recovery: null,
-        );
-      }
-      workoutSubtitle = formatLogSheetWorkoutSubtitle(workoutData);
+      workoutState = buildLogSheetWorkoutState(
+        routines: routinesAsync.hasError ? null : routinesAsync.asData?.value,
+        history: workoutsHistoryAsync.hasError
+            ? null
+            : workoutsHistoryAsync.asData?.value,
+        activeSession: activeSessionAsync.hasError
+            ? null
+            : activeSessionAsync.asData?.value,
+        isActiveLoading:
+            activeSessionAsync.isLoading && !activeSessionAsync.hasValue,
+        hasActiveError: activeSessionAsync.hasError,
+        hasRoutinesError: routinesAsync.hasError,
+        hasHistoryError: workoutsHistoryAsync.hasError,
+      );
     }
 
     final title = formatLogSheetTitle(selectedDay, today);
@@ -941,16 +940,17 @@ class _TodayLogSheetState extends ConsumerState<_TodayLogSheet> {
                 onTap: () =>
                     _pick(const _LogSheetAction(_LogSheetActionKind.weight)),
               ),
-              if (isToday && workoutData != null)
+              if (isToday && workoutState != null)
                 _LogSheetRow(
                   rowKey: const Key('log-sheet-row-workout'),
                   icon: Icons.fitness_center,
                   title: 'Workout',
-                  subtitle: workoutSubtitle,
+                  subtitle: workoutState.subtitle,
                   onTap: () => _pick(
                     _LogSheetAction(
                       _LogSheetActionKind.workout,
-                      workout: workoutData,
+                      workout: workoutState!.actionData,
+                      openWorkouts: workoutState.openWorkoutsTab,
                     ),
                   ),
                 ),
@@ -1002,6 +1002,7 @@ class _LogSheetRow extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         key: rowKey,
         onTap: onTap,
@@ -1559,6 +1560,7 @@ class _RepeatMealChip extends StatelessWidget {
       button: true,
       label: 'Repeat ${meal.name}',
       excludeSemantics: true,
+      onTap: onTap,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
@@ -1624,6 +1626,7 @@ class _ReviewDayRow extends StatelessWidget {
       button: true,
       label: '$title, $subtitle. Open AI reviews.',
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         key: const Key('today-next-review'),
         onTap: onTap,
@@ -1778,6 +1781,7 @@ class _LoggedRow extends StatelessWidget {
       button: true,
       label: sentenceParts.join(', '),
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
@@ -1902,52 +1906,7 @@ class _TodayHeader extends StatelessWidget {
               ],
             ),
           ),
-          Semantics(
-            button: true,
-            label: 'Profile',
-            excludeSemantics: true,
-            child: Tooltip(
-              message: 'Profile',
-              child: InkWell(
-                onTap: onProfileTap,
-                customBorder: const CircleBorder(),
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: OrangeColors.card,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: OrangeColors.outline,
-                          width: 1,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: initial != null
-                          ? Text(
-                              initial,
-                              style: OrangeTypography.cardTitle.copyWith(
-                                fontFamily:
-                                    OrangeTypography.screenTitle.fontFamily,
-                                fontWeight: FontWeight.w700,
-                                color: OrangeColors.text,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.person_outline,
-                              size: 20,
-                              color: OrangeColors.textSecondary,
-                            ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          ProfileInitialAvatar(initial: initial, onTap: onProfileTap),
         ],
       ),
     );
@@ -2018,6 +1977,7 @@ class _WeekStrip extends StatelessWidget {
                 selected: day.isSelected,
                 label: day.semanticsLabel,
                 excludeSemantics: true,
+                onTap: () => onSelect(day.date),
                 child: InkWell(
                   onTap: () => onSelect(day.date),
                   borderRadius: BorderRadius.circular(12),

@@ -247,4 +247,146 @@ void main() {
       );
     });
   });
+
+  group('buildLogSheetWorkoutState', () {
+    const push = Routine(
+      id: 'r1',
+      name: 'Push Day A',
+      exercises: [
+        RoutineExercise(
+          id: 're1',
+          exerciseId: 'ex1',
+          name: 'Bench Press',
+          muscleGroup: MuscleGroup.chest,
+          sortOrder: 0,
+          targetSets: 3,
+          targetRepsMin: 8,
+        ),
+      ],
+    );
+    const pull = Routine(
+      id: 'r2',
+      name: 'Pull Day B',
+      exercises: [
+        RoutineExercise(
+          id: 're2',
+          exerciseId: 'ex2',
+          name: 'Row',
+          muscleGroup: MuscleGroup.back,
+          sortOrder: 0,
+          targetSets: 3,
+          targetRepsMin: 8,
+        ),
+      ],
+    );
+
+    test('completed workout today still picks the next routine', () {
+      final doneToday = WorkoutSession(
+        id: 'ws-done',
+        routineId: 'r1',
+        startTime: DateTime(2026, 12, 23, 9),
+        endTime: DateTime(2026, 12, 23, 10),
+        status: 'completed',
+        localDate: '2026-12-23',
+      );
+      final state = buildLogSheetWorkoutState(
+        routines: const [push, pull],
+        history: [doneToday],
+        activeSession: null,
+        isActiveLoading: false,
+        hasActiveError: false,
+        hasRoutinesError: false,
+        hasHistoryError: false,
+      );
+      expect(state.subtitle, 'Next: Pull Day B');
+      expect(state.openWorkoutsTab, isFalse);
+      expect(state.actionData?.routine?.id, 'r2');
+    });
+
+    test(
+      'active session returns Resume even when routines and history fail',
+      () {
+        final active = WorkoutSession(
+          id: 'ws-open',
+          routineId: 'r1',
+          routineName: 'Push Day A',
+          startTime: DateTime(2026, 12, 23, 10),
+          status: 'in_progress',
+          localDate: '2026-12-23',
+        );
+        final state = buildLogSheetWorkoutState(
+          routines: null,
+          history: null,
+          activeSession: active,
+          isActiveLoading: false,
+          hasActiveError: false,
+          hasRoutinesError: true,
+          hasHistoryError: true,
+        );
+        expect(state.subtitle, 'Resume Push Day A');
+        expect(state.openWorkoutsTab, isFalse);
+        expect(state.actionData?.kind, TodayWorkoutNextKind.resume);
+      },
+    );
+
+    test('loading or error with nothing in progress opens Workouts', () {
+      for (final state in [
+        buildLogSheetWorkoutState(
+          routines: const [push],
+          history: const [],
+          activeSession: null,
+          isActiveLoading: true,
+          hasActiveError: false,
+          hasRoutinesError: false,
+          hasHistoryError: false,
+        ),
+        buildLogSheetWorkoutState(
+          routines: const [push],
+          history: const [],
+          activeSession: null,
+          isActiveLoading: false,
+          hasActiveError: true,
+          hasRoutinesError: false,
+          hasHistoryError: false,
+        ),
+        buildLogSheetWorkoutState(
+          routines: null,
+          history: const [],
+          activeSession: null,
+          isActiveLoading: false,
+          hasActiveError: false,
+          hasRoutinesError: true,
+          hasHistoryError: false,
+        ),
+        buildLogSheetWorkoutState(
+          routines: const [push],
+          history: null,
+          activeSession: null,
+          isActiveLoading: false,
+          hasActiveError: false,
+          hasRoutinesError: false,
+          hasHistoryError: true,
+        ),
+      ]) {
+        expect(state.subtitle, 'Start a workout');
+        expect(state.openWorkoutsTab, isTrue);
+        expect(state.actionData, isNull);
+      }
+    });
+
+    test('no routines returns Build a routine', () {
+      final state = buildLogSheetWorkoutState(
+        routines: const [],
+        history: const [],
+        activeSession: null,
+        isActiveLoading: false,
+        hasActiveError: false,
+        hasRoutinesError: false,
+        hasHistoryError: false,
+      );
+      expect(state.subtitle, 'Build a routine');
+      expect(state.openWorkoutsTab, isFalse);
+      expect(state.actionData?.kind, TodayWorkoutNextKind.buildRoutine);
+    });
+  });
 }

@@ -695,3 +695,81 @@ String? formatLogSheetWorkoutSubtitle(TodayWorkoutNextData? data) {
     TodayWorkoutNextKind.buildRoutine => 'Build a routine',
   };
 }
+
+class TodayLogSheetWorkoutState {
+  final String subtitle;
+  final TodayWorkoutNextData? actionData;
+  final bool openWorkoutsTab;
+
+  const TodayLogSheetWorkoutState({
+    required this.subtitle,
+    this.actionData,
+    this.openWorkoutsTab = false,
+  });
+}
+
+/// Resolves the Workout row on today's `+` sheet. Unlike Next on Today, this
+/// row is always shown: completed workouts offer the next routine, in-progress
+/// workouts offer Resume even if routines or history failed, and loading or
+/// error states with nothing in progress open the Workouts tab.
+TodayLogSheetWorkoutState buildLogSheetWorkoutState({
+  required List<Routine>? routines,
+  required List<WorkoutSession>? history,
+  required WorkoutSession? activeSession,
+  required bool isActiveLoading,
+  required bool hasActiveError,
+  required bool hasRoutinesError,
+  required bool hasHistoryError,
+}) {
+  if (activeSession != null && !hasActiveError) {
+    final data = buildTodayWorkoutNext(
+      today: DateTime(2000),
+      routines: routines ?? const [],
+      history: history ?? const [],
+      activeSession: activeSession,
+      recovery: null,
+    )!;
+    return TodayLogSheetWorkoutState(
+      subtitle: formatLogSheetWorkoutSubtitle(data)!,
+      actionData: data,
+    );
+  }
+
+  if (isActiveLoading ||
+      hasActiveError ||
+      routines == null ||
+      hasRoutinesError ||
+      history == null ||
+      hasHistoryError) {
+    return const TodayLogSheetWorkoutState(
+      subtitle: 'Start a workout',
+      openWorkoutsTab: true,
+    );
+  }
+
+  final next = pickNextRoutine(routines, history);
+  if (next == null) {
+    const data = TodayWorkoutNextData(
+      kind: TodayWorkoutNextKind.buildRoutine,
+      title: 'Build a routine',
+      subtitle: 'Add exercises to start tracking your workouts',
+      buttonLabel: 'Build',
+    );
+    return TodayLogSheetWorkoutState(
+      subtitle: formatLogSheetWorkoutSubtitle(data)!,
+      actionData: data,
+    );
+  }
+
+  final data = TodayWorkoutNextData(
+    kind: TodayWorkoutNextKind.start,
+    title: next.name,
+    subtitle: formatWorkoutRecoveryHint(routine: next, recovery: null),
+    buttonLabel: 'Start',
+    routine: next,
+  );
+  return TodayLogSheetWorkoutState(
+    subtitle: formatLogSheetWorkoutSubtitle(data)!,
+    actionData: data,
+  );
+}
