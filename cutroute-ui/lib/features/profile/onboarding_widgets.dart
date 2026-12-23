@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme/colors.dart';
+import '../../core/theme/orange_theme.dart';
 import '../../core/theme/typography.dart';
 import '../../core/widgets/error_banner.dart';
 import '../../core/widgets/kinetic_button.dart';
@@ -85,7 +86,7 @@ class ChoiceTile extends StatelessWidget {
     required this.onTap,
     this.description,
     this.icon,
-    this.accentColor = AppColors.primary,
+    this.accentColor = OrangeColors.accent,
   });
 
   @override
@@ -98,13 +99,11 @@ class ChoiceTile extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: selected
-            ? AppColors.surfaceContainerHighest
-            : AppColors.surfaceContainerLow,
+        color: selected ? OrangeColors.raised : OrangeColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected ? accentColor : AppColors.outlineVariant,
+            color: selected ? accentColor : OrangeColors.outline,
             width: selected ? 2 : 1,
           ),
         ),
@@ -122,7 +121,7 @@ class ChoiceTile extends StatelessWidget {
                       icon,
                       color: selected
                           ? accentColor
-                          : AppColors.onSurfaceVariant,
+                          : OrangeColors.textSecondary,
                     ),
                     const SizedBox(width: 12),
                   ],
@@ -132,12 +131,15 @@ class ChoiceTile extends StatelessWidget {
                       children: [
                         Text(
                           label,
-                          style: AppTypography.titleMedium.copyWith(
-                            color: selected ? accentColor : AppColors.onSurface,
+                          style: OrangeTypography.cardTitle.copyWith(
+                            color: selected ? accentColor : OrangeColors.text,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w600,
                           ),
                         ),
                         if (description != null)
-                          Text(description!, style: AppTypography.bodyMedium),
+                          Text(description!, style: OrangeTypography.bodyMuted),
                       ],
                     ),
                   ),

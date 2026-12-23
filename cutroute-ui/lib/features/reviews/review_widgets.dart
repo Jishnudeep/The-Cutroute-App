@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/colors.dart';
-import '../../core/theme/typography.dart';
+import '../../core/theme/orange_theme.dart';
 import '../../core/utils/consent_store.dart';
 import '../../core/widgets/error_banner.dart';
 import 'review_logic.dart';
 
 Future<bool> _showReviewGoogleConsentDialog(BuildContext context) async {
-  final accepted = await showDialog<bool>(
+  final accepted = await showOrangeDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: AppColors.surfaceContainerHigh,
       scrollable: true,
       title: const Text('Your log is sent to Google'),
       content: Text(
@@ -17,7 +15,7 @@ Future<bool> _showReviewGoogleConsentDialog(BuildContext context) async {
         '(workouts, meals, cardio, steps, weight, your goal and daily targets) '
         "to Google's Gemini service. Google may keep it, use it to improve its "
         'products, and have people review it. Your private workout notes are never sent.',
-        style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
+        style: OrangeTypography.bodyMuted.copyWith(color: OrangeColors.text),
       ),
       actionsOverflowDirection: VerticalDirection.down,
       actionsOverflowButtonSpacing: 8,
@@ -25,17 +23,12 @@ Future<bool> _showReviewGoogleConsentDialog(BuildContext context) async {
         TextButton(
           style: TextButton.styleFrom(
             minimumSize: const Size(48, 48),
-            foregroundColor: AppColors.primary,
+            foregroundColor: OrangeColors.textSecondary,
           ),
           onPressed: () => Navigator.of(ctx).pop(false),
           child: const Text('Not now'),
         ),
-        ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(48, 48),
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.onPrimary,
-          ),
+        FilledButton(
           onPressed: () => Navigator.of(ctx).pop(true),
           child: const Text('Continue'),
         ),
@@ -81,15 +74,15 @@ class ReviewNoticeBox extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: AppColors.surfaceContainerHigh,
+        color: OrangeColors.card,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.outline),
+        border: Border.all(color: OrangeColors.outline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const ExcludeSemantics(
-            child: Icon(Icons.info_outline, color: AppColors.primary),
+            child: Icon(Icons.info_outline, color: OrangeColors.accent),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -97,8 +90,8 @@ class ReviewNoticeBox extends StatelessWidget {
               liveRegion: true,
               child: Text(
                 message,
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.onSurface,
+                style: OrangeTypography.bodyMuted.copyWith(
+                  color: OrangeColors.text,
                 ),
               ),
             ),

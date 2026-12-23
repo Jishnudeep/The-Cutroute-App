@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/reviews/review_logic.dart';
@@ -161,11 +160,8 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.surfaceContainerLow,
           scrolledUnderElevation: 0,
-          elevation: 0,
           automaticallyImplyLeading: false,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
@@ -173,17 +169,12 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: _handleBack,
           ),
-          title: Text(
-            'AI Reviews',
-            style: AppTypography.titleLarge.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          title: Text('AI reviews', style: OrangeTypography.screenTitle),
         ),
         body: SafeArea(
           child: RefreshIndicator(
-            color: AppColors.primary,
+            color: OrangeColors.accent,
+            backgroundColor: OrangeColors.card,
             onRefresh: () =>
                 ref.read(reviewsControllerProvider.notifier).refresh(),
             child: SingleChildScrollView(
@@ -194,17 +185,13 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                 children: [
                   Text(
                     'Get a short written review of what you logged.',
-                    style: AppTypography.bodyLarge.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                   ),
                   if (quota != null) ...[
                     const SizedBox(height: 6),
                     Text(
                       formatReviewQuotaLine(quota),
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
-                      ),
+                      style: OrangeTypography.bodyMuted,
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -265,17 +252,15 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
                   const SizedBox(height: 12),
                   Text(
                     "Reviews are written by AI (Google's Gemini) from what you logged. They can be wrong.",
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.cardSubtitle,
                   ),
                   const SizedBox(height: 24),
                   Semantics(
                     header: true,
                     child: Text(
                       'Last 30 days',
-                      style: AppTypography.titleLarge.copyWith(
-                        fontWeight: FontWeight.bold,
+                      style: OrangeTypography.screenTitle.copyWith(
+                        fontSize: 20,
                       ),
                     ),
                   ),
@@ -352,39 +337,29 @@ class _ActionRowCard extends StatelessWidget {
                     height: 24,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: AppColors.primary,
+                      color: OrangeColors.accent,
                     ),
                   )
                 else
                   ExcludeSemantics(
-                    child: Icon(icon, color: AppColors.primary, size: 24),
+                    child: Icon(icon, color: OrangeColors.accent, size: 24),
                   ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: AppTypography.titleMedium.copyWith(
-                          color: AppColors.onSurface,
-                        ),
-                      ),
+                      Text(title, style: OrangeTypography.rowTitle),
                       const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
+                      Text(subtitle, style: OrangeTypography.rowSubtitle),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                ExcludeSemantics(
+                const ExcludeSemantics(
                   child: Icon(
                     Icons.chevron_right,
-                    color: AppColors.onSurfaceVariant,
+                    color: OrangeColors.textSecondary,
                   ),
                 ),
               ],
@@ -417,7 +392,7 @@ class _RecentReviewsSection extends StatelessWidget {
         return const Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: CircularProgressIndicator(color: OrangeColors.accent),
           ),
         );
       }
@@ -447,9 +422,7 @@ class _RecentReviewsSection extends StatelessWidget {
               children: [
                 Text(
                   'No reviews yet. Log a workout or a meal first, then ask for a review here.',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurface,
-                  ),
+                  style: OrangeTypography.body,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -459,8 +432,8 @@ class _RecentReviewsSection extends StatelessWidget {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => context.go('/workouts'),
                       child: const Text('Go to Workouts'),
@@ -468,8 +441,8 @@ class _RecentReviewsSection extends StatelessWidget {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => context.go('/nutrition'),
                       child: const Text('Go to Nutrition'),
@@ -526,36 +499,24 @@ class _ReviewListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.onSurface,
-                    ),
-                  ),
+                  Text(title, style: OrangeTypography.rowTitle),
                   const SizedBox(height: 2),
-                  Text(
-                    dayLabel,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.primary,
-                    ),
-                  ),
+                  Text(dayLabel, style: OrangeTypography.rowSubtitle),
                   const SizedBox(height: 8),
                   Text(
                     preview,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            ExcludeSemantics(
+            const ExcludeSemantics(
               child: Icon(
                 Icons.chevron_right,
-                color: AppColors.onSurfaceVariant,
+                color: OrangeColors.textSecondary,
               ),
             ),
           ],

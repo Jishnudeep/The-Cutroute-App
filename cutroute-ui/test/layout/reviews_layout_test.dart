@@ -158,7 +158,7 @@ void main() {
         expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Not now'));
         expectMinTapTarget(
           tester,
-          find.widgetWithText(ElevatedButton, 'Continue'),
+          find.widgetWithText(FilledButton, 'Continue'),
         );
       });
     }

@@ -9,18 +9,27 @@ import 'package:cutroute/features/cardio/cardio_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/core/utils/consent_store.dart';
+import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
+import 'package:cutroute/features/reviews/review_models.dart';
+import 'package:cutroute/features/reviews/review_providers.dart';
+import 'package:cutroute/features/reviews/review_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/main.dart';
-import 'package:cutroute/screens/steps_sheet.dart';
+import 'package:cutroute/screens/ai_reviews_hub_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import 'package:cutroute/screens/profile_screen.dart';
+import 'package:cutroute/screens/review_detail_screen.dart';
+import 'package:cutroute/screens/steps_sheet.dart';
 import 'package:cutroute/screens/welcome_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/your_details_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -36,6 +45,8 @@ class _MockWorkoutRepo extends Mock implements WorkoutRepository {}
 class _MockMealRepo extends Mock implements MealRepository {}
 
 class _MockCardioRepo extends Mock implements CardioRepository {}
+
+class _MockReviewRepo extends Mock implements ReviewRepository {}
 
 class _SignedOutAuthRepo implements AuthRepository {
   final TokenStore _store = InMemoryTokenStore();
@@ -98,21 +109,32 @@ String? _matchOldColor(Color? color) {
   return _oldPaletteRgb[rgb];
 }
 
-bool _usesManrope(TextStyle? style) {
-  if (style == null) return false;
-  if (style.fontFamily?.toLowerCase().contains('manrope') == true) return true;
+bool _isAllowedFontFamily(String family) {
+  final normalized = family.toLowerCase().replaceAll(RegExp(r'[\s_-]'), '');
+  return normalized.startsWith('inter') ||
+      normalized.startsWith('bricolagegrotesque') ||
+      normalized.startsWith('materialicons') ||
+      normalized.startsWith('cupertinoicons');
+}
+
+String? _findDisallowedFont(TextStyle? style) {
+  if (style == null) return null;
+  final family = style.fontFamily;
+  if (family != null && !_isAllowedFontFamily(family)) {
+    return family;
+  }
   final fallback = style.fontFamilyFallback;
   if (fallback != null) {
     for (final f in fallback) {
-      if (f.toLowerCase().contains('manrope')) return true;
+      if (!_isAllowedFontFamily(f)) return f;
     }
   }
-  return false;
+  return null;
 }
 
 /// Walks every widget in the rendered tree (including open sheets/dialogs in
 /// the Overlay) and returns human-readable violations for old [AppColors] or
-/// Manrope fonts.
+/// disallowed fonts (anything other than Inter, Bricolage Grotesque, or icon fonts).
 List<String> findOrangeLookViolations(WidgetTester tester) {
   final violations = <String>[];
   final seen = <String>{};
@@ -137,8 +159,9 @@ List<String> findOrangeLookViolations(WidgetTester tester) {
     if (style == null) return;
     checkColor(where, '$slot.color', style.color);
     checkColor(where, '$slot.backgroundColor', style.backgroundColor);
-    if (_usesManrope(style)) {
-      report(where, '$slot uses Manrope font (${style.fontFamily})');
+    final badFont = _findDisallowedFont(style);
+    if (badFont != null) {
+      report(where, '$slot uses disallowed font ($badFont)');
     }
   }
 
@@ -481,6 +504,57 @@ void main() {
     ];
   }
 
+  const fullProfile = Profile(
+    email: 'alex@example.com',
+    gender: Gender.male,
+    age: 30,
+    heightCm: 180,
+    weightKg: 80,
+    activityLevel: ProfileActivityLevel.moderatelyActive,
+    goal: ProfileGoal.loseFat,
+    targetWeightKg: 74,
+    maintenanceCalories: 2310,
+    dailyCalorieTarget: 1800,
+    dailyProteinTargetG: 160,
+    dailyCarbsTargetG: 180,
+    dailyFatTargetG: 50,
+    stepGoal: 10000,
+    floorApplied: true,
+    onboardingCompleted: true,
+  );
+
+  final sampleReview = Review(
+    id: 'rev-1',
+    reviewType: ReviewType.dailyWorkout,
+    date: '2026-12-14',
+    reviewText:
+        'Solid upper body session with clean sets.\n\n'
+        'What went well\n'
+        '• Kept reps steady on bench press.\n\n'
+        'Try next\n'
+        '• Add 2.5 kg next time.',
+    createdAt: DateTime.utc(2026, 12, 14, 10),
+    updatedAt: DateTime.utc(2026, 12, 14, 10),
+  );
+
+  List<Override> reviewOverrides({
+    required List<Review> reviews,
+    bool consentAccepted = true,
+  }) {
+    final reviewRepo = _MockReviewRepo();
+    when(
+      () => reviewRepo.quota(),
+    ).thenAnswer((_) async => const ReviewQuota(dailyLimit: 10, remaining: 7));
+    when(() => reviewRepo.list(days: 30)).thenAnswer((_) async => reviews);
+    return [
+      reviewRepositoryProvider.overrideWithValue(reviewRepo),
+      reviewsClockProvider.overrideWithValue(() => fixedNow),
+      reviewConsentStoreProvider.overrideWithValue(
+        InMemoryConsentStore(accepted: consentAccepted),
+      ),
+    ];
+  }
+
   testWidgets('CutRouteApp provides OrangeTheme.data to screens', (
     tester,
   ) async {
@@ -605,6 +679,76 @@ void main() {
         final deleteBtn = find.byTooltip('Delete Running session');
         await tester.ensureVisible(deleteBtn);
         await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Profile with targets',
+      screen: const ProfileScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository(fullProfile),
+        ),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'Profile step goal dialog',
+      screen: const ProfileScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository(fullProfile),
+        ),
+      ],
+      interact: (tester) async {
+        final editBtn = find.byTooltip('Edit step goal');
+        await tester.ensureVisible(editBtn);
+        await tester.tap(editBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Your details',
+      screen: const YourDetailsScreen(),
+      overrides: [
+        profileRepositoryProvider.overrideWithValue(
+          FakeProfileRepository(fullProfile),
+        ),
+      ],
+    ),
+    _OrangeLookCase(
+      name: 'AI reviews hub with data',
+      screen: const AiReviewsHubScreen(),
+      overrides: reviewOverrides(reviews: [sampleReview]),
+    ),
+    _OrangeLookCase(
+      name: 'AI reviews hub empty',
+      screen: const AiReviewsHubScreen(),
+      overrides: reviewOverrides(reviews: const []),
+    ),
+    _OrangeLookCase(
+      name: 'AI reviews Google consent dialog',
+      screen: const AiReviewsHubScreen(),
+      overrides: reviewOverrides(reviews: const [], consentAccepted: false),
+      interact: (tester) async {
+        await tester.tap(find.text("Review today's workout"));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Review detail',
+      screen: ReviewDetailScreen(review: sampleReview),
+      overrides: reviewOverrides(reviews: [sampleReview]),
+    ),
+    _OrangeLookCase(
+      name: 'Review detail redo dialog',
+      screen: ReviewDetailScreen(review: sampleReview),
+      overrides: reviewOverrides(reviews: [sampleReview]),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Redo'));
+        await tester.tap(find.text('Redo'));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsOneWidget);
       },

@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
@@ -294,28 +293,22 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
       canPop: _closing || (!_saving && !_isDirty),
       onPopInvokedWithResult: (didPop, _) => _onPopInvoked(didPop),
       child: Scaffold(
-        backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.surfaceContainerLow,
           scrolledUnderElevation: 0,
-          elevation: 0,
-          title: Text(
-            'Your details',
-            style: AppTypography.titleLarge.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          title: Text('Your details', style: OrangeTypography.screenTitle),
         ),
         body: SafeArea(
           child: !_initialized
               ? profileAsync!.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(
+                      color: OrangeColors.accent,
+                    ),
+                  ),
                   error: (err, _) {
                     debugPrint('Failed to load profile for details: $err');
                     return Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: const EdgeInsets.all(20),
                       child: ErrorBanner(
                         userMessageFor(err),
                         onRetry: () => ref.invalidate(profileProvider),
@@ -338,7 +331,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
       children: [
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
@@ -347,7 +340,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Gender', style: AppTypography.labelLarge),
+                      Text('Gender', style: OrangeTypography.cardTitle),
                       const SizedBox(height: 8),
                       for (final gender in Gender.values) ...[
                         ChoiceTile(
@@ -406,7 +399,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                         onSubmitted: (_) => _targetWeightFocus.requestFocus(),
                       ),
                       const SizedBox(height: 24),
-                      Text('I want to', style: AppTypography.labelLarge),
+                      Text('I want to', style: OrangeTypography.cardTitle),
                       const SizedBox(height: 8),
                       for (final option in goalOptions) ...[
                         ChoiceTile(
@@ -446,7 +439,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
                       const SizedBox(height: 24),
                       Text(
                         'How active are you?',
-                        style: AppTypography.labelLarge,
+                        style: OrangeTypography.cardTitle,
                       ),
                       const SizedBox(height: 8),
                       for (final option in activityOptions) ...[
@@ -472,7 +465,7 @@ class _YourDetailsScreenState extends ConsumerState<YourDetailsScreen> {
             maxHeight: MediaQuery.sizeOf(context).height * 0.45,
           ),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 12),
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),

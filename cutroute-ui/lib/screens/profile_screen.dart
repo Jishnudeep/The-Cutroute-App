@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/date_formatting.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
@@ -27,23 +26,13 @@ class ProfileScreen extends ConsumerWidget {
     final planState = ref.watch(profilePlanControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          'Profile',
-          style: AppTypography.displaySmall.copyWith(
-            fontSize: 18,
-            color: AppColors.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text('Profile', style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
@@ -53,7 +42,11 @@ class ProfileScreen extends ConsumerWidget {
                   profileAsync.when(
                     loading: () => const Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: OrangeColors.accent,
+                        ),
+                      ),
                     ),
                     error: (err, _) {
                       debugPrint('Failed to load profile: $err');
@@ -84,15 +77,13 @@ class ProfileScreen extends ConsumerWidget {
                                 children: [
                                   Text(
                                     'Signed in as',
-                                    style: AppTypography.bodySmall.copyWith(
-                                      color: AppColors.onSurfaceVariant,
-                                    ),
+                                    style: OrangeTypography.cardSubtitle,
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
                                     profile.email!,
-                                    style: AppTypography.titleMedium.copyWith(
-                                      fontWeight: FontWeight.bold,
+                                    style: OrangeTypography.cardTitle.copyWith(
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ],
@@ -231,9 +222,7 @@ class _DailyTargetsSectionState extends ConsumerState<_DailyTargetsSection> {
         children: [
           Text(
             'Daily targets',
-            style: AppTypography.titleLarge.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+            style: OrangeTypography.screenTitle.copyWith(fontSize: 20),
           ),
           const SizedBox(height: 16),
           if (profile.dailyCalorieTarget != null)
@@ -241,26 +230,17 @@ class _DailyTargetsSectionState extends ConsumerState<_DailyTargetsSection> {
           else if (profile.goal == null)
             Text(
               'No daily targets yet. Set a goal to see how much is left each day.',
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
+              style: OrangeTypography.bodyMuted,
             )
           else if (missing.isNotEmpty)
             Text(
               formatMissingDetailsMessage(missing),
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
+              style: OrangeTypography.bodyMuted,
             )
           else
-            Text(
-              'No daily targets yet.',
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
+            Text('No daily targets yet.', style: OrangeTypography.bodyMuted),
           const SizedBox(height: 16),
-          Divider(height: 1, color: AppColors.outline.withValues(alpha: 0.35)),
+          const Divider(height: 1, color: OrangeColors.divider),
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -269,17 +249,11 @@ class _DailyTargetsSectionState extends ConsumerState<_DailyTargetsSection> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Step goal',
-                      style: AppTypography.titleMedium.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    Text('Step goal', style: OrangeTypography.cardTitle),
                     const SizedBox(height: 2),
                     Text(
                       stepGoalText,
-                      style: AppTypography.bodyMedium.copyWith(
-                        color: AppColors.onSurfaceVariant,
+                      style: OrangeTypography.bodyMuted.copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -290,28 +264,24 @@ class _DailyTargetsSectionState extends ConsumerState<_DailyTargetsSection> {
                 icon: const Icon(Icons.edit_outlined),
                 tooltip: 'Edit step goal',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                color: AppColors.primary,
+                color: OrangeColors.accent,
                 onPressed: widget.onEditStepGoal,
               ),
             ],
           ),
           const SizedBox(height: 12),
-          Divider(height: 1, color: AppColors.outline.withValues(alpha: 0.35)),
+          const Divider(height: 1, color: OrangeColors.divider),
           const SizedBox(height: 4),
           SwitchListTile(
             key: const Key('cardio-budget-switch'),
             contentPadding: EdgeInsets.zero,
             title: Text(
               'Add cardio calories to budget',
-              style: AppTypography.titleMedium.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: OrangeTypography.cardTitle,
             ),
             subtitle: Text(
               "Calories you log in cardio raise that day's calorie budget",
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
+              style: OrangeTypography.bodyMuted,
             ),
             value: cardioSwitchValue,
             onChanged: _savingCardio ? null : _toggleCardioAddsToBudget,
@@ -345,7 +315,7 @@ Future<void> _showStepGoalDialog(
   BuildContext context, {
   required int? initialGoal,
 }) {
-  return showDialog<void>(
+  return showOrangeDialog<void>(
     context: context,
     barrierDismissible: true,
     builder: (_) => _StepGoalDialog(initialGoal: initialGoal),
@@ -422,7 +392,6 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
     return PopScope(
       canPop: !_isSaving,
       child: AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
         scrollable: true,
         title: const Text('Step goal'),
         content: Column(
@@ -451,8 +420,8 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
                 liveRegion: true,
                 child: Text(
                   _validationError!,
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.error,
+                  style: OrangeTypography.cardSubtitle.copyWith(
+                    color: OrangeColors.error,
                   ),
                 ),
               ),
@@ -470,7 +439,7 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
             TextButton(
               style: TextButton.styleFrom(
                 minimumSize: const Size(48, 48),
-                foregroundColor: AppColors.onSurfaceVariant,
+                foregroundColor: OrangeColors.textSecondary,
               ),
               onPressed: _isSaving ? null : () => _saveGoal(null),
               child: const Text('Remove goal'),
@@ -478,17 +447,12 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
           TextButton(
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: AppColors.primary,
+              foregroundColor: OrangeColors.textSecondary,
             ),
             onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.onPrimary,
-            ),
+          FilledButton(
             onPressed: _isSaving ? null : _onSave,
             child: _isSaving
                 ? const SizedBox(
@@ -496,7 +460,7 @@ class _StepGoalDialogState extends ConsumerState<_StepGoalDialog> {
                     height: 18,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.onPrimary,
+                      color: OrangeColors.onAccent,
                     ),
                   )
                 : const Text('Save'),
