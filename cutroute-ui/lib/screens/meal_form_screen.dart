@@ -1007,6 +1007,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
                                     foregroundColor: OrangeColors.text,
+                                    foregroundBuilder: roomForWrappedLabel,
                                     side: const BorderSide(
                                       color: OrangeColors.outline,
                                     ),

@@ -201,6 +201,14 @@ void main() {
   });
 
   group('Orange theme button padding', () {
+    test('no button theme in OrangeTheme.data sets a foregroundBuilder', () {
+      final theme = OrangeTheme.data;
+      expect(theme.textButtonTheme.style?.foregroundBuilder, isNull);
+      expect(theme.elevatedButtonTheme.style?.foregroundBuilder, isNull);
+      expect(theme.outlinedButtonTheme.style?.foregroundBuilder, isNull);
+      expect(theme.filledButtonTheme.style?.foregroundBuilder, isNull);
+    });
+
     Widget buildButtons(double textScale, ThemeData theme) {
       return MaterialApp(
         theme: theme,
@@ -432,6 +440,9 @@ void main() {
               body: SizedBox(
                 width: 240,
                 child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundBuilder: roomForWrappedLabel,
+                  ),
                   onPressed: () {},
                   child: const Text('Estimate from this description'),
                 ),

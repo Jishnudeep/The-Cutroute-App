@@ -146,4 +146,23 @@ void main() {
       );
     });
   }
+
+  for (final isDestructive in [true, false]) {
+    testWidgets(
+      'wrapped confirm label keeps >= 8 dp vertical room at 360x640 and 2x (isDestructive: $isDestructive)',
+      (tester) async {
+        await loadSdkFonts();
+        await open(tester, scale: 2.0, isDestructive: isDestructive);
+        final btn = find.widgetWithText(ElevatedButton, 'Discard workout');
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Discard workout'),
+        );
+        final btnRect = tester.getRect(btn);
+        final labelRect = tester.getRect(label);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
+      },
+    );
+  }
 }

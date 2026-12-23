@@ -42,6 +42,7 @@ Future<bool> confirmDestructive(
                     minimumSize: const Size(48, 48),
                     backgroundColor: OrangeColors.errorContainer,
                     foregroundColor: OrangeColors.error,
+                    foregroundBuilder: roomForWrappedLabel,
                     side: const BorderSide(color: OrangeColors.error),
                     elevation: 0,
                   )
@@ -49,6 +50,7 @@ Future<bool> confirmDestructive(
                     minimumSize: const Size(48, 48),
                     backgroundColor: OrangeColors.accent,
                     foregroundColor: OrangeColors.onAccent,
+                    foregroundBuilder: roomForWrappedLabel,
                     elevation: 0,
                   ),
             onPressed: () => Navigator.of(dialogContext).pop(true),

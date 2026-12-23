@@ -1207,5 +1207,93 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'Log set label is drawn at its full height at 360x640 and 2x text',
+      (tester) async {
+        await loadSdkFonts();
+        final container = ProviderContainer(
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftsClockProvider.overrideWithValue(() => today),
+            liftRepositoryProvider.overrideWithValue(
+              _FakeLiftRepo(byExercise: {'ex-bench': benchHistory}),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        await container
+            .read(activeWorkoutControllerProvider.notifier)
+            .resume(
+              const Routine(id: 'rt-1', name: 'Push', exercises: [benchEx]),
+              makeSession(
+                sets: const [
+                  LoggedSet(
+                    clientId: 's1',
+                    exerciseId: 'ex-bench',
+                    setNumber: 1,
+                    reps: 8,
+                    weightKg: 82.5,
+                  ),
+                  LoggedSet(
+                    clientId: 's2',
+                    exerciseId: 'ex-bench',
+                    setNumber: 2,
+                    reps: 8,
+                    weightKg: 82.5,
+                  ),
+                ],
+              ),
+            );
+
+        await pumpAtScale(
+          tester,
+          const ActiveWorkoutScreen(),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          container: container,
+        );
+        await tester.pumpAndSettle();
+
+        final btn = find.widgetWithText(ElevatedButton, 'Log set 3');
+        expect(btn, findsOneWidget);
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Log set 3'),
+        );
+        final para = tester.renderObject<RenderParagraph>(label);
+        final tp = TextPainter(
+          text: para.text,
+          textDirection: para.textDirection,
+          textScaler: para.textScaler,
+          maxLines: para.maxLines,
+        )..layout(maxWidth: para.constraints.maxWidth);
+        try {
+          expect(
+            para.size.height,
+            greaterThanOrEqualTo(tp.height - 0.5),
+            reason:
+                '"Log set 3" label height ${para.size.height} was squeezed '
+                'below natural height ${tp.height}',
+          );
+          final btnRect = tester.getRect(btn);
+          final labelRect = tester.getRect(label);
+          expect(
+            labelRect.top,
+            greaterThanOrEqualTo(btnRect.top - 0.1),
+            reason: '"Log set 3" label top clipped by button',
+          );
+          expect(
+            labelRect.bottom,
+            lessThanOrEqualTo(btnRect.bottom + 0.1),
+            reason: '"Log set 3" label bottom clipped by button',
+          );
+        } finally {
+          tp.dispose();
+        }
+      },
+    );
   });
 }

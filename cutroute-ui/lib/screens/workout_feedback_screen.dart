@@ -652,6 +652,7 @@ class _WorkoutFeedbackScreenState extends ConsumerState<WorkoutFeedbackScreen> {
                     onPressed: _isSaving ? null : _saveFeedback,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 56),
+                      foregroundBuilder: roomForWrappedLabel,
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,

@@ -19,9 +19,11 @@ import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/features/workouts/workout_start_flow.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import '../test_utils/layout_harness.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
 
@@ -1195,6 +1197,51 @@ void main() {
           find.bySemanticsLabel(RegExp('${today.day} .*, workout done')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'conflict dialog wrapped Discard and start new label keeps >= 8 dp vertical room at 360x640 and 2x',
+      (tester) async {
+        await loadSdkFonts();
+        final session = makeSession(id: 'sess-other', routineId: 'r-pull');
+        await pumpAtScale(
+          tester,
+          Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => showUnfinishedWorkoutDialog(
+                  context,
+                  ref,
+                  pushRoutine,
+                  session,
+                  onPushActiveWorkout: () {},
+                  onDiscardedAndStarted: () {},
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        final btn = find.widgetWithText(TextButton, 'Discard and start new');
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Discard and start new'),
+        );
+        final btnRect = tester.getRect(btn);
+        final labelRect = tester.getRect(label);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
       },
     );
   });

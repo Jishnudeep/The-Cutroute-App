@@ -55,6 +55,7 @@ void showUnfinishedWorkoutDialog(
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               foregroundColor: OrangeColors.error,
+              foregroundBuilder: roomForWrappedLabel,
             ),
             onPressed: () {
               Navigator.of(dialogContext).pop();

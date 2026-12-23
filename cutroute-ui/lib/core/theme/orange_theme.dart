@@ -239,7 +239,6 @@ class OrangeTheme {
         style: TextButton.styleFrom(
           foregroundColor: OrangeColors.accent,
           minimumSize: const Size(48, 48),
-          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 14,
             fontWeight: FontWeight.w600,
@@ -249,7 +248,6 @@ class OrangeTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -259,7 +257,6 @@ class OrangeTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundBuilder: _buttonVerticalLabelPadding,
           textStyle: GoogleFonts.inter(
             fontSize: 15,
             fontWeight: FontWeight.w600,
@@ -272,7 +269,6 @@ class OrangeTheme {
           backgroundColor: OrangeColors.accent,
           foregroundColor: OrangeColors.onAccent,
           minimumSize: const Size(48, 48),
-          foregroundBuilder: _buttonVerticalLabelPadding,
           shape: const StadiumBorder(),
           textStyle: GoogleFonts.inter(
             fontSize: 15,
@@ -406,7 +402,9 @@ Future<T?> showOrangeDialog<T>({
   );
 }
 
-Widget _buttonVerticalLabelPadding(
+/// Adds vertical room around a wrapped button label above 1x text scale
+/// without changing button height at 1x.
+Widget roomForWrappedLabel(
   BuildContext context,
   Set<WidgetState> states,
   Widget? child,
