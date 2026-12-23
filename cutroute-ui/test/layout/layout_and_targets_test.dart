@@ -322,6 +322,65 @@ void main() {
       );
 
       testWidgets(
+        'long routine name + 100 logged sets on resume card render without overflow at ${scale}x',
+        (tester) async {
+          when(() => mockRoutineRepo.list()).thenAnswer(
+            (_) async => [
+              const Routine(
+                id: 'r-long',
+                name:
+                    'Heavy Upper Body Hypertrophy & Progressive Overload Day A',
+                exercises: [
+                  RoutineExercise(
+                    id: 're-long',
+                    exerciseId: 'ex-1',
+                    name: 'Incline Barbell Bench Press',
+                    muscleGroup: MuscleGroup.chest,
+                    sortOrder: 0,
+                    targetSets: 12,
+                  ),
+                ],
+              ),
+            ],
+          );
+          when(() => mockWorkoutRepo.active()).thenAnswer(
+            (_) async => WorkoutSession(
+              id: 'sess-big',
+              routineId: 'r-long',
+              startTime: DateTime.now().subtract(const Duration(minutes: 95)),
+              status: 'in_progress',
+              localDate: '2026-12-12',
+              sets: List.generate(
+                100,
+                (i) => LoggedSet(
+                  clientId: 'c-$i',
+                  exerciseId: 'ex-1',
+                  setNumber: i + 1,
+                  weightKg: 100,
+                  reps: 10,
+                ),
+              ),
+            ),
+          );
+
+          await pumpAtScale(
+            tester,
+            const WorkoutsRoutinesScreen(),
+            textScale: scale,
+            overrides: [
+              routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+              workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
+            ],
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+        },
+      );
+
+      testWidgets(
         'routine preview sheet (8 exercises) fits <=90% height with Start workout visible at ${scale}x',
         (tester) async {
           when(
@@ -665,7 +724,7 @@ void main() {
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
 
-          expect(find.text('Workout Overview'), findsOneWidget);
+          expect(find.text('Workout overview'), findsOneWidget);
           expect(
             tester.getSize(find.byType(BottomSheet)).height,
             lessThanOrEqualTo(640 * 0.9),

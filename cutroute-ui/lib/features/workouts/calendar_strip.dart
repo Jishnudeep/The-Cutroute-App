@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/colors.dart';
-import '../../core/theme/typography.dart';
+import '../../core/theme/orange_theme.dart';
 
 const double calendarItemWidth = 48;
 const double calendarItemGap = 8;
@@ -126,12 +125,10 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
                 width: itemWidth,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 decoration: BoxDecoration(
-                  color: isToday
-                      ? AppColors.primaryContainer.withValues(alpha: 0.3)
-                      : AppColors.surfaceContainerHigh,
+                  color: OrangeColors.raised,
                   borderRadius: BorderRadius.circular(12),
                   border: isToday
-                      ? Border.all(color: AppColors.primary, width: 1.5)
+                      ? Border.all(color: OrangeColors.accent, width: 1.5)
                       : null,
                 ),
                 child: Column(
@@ -139,23 +136,22 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
                   children: [
                     Text(
                       _weekdayInitial(date.weekday),
-                      style: AppTypography.labelSmall.copyWith(
-                        fontSize: 12,
+                      style: OrangeTypography.chartAxis.copyWith(
                         color: isToday
-                            ? AppColors.primary
-                            : AppColors.onSurfaceVariant,
+                            ? OrangeColors.accent
+                            : OrangeColors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '$day',
-                      style: AppTypography.bodyMedium.copyWith(
+                      style: OrangeTypography.bodyMuted.copyWith(
                         fontWeight: isToday
                             ? FontWeight.bold
                             : FontWeight.normal,
                         color: isToday
-                            ? AppColors.primary
-                            : AppColors.onSurface,
+                            ? OrangeColors.accent
+                            : OrangeColors.text,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -165,7 +161,7 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
                         height: 10,
                         child: CircularProgressIndicator(
                           strokeWidth: 1.5,
-                          color: AppColors.primary,
+                          color: OrangeColors.accent,
                         ),
                       )
                     else if (hasWorkout)
@@ -173,7 +169,7 @@ class _WorkoutCalendarStripState extends State<WorkoutCalendarStrip> {
                         width: 5,
                         height: 5,
                         decoration: const BoxDecoration(
-                          color: AppColors.primary,
+                          color: OrangeColors.accent,
                           shape: BoxShape.circle,
                         ),
                       )

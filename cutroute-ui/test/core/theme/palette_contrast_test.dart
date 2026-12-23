@@ -344,7 +344,7 @@ void main() {
     });
 
     testWidgets(
-      'WorkoutsRoutinesScreen empty Add New Routine button meets >=4.5:1',
+      'WorkoutsRoutinesScreen empty Add new routine button meets >=4.5:1',
       (tester) async {
         final mockRoutineRepo = _MockRoutineRepository();
         final mockWorkoutRepo = _MockWorkoutRepository();
@@ -369,12 +369,19 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final btn = tester.widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'Add New Routine'),
+        final label = tester.widget<Text>(find.text('Add new routine'));
+        final material = tester.widget<Material>(
+          find
+              .ancestor(
+                of: find.text('Add new routine'),
+                matching: find.byType(Material),
+              )
+              .first,
         );
-        final bg = btn.style!.backgroundColor!.resolve({})!;
-        final fg = btn.style!.foregroundColor!.resolve({})!;
-        expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
+        expect(
+          contrastRatio(label.style!.color!, material.color!),
+          greaterThanOrEqualTo(4.5),
+        );
       },
     );
 

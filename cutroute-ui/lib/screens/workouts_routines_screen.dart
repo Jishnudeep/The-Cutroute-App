@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
-import '../core/theme/typography.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
@@ -93,13 +92,9 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     WidgetRef ref,
     Routine routine,
   ) {
-    showModalBottomSheet<void>(
+    showOrangeModalBottomSheet<void>(
       context: screenContext,
       isScrollControlled: true,
-      backgroundColor: AppColors.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
       builder: (_) => _RoutinePreviewSheet(
         routine: routine,
         onEdit: () {
@@ -128,11 +123,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     final initial = profileAvatarInitial(profileAsync.value);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
         titleSpacing: 8,
         title: Row(
           children: [
@@ -142,20 +134,13 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(
-                'Workouts',
-                style: AppTypography.displaySmall.copyWith(
-                  fontSize: 18,
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: Text('Workouts', style: OrangeTypography.screenTitle),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings, color: AppColors.primary),
+            icon: const Icon(Icons.settings, color: OrangeColors.textSecondary),
             tooltip: 'Profile and settings',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: () => context.push('/profile'),
@@ -164,19 +149,14 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.only(
-          left: 24,
-          right: 24,
-          top: 24,
-          bottom: 120,
-        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildResumeCard(context, ref),
             _buildCalendarSection(context, ref),
             _buildMuscleRecoveryShortcut(context),
-            const SizedBox(height: 32),
+            const SizedBox(height: 28),
             SizedBox(
               width: double.infinity,
               child: Wrap(
@@ -186,30 +166,19 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 runSpacing: 4,
                 children: [
                   Text(
-                    'My Routines',
-                    style: AppTypography.displaySmall.copyWith(
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    'My routines',
+                    style: OrangeTypography.screenTitle.copyWith(fontSize: 22),
                   ),
                   // While there are no routines, the empty state has the button.
                   if (routinesAsync.value?.isNotEmpty ?? false)
                     TextButton.icon(
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
+                        foregroundColor: OrangeColors.accent,
                       ),
                       onPressed: () => _openNewRoutine(context, ref),
-                      icon: const Icon(
-                        Icons.add_circle,
-                        size: 20,
-                        color: AppColors.primary,
-                      ),
-                      label: Text(
-                        'Add',
-                        style: AppTypography.labelLarge.copyWith(
-                          color: AppColors.primary,
-                        ),
-                      ),
+                      icon: const Icon(Icons.add_circle, size: 20),
+                      label: const Text('Add'),
                     ),
                 ],
               ),
@@ -219,37 +188,30 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
               loading: () => const Center(
                 child: Padding(
                   padding: EdgeInsets.all(32),
-                  child: CircularProgressIndicator(),
+                  child: CircularProgressIndicator(color: OrangeColors.accent),
                 ),
               ),
               error: (err, stack) {
                 debugPrint('Failed to load routines: $err');
                 final message = userMessageFor(err);
                 return KineticCard(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Text(
-                          message,
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.error,
-                          ),
-                          textAlign: TextAlign.center,
+                  child: Column(
+                    children: [
+                      Text(
+                        message,
+                        style: OrangeTypography.bodyMuted.copyWith(
+                          color: OrangeColors.error,
                         ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.black,
-                          ),
-                          onPressed: () => ref
-                              .read(routineListControllerProvider.notifier)
-                              .refresh(),
-                          child: const Text('Try again'),
-                        ),
-                      ],
-                    ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        onPressed: () => ref
+                            .read(routineListControllerProvider.notifier)
+                            .refresh(),
+                        child: const Text('Try again'),
+                      ),
+                    ],
                   ),
                 );
               },
@@ -267,7 +229,6 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
           ],
         ),
       ),
-      extendBody: true,
       bottomNavigationBar: const KineticBottomNav(currentIndex: 1),
     );
   }
@@ -282,12 +243,12 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: AppColors.secondary.withValues(alpha: 0.15),
+              color: OrangeColors.raised,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.healing_outlined,
-              color: AppColors.secondary,
+              color: OrangeColors.accent,
             ),
           ),
           const SizedBox(width: 16),
@@ -295,22 +256,15 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Recovery',
-                  style: AppTypography.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Text('Recovery', style: OrangeTypography.cardTitle),
                 Text(
                   'See which muscles are rested',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
+                  style: OrangeTypography.cardSubtitle,
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.onSurfaceVariant),
+          const Icon(Icons.chevron_right, color: OrangeColors.textSecondary),
         ],
       ),
     );
@@ -318,54 +272,34 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
 
   Widget _buildEmptyState(BuildContext context, WidgetRef ref) {
     return KineticCard(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 32),
-        child: Column(
-          children: [
-            Container(
-              width: 80,
-              height: 80,
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceContainerHighest,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.fitness_center,
-                color: AppColors.onSurfaceVariant,
-                size: 32,
-              ),
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      child: Column(
+        children: [
+          Container(
+            width: 80,
+            height: 80,
+            decoration: const BoxDecoration(
+              color: OrangeColors.raised,
+              shape: BoxShape.circle,
             ),
-            const SizedBox(height: 24),
-            Text(
-              'No routines yet. Build your first program to start tracking.',
-              textAlign: TextAlign.center,
-              style: AppTypography.bodyLarge.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
+            child: const Icon(
+              Icons.fitness_center,
+              color: OrangeColors.textSecondary,
+              size: 32,
             ),
-            const SizedBox(height: 32),
-            ElevatedButton(
-              onPressed: () => _openNewRoutine(context, ref),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryContainer,
-                foregroundColor: AppColors.onGradient,
-                minimumSize: const Size(double.infinity, 56),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                elevation: 0,
-              ),
-              child: Text(
-                'Add New Routine',
-                style: AppTypography.displaySmall.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.onGradient,
-                ),
-              ),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'No routines yet. Build your first program to start tracking.',
+            textAlign: TextAlign.center,
+            style: OrangeTypography.bodyMuted,
+          ),
+          const SizedBox(height: 28),
+          KineticButton(
+            text: 'Add new routine',
+            onPressed: () => _openNewRoutine(context, ref),
+          ),
+        ],
       ),
     );
   }
@@ -376,8 +310,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
     WidgetRef ref,
   ) {
     return KineticCard(
-      margin: const EdgeInsets.only(bottom: 16),
-      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
       isInteractive: true,
       onTap: () => _showRoutinePreview(context, ref, routine),
       child: Row(
@@ -385,33 +319,26 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHighest,
+              color: OrangeColors.raised,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.fitness_center, color: AppColors.primary),
+            child: const Icon(Icons.fitness_center, color: OrangeColors.accent),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  routine.name,
-                  style: AppTypography.titleLarge.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Text(routine.name, style: OrangeTypography.cardTitle),
                 const SizedBox(height: 4),
                 Text(
-                  '${routine.exercises.length} Exercises',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
+                  pluralize(routine.exercises.length, 'exercise'),
+                  style: OrangeTypography.cardSubtitle,
                 ),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.onSurfaceVariant),
+          const Icon(Icons.chevron_right, color: OrangeColors.textSecondary),
         ],
       ),
     );
@@ -431,7 +358,7 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
       error: (err, _) {
         debugPrint('Failed to load active session: $err');
         return Padding(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: const EdgeInsets.only(bottom: 20),
           child: KineticCard(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
@@ -439,8 +366,8 @@ class WorkoutsRoutinesScreen extends ConsumerWidget {
                 Expanded(
                   child: Text(
                     "Couldn't load. Try again",
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.error,
+                    style: OrangeTypography.bodyMuted.copyWith(
+                      color: OrangeColors.error,
                     ),
                   ),
                 ),
@@ -523,7 +450,7 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
     final year = now.year;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 16),
       child: KineticCard(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -537,17 +464,10 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
                 spacing: 8,
                 runSpacing: 4,
                 children: [
-                  Text(
-                    '$monthName $year',
-                    style: AppTypography.titleMedium.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  Text('$monthName $year', style: OrangeTypography.cardTitle),
                   Text(
                     'Today: ${now.day} $monthName',
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.cardSubtitle,
                   ),
                 ],
               ),
@@ -573,9 +493,7 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
                       const SizedBox(height: 10),
                       Text(
                         'Tap a marked day to see that workout.',
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
+                        style: OrangeTypography.cardSubtitle,
                       ),
                     ],
                   ],
@@ -589,8 +507,8 @@ class _CalendarSectionState extends ConsumerState<_CalendarSection> {
                     Expanded(
                       child: Text(
                         "Couldn't load. Try again",
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.error,
+                        style: OrangeTypography.bodyMuted.copyWith(
+                          color: OrangeColors.error,
                         ),
                       ),
                     ),
@@ -733,25 +651,21 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                     children: [
                       Text(
                         widget.routine.name,
-                        style: AppTypography.titleLarge.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                        style: OrangeTypography.screenTitle,
                       ),
                       if (widget.routine.notes != null) ...[
                         const SizedBox(height: 8),
                         Text(
                           widget.routine.notes!,
-                          style: AppTypography.bodyMedium.copyWith(
-                            color: AppColors.onSurfaceVariant,
-                          ),
+                          style: OrangeTypography.bodyMuted,
                         ),
                       ],
                       const SizedBox(height: 16),
                       Text(
                         'Exercises (${widget.routine.exercises.length})',
-                        style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.bold,
+                        style: OrangeTypography.cardSubtitle.copyWith(
+                          color: OrangeColors.accent,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -764,13 +678,13 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                               Expanded(
                                 child: Text(
                                   e.name,
-                                  style: AppTypography.bodyMedium,
+                                  style: OrangeTypography.body,
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Text(
                                 pluralize(e.targetSets, 'set'),
-                                style: AppTypography.bodySmall,
+                                style: OrangeTypography.cardSubtitle,
                               ),
                             ],
                           ),
@@ -790,6 +704,7 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                           TextButton.icon(
                             style: TextButton.styleFrom(
                               minimumSize: const Size(48, 48),
+                              foregroundColor: OrangeColors.accent,
                             ),
                             onPressed: _isStarting || _isDeleting
                                 ? null
@@ -803,7 +718,7 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                           TextButton.icon(
                             style: TextButton.styleFrom(
                               minimumSize: const Size(48, 48),
-                              foregroundColor: AppColors.error,
+                              foregroundColor: OrangeColors.error,
                             ),
                             onPressed: _isStarting || _isDeleting
                                 ? null
@@ -814,6 +729,7 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                                     height: 18,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
+                                      color: OrangeColors.error,
                                     ),
                                   )
                                 : const Icon(Icons.delete_outline, size: 18),
@@ -955,33 +871,27 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
         (widget.session.routineId == null || matchingRoutine == null);
     final canTap = !routineMissing && !routinesFailed;
 
-    // Discard sits outside the tappable card, in its own row, so a tap meant
-    // to resume a workout can never land on it.
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          KineticCard(
+    final Widget card;
+    if (canTap) {
+      card = Material(
+        color: OrangeColors.accent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _handleTap,
+          child: Padding(
             padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.primary, width: 1.5),
-            ),
-            isInteractive: canTap,
-            onTap: canTap ? _handleTap : null,
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.15),
+                    color: OrangeColors.onAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
                     Icons.play_arrow_rounded,
-                    color: AppColors.primary,
+                    color: OrangeColors.onAccent,
                     size: 28,
                   ),
                 ),
@@ -992,51 +902,93 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
                     children: [
                       Text(
                         'Resume workout',
-                        style: AppTypography.titleLarge.copyWith(
-                          fontWeight: FontWeight.bold,
+                        style: OrangeTypography.screenTitle.copyWith(
+                          color: OrangeColors.onAccent,
+                          fontSize: 22,
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        setLabel,
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
-                      if (routinesFailed) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          "Couldn't load your routines. Try again",
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.error,
-                          ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: EdgeInsets.zero,
-                            alignment: Alignment.centerLeft,
-                          ),
-                          onPressed: () => ref
-                              .read(routineListControllerProvider.notifier)
-                              .refresh(),
-                          child: const Text('Try again'),
-                        ),
-                      ] else if (routineMissing) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          "This workout's routine was deleted. You can discard it.",
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.error,
-                          ),
-                        ),
-                      ],
+                      Text(setLabel, style: OrangeTypography.heroBody),
                     ],
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      );
+    } else {
+      card = KineticCard(
+        padding: const EdgeInsets.all(20),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: OrangeColors.raised,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                color: OrangeColors.textSecondary,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Resume workout',
+                    style: OrangeTypography.screenTitle.copyWith(fontSize: 22),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(setLabel, style: OrangeTypography.cardSubtitle),
+                  if (routinesFailed) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      "Couldn't load your routines. Try again",
+                      style: OrangeTypography.cardSubtitle.copyWith(
+                        color: OrangeColors.error,
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: EdgeInsets.zero,
+                        alignment: Alignment.centerLeft,
+                      ),
+                      onPressed: () => ref
+                          .read(routineListControllerProvider.notifier)
+                          .refresh(),
+                      child: const Text('Try again'),
+                    ),
+                  ] else if (routineMissing) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      "This workout's routine was deleted. You can discard it.",
+                      style: OrangeTypography.cardSubtitle.copyWith(
+                        color: OrangeColors.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Discard sits outside the tappable card, in its own row, so a tap meant
+    // to resume a workout can never land on it.
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          card,
           if (_discardError != null) ...[
             const SizedBox(height: 8),
             ErrorBanner(_discardError!, onRetry: _discard),
@@ -1044,17 +996,14 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _isDiscarding ? null : _confirmAndDiscard,
-              child: Text(
-                'Discard',
-                style: AppTypography.labelLarge.copyWith(
-                  color: _isDiscarding
-                      ? AppColors.onSurfaceVariant
-                      : AppColors.error,
-                  fontWeight: FontWeight.bold,
-                ),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                foregroundColor: _isDiscarding
+                    ? OrangeColors.textSecondary
+                    : OrangeColors.error,
               ),
+              onPressed: _isDiscarding ? null : _confirmAndDiscard,
+              child: const Text('Discard'),
             ),
           ),
         ],

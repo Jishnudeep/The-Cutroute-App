@@ -76,7 +76,7 @@ void main() {
       await tester.pumpWidget(createTestWidget());
       await tester.pumpAndSettle();
 
-      expect(find.text('Add New Routine'), findsOneWidget);
+      expect(find.text('Add new routine'), findsOneWidget);
       expect(find.text('Add'), findsNothing);
     });
 
@@ -91,7 +91,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Add'), findsOneWidget);
-      expect(find.text('Add New Routine'), findsNothing);
+      expect(find.text('Add new routine'), findsNothing);
     });
 
     testWidgets(
@@ -120,6 +120,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Push Day'), findsOneWidget);
+        expect(find.text('1 exercise'), findsOneWidget);
 
         // Tap routine
         await tester.tap(find.text('Push Day'));

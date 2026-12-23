@@ -78,7 +78,7 @@ void main() {
   }
 
   Future<void> openNewRoutine(WidgetTester tester) async {
-    final first = find.text('Add New Routine');
+    final first = find.text('Add new routine');
     await tester.tap(first.evaluate().isNotEmpty ? first : find.text('Add'));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineEditorScreen), findsOneWidget);

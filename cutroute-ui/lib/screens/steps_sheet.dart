@@ -33,6 +33,7 @@ Future<bool> showStepsSheet(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
+    enableDrag: false,
     builder: (_) => StepsSheet(
       day: day,
       today: today,
@@ -242,29 +243,32 @@ class _StepsSheetState extends ConsumerState<StepsSheet> {
                         else if (_loadError != null)
                           ErrorBanner(_loadError!, onRetry: _loadInitialForDay)
                         else
-                          TextField(
-                            controller: _controller,
-                            focusNode: _focusNode,
-                            keyboardType: TextInputType.number,
-                            textInputAction: TextInputAction.done,
-                            style: OrangeTypography.body,
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _handleSave(),
-                            decoration: InputDecoration(
-                              labelText: 'Steps',
-                              hintText: '0 to 100,000',
-                              error: fieldError == null
-                                  ? null
-                                  : Semantics(
-                                      liveRegion: true,
-                                      child: Text(
-                                        fieldError,
-                                        style: OrangeTypography.cardSubtitle
-                                            .copyWith(
-                                              color: OrangeColors.error,
-                                            ),
+                          Semantics(
+                            label: 'Steps',
+                            child: TextField(
+                              controller: _controller,
+                              focusNode: _focusNode,
+                              keyboardType: TextInputType.number,
+                              textInputAction: TextInputAction.done,
+                              style: OrangeTypography.body,
+                              onChanged: (_) => setState(() {}),
+                              onSubmitted: (_) => _handleSave(),
+                              decoration: InputDecoration(
+                                labelText: 'Steps',
+                                hintText: '0 to 100,000',
+                                error: fieldError == null
+                                    ? null
+                                    : Semantics(
+                                        liveRegion: true,
+                                        child: Text(
+                                          fieldError,
+                                          style: OrangeTypography.cardSubtitle
+                                              .copyWith(
+                                                color: OrangeColors.error,
+                                              ),
+                                        ),
                                       ),
-                                    ),
+                              ),
                             ),
                           ),
                       ],

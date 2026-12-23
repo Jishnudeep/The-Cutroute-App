@@ -6,8 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
@@ -106,25 +105,17 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
     final state = ref.watch(cardioControllerProvider);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          'Cardio',
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.tertiary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text('Cardio', style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: RefreshIndicator(
-                color: AppColors.tertiary,
+                color: OrangeColors.accent,
+                backgroundColor: OrangeColors.card,
                 onRefresh: () =>
                     ref.read(cardioControllerProvider.notifier).refresh(),
                 child: SingleChildScrollView(
@@ -143,13 +134,13 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
                             .read(cardioControllerProvider.notifier)
                             .loadSteps(keepExisting: state.steps != null),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       _LastSevenDaysSection(
                         state: state,
                         onTapDaySteps: (day) =>
                             _openStepsSheet(day.date, existingSteps: day.steps),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       _RecentSessionsSection(
                         state: state,
                         onRetryLoad: () => ref
@@ -207,7 +198,7 @@ class _StepsTodaySection extends StatelessWidget {
           const KineticCard(
             padding: EdgeInsets.all(20),
             child: Center(
-              child: CircularProgressIndicator(color: AppColors.tertiary),
+              child: CircularProgressIndicator(color: OrangeColors.accent),
             ),
           )
         else if (stepsList != null)
@@ -216,12 +207,7 @@ class _StepsTodaySection extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Steps today',
-                  style: AppTypography.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Text('Steps today', style: OrangeTypography.cardTitle),
                 const SizedBox(height: 10),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -232,22 +218,20 @@ class _StepsTodaySection extends StatelessWidget {
                     if (todaySteps != null)
                       Text(
                         '${formatCommaInt(todaySteps)} ${todaySteps == 1 ? 'step' : 'steps'}',
-                        style: AppTypography.headlineMedium.copyWith(
-                          color: AppColors.onSurface,
-                          fontWeight: FontWeight.bold,
+                        style: OrangeTypography.screenTitle.copyWith(
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       )
                     else
                       Text(
                         'No steps typed in for today.',
-                        style: AppTypography.bodyLarge,
+                        style: OrangeTypography.body,
                       ),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.tertiary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => onOpenSheet(todaySteps),
                       child: Text(todaySteps != null ? 'Change' : 'Add steps'),
@@ -326,12 +310,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Last 7 days',
-            style: AppTypography.titleMedium.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          Text('Last 7 days', style: OrangeTypography.cardTitle),
           const SizedBox(height: 14),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -369,7 +348,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
             },
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, color: AppColors.outlineVariant),
+          const Divider(height: 1, color: OrangeColors.divider),
           const SizedBox(height: 12),
           if (hasSessions)
             Text(
@@ -377,10 +356,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
                 summary.totalMinutes,
                 summary.totalSessions,
               ),
-              style: AppTypography.bodyLarge.copyWith(
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: OrangeTypography.rowValue,
             ),
           if (hasSteps) ...[
             if (hasSessions) const SizedBox(height: 4),
@@ -389,15 +365,14 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
                 summary.totalSteps,
                 summary.stepsDaysEntered,
               ),
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurface,
+              style: OrangeTypography.body.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
           if (caloriesCopy != null) ...[
             const SizedBox(height: 8),
-            Text(caloriesCopy, style: AppTypography.bodySmall),
+            Text(caloriesCopy, style: OrangeTypography.cardSubtitle),
           ],
         ],
       ),
@@ -446,27 +421,25 @@ class _WeekDayDisplay {
           : 'Not typed in',
       dayStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodyMedium.copyWith(
-          color: isToday ? AppColors.tertiary : AppColors.onSurface,
+        OrangeTypography.bodyMuted.copyWith(
+          color: isToday ? OrangeColors.accent : OrangeColors.text,
           fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
         ),
       ),
       minutesStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodySmall.copyWith(
+        OrangeTypography.chartAxis.copyWith(
           color: day.cardioMinutes > 0
-              ? AppColors.onSurface
-              : AppColors.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
+              ? OrangeColors.text
+              : OrangeColors.textSecondary,
         ),
       ),
       stepsStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodySmall.copyWith(
+        OrangeTypography.chartAxis.copyWith(
           color: day.steps != null
-              ? AppColors.tertiary
-              : AppColors.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
+              ? OrangeColors.accent
+              : OrangeColors.textSecondary,
         ),
       ),
     );
@@ -652,8 +625,8 @@ class _WeekDayRow extends StatelessWidget {
       child: LinearProgressIndicator(
         value: share,
         minHeight: 8,
-        backgroundColor: AppColors.surfaceContainerLow,
-        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.tertiary),
+        backgroundColor: OrangeColors.background,
+        valueColor: const AlwaysStoppedAnimation<Color>(OrangeColors.accent),
       ),
     );
     final barSlot = day.cardioMinutes > 0 ? barWidget : const SizedBox.shrink();
@@ -759,13 +732,11 @@ class _WeekDayRow extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: display.isToday
-            ? AppColors.surfaceContainerHighest
-            : AppColors.surfaceContainerHigh,
+        color: display.isToday ? OrangeColors.raised : OrangeColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: display.isToday
-              ? BorderSide(color: AppColors.tertiary.withValues(alpha: 0.7))
+              ? const BorderSide(color: OrangeColors.accent, width: 1.5)
               : BorderSide.none,
         ),
         child: InkWell(
@@ -804,18 +775,13 @@ class _RecentSessionsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Recent sessions',
-          style: AppTypography.titleMedium.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        Text('Recent sessions', style: OrangeTypography.cardTitle),
         const SizedBox(height: 12),
         if (state.sessionsLoading && sessionsList == null)
           const KineticCard(
             padding: EdgeInsets.all(20),
             child: Center(
-              child: CircularProgressIndicator(color: AppColors.tertiary),
+              child: CircularProgressIndicator(color: OrangeColors.accent),
             ),
           )
         else if (state.sessionsLoadError != null && sessionsList == null)
@@ -841,7 +807,7 @@ class _RecentSessionsSection extends StatelessWidget {
                   padding: const EdgeInsets.all(20),
                   child: Text(
                     'No sessions in the last 30 days. Log your first one.',
-                    style: AppTypography.bodyLarge,
+                    style: OrangeTypography.body,
                   ),
                 );
               }
@@ -901,15 +867,14 @@ class _SessionRowCard extends StatelessWidget {
                 children: [
                   Text(
                     '$typeLabel, ${session.durationMinutes} min',
-                    style: AppTypography.bodyLarge.copyWith(
-                      fontWeight: FontWeight.w600,
+                    style: OrangeTypography.rowTitle.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     details.join(' · '),
-                    style: AppTypography.bodyMedium.copyWith(
+                    style: OrangeTypography.rowSubtitle.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -919,7 +884,7 @@ class _SessionRowCard extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               tooltip: 'Delete $typeLabel session',
-              color: AppColors.onSurfaceVariant,
+              color: OrangeColors.textSecondary,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onDelete,
             ),

@@ -1,0 +1,835 @@
+import 'package:cutroute/core/api/token_store.dart';
+import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
+import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/cardio/cardio_models.dart';
+import 'package:cutroute/features/cardio/cardio_providers.dart';
+import 'package:cutroute/features/cardio/cardio_repository.dart';
+import 'package:cutroute/features/nutrition/meal_repository.dart';
+import 'package:cutroute/features/nutrition/nutrition_models.dart';
+import 'package:cutroute/features/nutrition/nutrition_providers.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
+import 'package:cutroute/features/routines/routine_models.dart';
+import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/features/workouts/workout_detail_providers.dart';
+import 'package:cutroute/features/workouts/workout_models.dart';
+import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/main.dart';
+import 'package:cutroute/screens/steps_sheet.dart';
+import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import 'package:cutroute/screens/nutrition_tracking_screen.dart';
+import 'package:cutroute/screens/welcome_screen.dart';
+import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+
+import '../test_utils/fake_profile_repository.dart';
+
+class _MockRoutineRepo extends Mock implements RoutineRepository {}
+
+class _MockWorkoutRepo extends Mock implements WorkoutRepository {}
+
+class _MockMealRepo extends Mock implements MealRepository {}
+
+class _MockCardioRepo extends Mock implements CardioRepository {}
+
+class _SignedOutAuthRepo implements AuthRepository {
+  final TokenStore _store = InMemoryTokenStore();
+
+  @override
+  TokenStore get tokenStore => _store;
+
+  @override
+  Future<RestoreResult> restore() async => RestoreResult.signedOut;
+
+  @override
+  Future<void> signIn(String email, String password) async {}
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  Future<AuthResult> signUp(String email, String password) async =>
+      const ConfirmationRequired(email: 'a@example.com');
+}
+
+/// Every color from the old [AppColors] palette except error, errorContainer
+/// and onError, mapped by 24-bit RGB so translucent variants are caught too.
+const Map<int, String> _oldPaletteRgb = {
+  0x131313: 'background/surface/onGradient',
+  0x0E0E0E: 'surfaceContainerLowest',
+  0x1C1B1B: 'surfaceContainerLow',
+  0x201F1F: 'surfaceContainer',
+  0x2A2A2A: 'surfaceContainerHigh',
+  0x353534: 'surfaceContainerHighest',
+  0x393939: 'surfaceBright',
+  0xA7C8FF: 'primary',
+  0x3291FF: 'primaryContainer',
+  0xADD19A: 'secondary',
+  0x7FAA69: 'secondaryGradientEnd',
+  0x304E24: 'secondaryContainer',
+  0xFFB4A9: 'tertiary',
+  0xDE7062: 'tertiaryContainer',
+  0xFFB74D: 'warning',
+  0xE5E2E1: 'onBackground/onSurface',
+  0xC0C6D5: 'onSurfaceVariant',
+  0xADB5BD: 'hint',
+  0x8A919F: 'outline',
+  0x414753: 'outlineVariant',
+  0x003061: 'onPrimary',
+  0x1A3710: 'onSecondary',
+  0x61120C: 'onTertiary',
+};
+
+const Set<int> _allowedErrorRgb = {
+  0xFFB4AB, // AppColors.error
+  0x93000A, // AppColors.errorContainer
+  0x690005, // AppColors.onError
+};
+
+String? _matchOldColor(Color? color) {
+  if (color == null || color.a == 0) return null;
+  final rgb = color.toARGB32() & 0x00FFFFFF;
+  if (_allowedErrorRgb.contains(rgb)) return null;
+  return _oldPaletteRgb[rgb];
+}
+
+bool _usesManrope(TextStyle? style) {
+  if (style == null) return false;
+  if (style.fontFamily?.toLowerCase().contains('manrope') == true) return true;
+  final fallback = style.fontFamilyFallback;
+  if (fallback != null) {
+    for (final f in fallback) {
+      if (f.toLowerCase().contains('manrope')) return true;
+    }
+  }
+  return false;
+}
+
+/// Walks every widget in the rendered tree (including open sheets/dialogs in
+/// the Overlay) and returns human-readable violations for old [AppColors] or
+/// Manrope fonts.
+List<String> findOrangeLookViolations(WidgetTester tester) {
+  final violations = <String>[];
+  final seen = <String>{};
+
+  void report(String where, String issue) {
+    final msg = '$where: $issue';
+    if (seen.add(msg)) violations.add(msg);
+  }
+
+  void checkColor(String where, String slot, Color? color) {
+    final name = _matchOldColor(color);
+    if (name != null) {
+      report(
+        where,
+        '$slot uses AppColors.$name '
+        '(0x${color!.toARGB32().toRadixString(16).toUpperCase()})',
+      );
+    }
+  }
+
+  void checkStyle(String where, String slot, TextStyle? style) {
+    if (style == null) return;
+    checkColor(where, '$slot.color', style.color);
+    checkColor(where, '$slot.backgroundColor', style.backgroundColor);
+    if (_usesManrope(style)) {
+      report(where, '$slot uses Manrope font (${style.fontFamily})');
+    }
+  }
+
+  void checkSpan(String where, InlineSpan? span) {
+    if (span == null) return;
+    checkStyle(where, 'span', span.style);
+    if (span is TextSpan && span.children != null) {
+      for (final child in span.children!) {
+        checkSpan(where, child);
+      }
+    }
+  }
+
+  void checkBorder(String where, String slot, BoxBorder? border) {
+    if (border == null) return;
+    checkColor(where, '$slot.top', border.top.color);
+    checkColor(where, '$slot.bottom', border.bottom.color);
+    if (border is Border) {
+      checkColor(where, '$slot.left', border.left.color);
+      checkColor(where, '$slot.right', border.right.color);
+    }
+  }
+
+  void checkShape(String where, String slot, ShapeBorder? shape) {
+    if (shape is OutlinedBorder && shape.side.style != BorderStyle.none) {
+      checkColor(where, '$slot.side', shape.side.color);
+    }
+  }
+
+  void checkDecoration(String where, String slot, Decoration? decoration) {
+    if (decoration is BoxDecoration) {
+      checkColor(where, '$slot.color', decoration.color);
+      checkBorder(where, '$slot.border', decoration.border);
+      final gradient = decoration.gradient;
+      if (gradient != null) {
+        for (var i = 0; i < gradient.colors.length; i++) {
+          checkColor(where, '$slot.gradient[$i]', gradient.colors[i]);
+        }
+      }
+      final shadows = decoration.boxShadow;
+      if (shadows != null) {
+        for (var i = 0; i < shadows.length; i++) {
+          checkColor(where, '$slot.boxShadow[$i]', shadows[i].color);
+        }
+      }
+    } else if (decoration is ShapeDecoration) {
+      checkColor(where, '$slot.color', decoration.color);
+      checkShape(where, '$slot.shape', decoration.shape);
+      final gradient = decoration.gradient;
+      if (gradient != null) {
+        for (var i = 0; i < gradient.colors.length; i++) {
+          checkColor(where, '$slot.gradient[$i]', gradient.colors[i]);
+        }
+      }
+    }
+  }
+
+  void checkButtonStyle(String where, ButtonStyle? style) {
+    if (style == null) return;
+    const states = <WidgetState>{};
+    checkColor(
+      where,
+      'backgroundColor',
+      style.backgroundColor?.resolve(states),
+    );
+    checkColor(
+      where,
+      'foregroundColor',
+      style.foregroundColor?.resolve(states),
+    );
+    final side = style.side?.resolve(states);
+    if (side != null && side.style != BorderStyle.none) {
+      checkColor(where, 'side', side.color);
+    }
+    checkShape(where, 'shape', style.shape?.resolve(states));
+    checkStyle(where, 'textStyle', style.textStyle?.resolve(states));
+  }
+
+  void checkProgressValueColor(String where, Animation<Color?>? valueColor) {
+    if (valueColor is AlwaysStoppedAnimation<Color?>) {
+      checkColor(where, 'valueColor', valueColor.value);
+    }
+  }
+
+  for (final element in tester.allElements) {
+    final widget = element.widget;
+    final where = widget.runtimeType.toString();
+
+    if (widget is Text) {
+      final label = widget.data != null ? '("${widget.data}")' : '';
+      checkStyle('$where$label', 'style', widget.style);
+      checkSpan('$where$label', widget.textSpan);
+    } else if (widget is RichText) {
+      final plain = widget.text.toPlainText();
+      final short = plain.length > 32 ? '${plain.substring(0, 32)}...' : plain;
+      checkSpan('$where("$short")', widget.text);
+    } else if (widget is EditableText) {
+      checkStyle(where, 'style', widget.style);
+      checkColor(where, 'cursorColor', widget.cursorColor);
+    } else if (widget is Icon) {
+      checkColor(where, 'color', widget.color);
+    } else if (widget is Container) {
+      checkDecoration(where, 'decoration', widget.decoration);
+      checkDecoration(
+        where,
+        'foregroundDecoration',
+        widget.foregroundDecoration,
+      );
+    } else if (widget is DecoratedBox) {
+      checkDecoration(where, 'decoration', widget.decoration);
+    } else if (widget is Material) {
+      checkColor(where, 'color', widget.color);
+      checkShape(where, 'shape', widget.shape);
+    } else if (widget is ColoredBox) {
+      checkColor(where, 'color', widget.color);
+    } else if (widget is Scaffold) {
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+    } else if (widget is AppBar) {
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkColor(where, 'foregroundColor', widget.foregroundColor);
+      checkColor(where, 'iconTheme.color', widget.iconTheme?.color);
+      checkStyle(where, 'titleTextStyle', widget.titleTextStyle);
+    } else if (widget is Card) {
+      checkColor(where, 'color', widget.color);
+      checkShape(where, 'shape', widget.shape);
+    } else if (widget is LinearProgressIndicator) {
+      checkColor(where, 'color', widget.color);
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkProgressValueColor(where, widget.valueColor);
+    } else if (widget is CircularProgressIndicator) {
+      checkColor(where, 'color', widget.color);
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkProgressValueColor(where, widget.valueColor);
+    } else if (widget is Divider) {
+      checkColor(where, 'color', widget.color);
+    } else if (widget is CircleAvatar) {
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkColor(where, 'foregroundColor', widget.foregroundColor);
+    } else if (widget is BottomNavigationBar) {
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkColor(where, 'selectedItemColor', widget.selectedItemColor);
+      checkColor(where, 'unselectedItemColor', widget.unselectedItemColor);
+      checkStyle(where, 'selectedLabelStyle', widget.selectedLabelStyle);
+      checkStyle(where, 'unselectedLabelStyle', widget.unselectedLabelStyle);
+    } else if (widget is AlertDialog) {
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+      checkStyle(where, 'titleTextStyle', widget.titleTextStyle);
+      checkStyle(where, 'contentTextStyle', widget.contentTextStyle);
+    } else if (widget is ButtonStyleButton) {
+      checkButtonStyle(where, widget.style);
+    } else if (widget is RefreshIndicator) {
+      checkColor(where, 'color', widget.color);
+      checkColor(where, 'backgroundColor', widget.backgroundColor);
+    } else if (widget is InputDecorator) {
+      final d = widget.decoration;
+      checkColor(where, 'fillColor', d.fillColor);
+      checkStyle(where, 'hintStyle', d.hintStyle);
+      checkStyle(where, 'labelStyle', d.labelStyle);
+      checkStyle(where, 'floatingLabelStyle', d.floatingLabelStyle);
+      checkStyle(where, 'helperStyle', d.helperStyle);
+      checkStyle(where, 'errorStyle', d.errorStyle);
+      checkShape(where, 'border', d.border);
+      checkShape(where, 'enabledBorder', d.enabledBorder);
+      checkShape(where, 'focusedBorder', d.focusedBorder);
+    } else if (widget is PopupMenuButton) {
+      checkColor(where, 'color', widget.color);
+    }
+  }
+
+  return violations;
+}
+
+class _OrangeLookCase {
+  final String name;
+  final Widget screen;
+  final List<Override> overrides;
+  final Future<void> Function(WidgetTester tester)? interact;
+
+  const _OrangeLookCase({
+    required this.name,
+    required this.screen,
+    this.overrides = const [],
+    this.interact,
+  });
+}
+
+void main() {
+  final fixedNow = DateTime(2026, 12, 14, 12, 30);
+
+  const sampleRoutine = Routine(
+    id: 'r-1',
+    name: 'Upper Body',
+    notes: 'Focus on clean reps.',
+    exercises: [
+      RoutineExercise(
+        id: 're-1',
+        exerciseId: 'ex-1',
+        name: 'Bench Press',
+        muscleGroup: MuscleGroup.chest,
+        sortOrder: 0,
+        targetSets: 3,
+      ),
+    ],
+  );
+
+  final activeSession = WorkoutSession(
+    id: 's-active',
+    routineId: 'r-1',
+    startTime: DateTime.utc(2026, 12, 14, 11),
+    status: 'in_progress',
+    localDate: '2026-12-14',
+    sets: const [
+      LoggedSet(
+        clientId: 'c-1',
+        exerciseId: 'ex-1',
+        setNumber: 1,
+        weightKg: 60,
+        reps: 8,
+      ),
+    ],
+  );
+
+  final sampleMeal = Meal(
+    id: 'm-1',
+    userId: 'u-1',
+    name: 'Chicken Bowl',
+    calories: 620,
+    proteinG: 48,
+    carbsG: 56,
+    fatG: 16,
+    fiberG: 8,
+    mealType: MealType.lunch,
+    date: '2026-12-14',
+    source: MealSource.photo,
+    createdAt: DateTime.utc(2026, 12, 14, 12),
+    updatedAt: DateTime.utc(2026, 12, 14, 12),
+  );
+
+  final sampleSummary = DailySummary(
+    date: '2026-12-14',
+    targets: const MealTargets(
+      dailyCalorieTarget: 2000,
+      dailyProteinTargetG: 150,
+      dailyCarbsTargetG: 200,
+      dailyFatTargetG: 65,
+    ),
+    consumed: const MealConsumed(
+      calories: 1200,
+      proteinG: 90,
+      carbsG: 120,
+      fatG: 40,
+      fiberG: 18,
+    ),
+  );
+
+  final sampleEmptySummary = DailySummary(
+    date: '2026-12-14',
+    targets: null,
+    consumed: const MealConsumed(
+      calories: 0,
+      proteinG: 0,
+      carbsG: 0,
+      fatG: 0,
+      fiberG: 0,
+    ),
+  );
+
+  final sampleSteps = [
+    StepDay(
+      id: 'st-1',
+      userId: 'u-1',
+      stepCount: 9240,
+      date: '2026-12-14',
+      createdAt: DateTime.utc(2026, 12, 14),
+      updatedAt: DateTime.utc(2026, 12, 14),
+    ),
+  ];
+
+  final sampleCardio = [
+    CardioSession(
+      id: 'c-1',
+      userId: 'u-1',
+      activityType: CardioType.running,
+      intensity: CardioIntensity.moderate,
+      durationMinutes: 35,
+      caloriesBurned: 320,
+      distanceKm: 5.5,
+      date: '2026-12-14',
+      createdAt: DateTime.utc(2026, 12, 14, 8),
+      updatedAt: DateTime.utc(2026, 12, 14, 8),
+    ),
+  ];
+
+  List<Override> workoutsOverrides({
+    required List<Routine> routines,
+    WorkoutSession? active,
+    List<DateTime> calendar = const [],
+  }) {
+    final routineRepo = _MockRoutineRepo();
+    final workoutRepo = _MockWorkoutRepo();
+    when(() => routineRepo.list()).thenAnswer((_) async => routines);
+    when(() => workoutRepo.active()).thenAnswer((_) async => active);
+    when(() => workoutRepo.calendar(any())).thenAnswer((_) async => calendar);
+    return [
+      routineRepositoryProvider.overrideWithValue(routineRepo),
+      workoutRepositoryProvider.overrideWithValue(workoutRepo),
+      profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+      workoutsClockProvider.overrideWithValue(() => fixedNow),
+    ];
+  }
+
+  List<Override> nutritionOverrides({
+    required List<Meal> meals,
+    required DailySummary summary,
+  }) {
+    final mealRepo = _MockMealRepo();
+    when(() => mealRepo.listForDate(any())).thenAnswer((_) async => meals);
+    when(() => mealRepo.summaryForDate(any())).thenAnswer((_) async => summary);
+    return [
+      mealRepositoryProvider.overrideWithValue(mealRepo),
+      nutritionClockProvider.overrideWithValue(() => fixedNow),
+    ];
+  }
+
+  List<Override> cardioOverrides({
+    required List<StepDay> steps,
+    required List<CardioSession> sessions,
+  }) {
+    final cardioRepo = _MockCardioRepo();
+    when(
+      () => cardioRepo.listSteps(days: any(named: 'days')),
+    ).thenAnswer((_) async => steps);
+    when(
+      () => cardioRepo.listSessions(days: any(named: 'days')),
+    ).thenAnswer((_) async => sessions);
+    return [
+      cardioRepositoryProvider.overrideWithValue(cardioRepo),
+      cardioClockProvider.overrideWithValue(() => fixedNow),
+    ];
+  }
+
+  testWidgets('CutRouteApp provides OrangeTheme.data to screens', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(_SignedOutAuthRepo()),
+        ],
+        child: const CutRouteApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final screenContext = tester.element(find.byType(WelcomeScreen));
+    final theme = Theme.of(screenContext);
+    expect(theme.colorScheme.primary, OrangeColors.accent);
+    expect(theme.scaffoldBackgroundColor, OrangeColors.background);
+    // Keep AppColors referenced cleanly.
+    expect(AppColors.error, OrangeColors.error);
+  });
+
+  // Later restyle batches can add screens in one line each.
+  final cases = <_OrangeLookCase>[
+    _OrangeLookCase(
+      name: 'Workouts with data and resume card',
+      screen: const WorkoutsRoutinesScreen(),
+      overrides: workoutsOverrides(
+        routines: const [sampleRoutine],
+        active: activeSession,
+        calendar: [DateTime(2026, 12, 10), DateTime(2026, 12, 14)],
+      ),
+    ),
+    _OrangeLookCase(
+      name: 'Workouts empty',
+      screen: const WorkoutsRoutinesScreen(),
+      overrides: workoutsOverrides(routines: const []),
+    ),
+    _OrangeLookCase(
+      name: 'Workouts routine preview sheet',
+      screen: const WorkoutsRoutinesScreen(),
+      overrides: workoutsOverrides(routines: const [sampleRoutine]),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Upper Body'));
+        await tester.tap(find.text('Upper Body'));
+        await tester.pumpAndSettle();
+        expect(find.text('Start workout'), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Workouts discard dialog',
+      screen: const WorkoutsRoutinesScreen(),
+      overrides: workoutsOverrides(
+        routines: const [sampleRoutine],
+        active: activeSession,
+      ),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Discard'));
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Nutrition with data',
+      screen: const NutritionTrackingScreen(),
+      overrides: nutritionOverrides(
+        meals: [sampleMeal],
+        summary: sampleSummary,
+      ),
+    ),
+    _OrangeLookCase(
+      name: 'Nutrition empty',
+      screen: const NutritionTrackingScreen(),
+      overrides: nutritionOverrides(
+        meals: const [],
+        summary: sampleEmptySummary,
+      ),
+    ),
+    _OrangeLookCase(
+      name: 'Nutrition meal delete dialog',
+      screen: const NutritionTrackingScreen(),
+      overrides: nutritionOverrides(
+        meals: [sampleMeal],
+        summary: sampleSummary,
+      ),
+      interact: (tester) async {
+        final menuBtn = find.byTooltip('Meal actions for Chicken Bowl');
+        await tester.ensureVisible(menuBtn);
+        await tester.tap(menuBtn);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Cardio with data',
+      screen: const CardioTrackingScreen(),
+      overrides: cardioOverrides(steps: sampleSteps, sessions: sampleCardio),
+    ),
+    _OrangeLookCase(
+      name: 'Cardio empty',
+      screen: const CardioTrackingScreen(),
+      overrides: cardioOverrides(steps: const [], sessions: const []),
+    ),
+    _OrangeLookCase(
+      name: 'Cardio steps sheet',
+      screen: const CardioTrackingScreen(),
+      overrides: cardioOverrides(steps: sampleSteps, sessions: sampleCardio),
+      interact: (tester) async {
+        await tester.ensureVisible(find.text('Change'));
+        await tester.tap(find.text('Change'));
+        await tester.pumpAndSettle();
+        expect(find.byType(StepsSheet), findsOneWidget);
+      },
+    ),
+    _OrangeLookCase(
+      name: 'Cardio delete dialog',
+      screen: const CardioTrackingScreen(),
+      overrides: cardioOverrides(steps: sampleSteps, sessions: sampleCardio),
+      interact: (tester) async {
+        final deleteBtn = find.byTooltip('Delete Running session');
+        await tester.ensureVisible(deleteBtn);
+        await tester.tap(deleteBtn);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      },
+    ),
+  ];
+
+  group('Orange look check', () {
+    for (final c in cases) {
+      testWidgets(c.name, (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: c.overrides,
+            child: MaterialApp(theme: OrangeTheme.data, home: c.screen),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        if (c.interact != null) {
+          await c.interact!(tester);
+        }
+
+        final violations = findOrangeLookViolations(tester);
+        expect(
+          violations,
+          isEmpty,
+          reason:
+              '${c.name} had old palette or Manrope violations:\n'
+              '${violations.join('\n')}',
+        );
+      });
+    }
+  });
+
+  group('Batch 1 orange look specifics', () {
+    testWidgets('Nutrition over-budget day shows no red anywhere', (
+      tester,
+    ) async {
+      final overSummary = DailySummary(
+        date: '2026-12-14',
+        targets: const MealTargets(
+          dailyCalorieTarget: 2000,
+          dailyProteinTargetG: 150,
+          dailyCarbsTargetG: 200,
+          dailyFatTargetG: 65,
+        ),
+        consumed: const MealConsumed(
+          calories: 2450,
+          proteinG: 160,
+          carbsG: 240,
+          fatG: 80,
+          fiberG: 20,
+        ),
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: nutritionOverrides(
+            meals: [sampleMeal],
+            summary: overSummary,
+          ),
+          child: MaterialApp(
+            theme: OrangeTheme.data,
+            home: const NutritionTrackingScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('450 kcal over'), findsOneWidget);
+      final redFound = <String>[];
+      final errorRgb = OrangeColors.error.toARGB32() & 0x00FFFFFF;
+      final errorContainerRgb =
+          AppColors.errorContainer.toARGB32() & 0x00FFFFFF;
+      for (final element in tester.allElements) {
+        final w = element.widget;
+        Color? c;
+        if (w is Text) c = w.style?.color;
+        if (w is Icon) c = w.color;
+        if (w is Container && w.decoration is BoxDecoration) {
+          c = (w.decoration! as BoxDecoration).color;
+        }
+        if (w is LinearProgressIndicator &&
+            w.valueColor is AlwaysStoppedAnimation<Color?>) {
+          c = (w.valueColor! as AlwaysStoppedAnimation<Color?>).value;
+        }
+        if (c != null && c.a > 0) {
+          final rgb = c.toARGB32() & 0x00FFFFFF;
+          if (rgb == errorRgb || rgb == errorContainerRgb) {
+            redFound.add('${w.runtimeType}: $c');
+          }
+        }
+      }
+      expect(redFound, isEmpty);
+      expect(findOrangeLookViolations(tester), isEmpty);
+    });
+
+    testWidgets('Workouts resumable card is the orange block', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: workoutsOverrides(
+            routines: const [sampleRoutine],
+            active: activeSession,
+          ),
+          child: MaterialApp(
+            theme: OrangeTheme.data,
+            home: const WorkoutsRoutinesScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleText = tester.widget<Text>(find.text('Resume workout'));
+      expect(titleText.style?.color, OrangeColors.onAccent);
+      final cardMaterial = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('Resume workout'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(cardMaterial.color, OrangeColors.accent);
+    });
+
+    testWidgets(
+      'Workouts unresumable card (deleted routine) is a card with red message',
+      (tester) async {
+        final orphanSession = WorkoutSession(
+          id: 's-orphan',
+          routineId: 'missing-r',
+          startTime: DateTime.utc(2026, 12, 14, 11),
+          status: 'in_progress',
+          localDate: '2026-12-14',
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: workoutsOverrides(
+              routines: const [sampleRoutine],
+              active: orphanSession,
+            ),
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: const WorkoutsRoutinesScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final msgFinder = find.text(
+          "This workout's routine was deleted. You can discard it.",
+        );
+        expect(msgFinder, findsOneWidget);
+        final msgText = tester.widget<Text>(msgFinder);
+        expect(msgText.style?.color, OrangeColors.error);
+
+        final box = tester.widget<Container>(
+          find
+              .ancestor(
+                of: msgFinder,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Container &&
+                      w.decoration is BoxDecoration &&
+                      (w.decoration! as BoxDecoration).color != null,
+                ),
+              )
+              .first,
+        );
+        expect((box.decoration! as BoxDecoration).color, OrangeColors.card);
+        expect(findOrangeLookViolations(tester), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'Workouts unresumable card (routines failed) is a card with red message',
+      (tester) async {
+        final routineRepo = _MockRoutineRepo();
+        final workoutRepo = _MockWorkoutRepo();
+        when(() => routineRepo.list()).thenThrow(Exception('boom'));
+        when(() => workoutRepo.active()).thenAnswer((_) async => activeSession);
+        when(() => workoutRepo.calendar(any())).thenAnswer((_) async => []);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              routineRepositoryProvider.overrideWithValue(routineRepo),
+              workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
+              workoutsClockProvider.overrideWithValue(() => fixedNow),
+            ],
+            child: MaterialApp(
+              theme: OrangeTheme.data,
+              home: const WorkoutsRoutinesScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final msgFinder = find.text("Couldn't load your routines. Try again");
+        expect(msgFinder, findsOneWidget);
+        expect(tester.widget<Text>(msgFinder).style?.color, OrangeColors.error);
+
+        final box = tester.widget<Container>(
+          find
+              .ancestor(
+                of: msgFinder,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Container &&
+                      w.decoration is BoxDecoration &&
+                      (w.decoration! as BoxDecoration).color != null,
+                ),
+              )
+              .first,
+        );
+        expect((box.decoration! as BoxDecoration).color, OrangeColors.card);
+        expect(findOrangeLookViolations(tester), isEmpty);
+      },
+    );
+  });
+}
