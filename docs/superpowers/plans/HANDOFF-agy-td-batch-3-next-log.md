@@ -2,6 +2,15 @@
 
 Commit message: `feat: Today's Next and Logged today`. No new server endpoint. Match `today.html` for sizes and spacing.
 
+## First, its own commit: two weak tests
+
+Commit message: `test: tighten the empty-workout discard tests`. In `test/flows/empty_workout_discard_flow_test.dart`, no code change:
+
+- Removing `ref.invalidate(workoutCalendarProvider)` still passes, because the month calendar's reload also raises the query count. Count the current month's (`2026-12`) requests on their own.
+- Removing the `_isDiscarding || _isConfirmingDiscard` guard in `_confirmAndDiscardEmptyWorkout` still passes, because the test only double-taps "Try again". Double-tap the "Discard workout" button and expect one dialog.
+
+Break each line by hand, see the test fail, restore it.
+
 ## Next
 
 Shown on today only, under the status card, with the heading "Next". No row shows a time. Order:
