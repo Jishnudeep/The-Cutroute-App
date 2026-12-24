@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
@@ -81,7 +83,12 @@ void main() {
         addTearDown(() => tester.view.resetPhysicalSize());
 
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
 
@@ -107,8 +114,8 @@ void main() {
         final buttonSize = tester.getSize(logButtonFinder);
         expect(buttonSize.height, greaterThanOrEqualTo(56.0));
 
-        // Check initial weight text 20.0
-        expect(find.text('20.0'), findsOneWidget);
+        // Check initial weight text 20 (no trailing .0)
+        expect(find.text('20'), findsOneWidget);
 
         // Tap + button on weight stepper
         final plusWeightFinder = find.byKey(const Key('stepper-weight-plus'));
@@ -140,7 +147,12 @@ void main() {
         addTearDown(() => tester.view.resetPhysicalSize());
 
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
 
@@ -173,10 +185,10 @@ void main() {
           expect(chip, findsOneWidget);
         }
 
-        // FINISH is the single way to end; there is no separate close button.
+        // Finish is the single way to end; there is no separate close button.
         expect(find.byKey(const Key('active-workout-close')), findsNothing);
-        expect(find.text('FINISH'), findsOneWidget);
-        await tester.tap(find.text('FINISH'));
+        expect(find.text('Finish'), findsOneWidget);
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
 
         // Confirmation sheet opens showing sets logged
@@ -196,7 +208,10 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
 
       final container = ProviderContainer(
-        overrides: [workoutRepositoryProvider.overrideWithValue(mockRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(mockRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+        ],
       );
       addTearDown(container.dispose);
 

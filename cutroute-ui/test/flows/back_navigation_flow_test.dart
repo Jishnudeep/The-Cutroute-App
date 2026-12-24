@@ -9,7 +9,11 @@ import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
@@ -128,6 +132,8 @@ void main() {
         overrides: [
           workoutRepositoryProvider.overrideWithValue(workoutRepo),
           routineRepositoryProvider.overrideWithValue(routineRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -165,7 +171,7 @@ void main() {
     testWidgets('Workouts to recovery and back', (tester) async {
       when(() => workoutRepo.recovery()).thenAnswer((_) async => []);
       await pumpSignedIn(tester);
-      await tester.tap(find.text('Recovery estimate'));
+      await tester.tap(find.text('Recovery'));
       await tester.pumpAndSettle();
 
       await systemBack(tester);
@@ -219,7 +225,7 @@ void main() {
       await startPushDay(tester);
       await tester.tap(find.text('Log set 1'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('FINISH'));
+      await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Finish workout'));
       await tester.pumpAndSettle();
@@ -256,7 +262,7 @@ void main() {
       tester,
     ) async {
       await pumpWelcome(tester);
-      await tester.tap(find.text('Get Started'));
+      await tester.tap(find.text('Get started'));
       await tester.pumpAndSettle();
       expect(find.byType(SignUpScreen), findsOneWidget);
 
@@ -269,7 +275,7 @@ void main() {
       tester,
     ) async {
       await pumpWelcome(tester);
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
       expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -282,9 +288,9 @@ void main() {
       'switching from sign-in to sign-up keeps the welcome screen below',
       (tester) async {
         await pumpWelcome(tester);
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(TextButton, 'Sign Up'));
+        await tester.tap(find.widgetWithText(TextButton, 'Sign up'));
         await tester.pumpAndSettle();
         expect(find.byType(SignUpScreen), findsOneWidget);
 

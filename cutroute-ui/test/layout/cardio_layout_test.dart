@@ -5,8 +5,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
 import 'package:cutroute/features/cardio/cardio_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
+import '../test_utils/fake_profile_repository.dart';
 import '../test_utils/layout_harness.dart';
 
 class _MockCardioRepository extends Mock implements CardioRepository {}
@@ -93,6 +95,9 @@ void main() {
           textScale: scale,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(repo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -201,6 +206,9 @@ void main() {
             textScale: scale,
             overrides: [
               cardioRepositoryProvider.overrideWithValue(repo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
               cardioClockProvider.overrideWithValue(() => fixedNow),
             ],
           );
@@ -235,6 +243,9 @@ void main() {
           textScale: scale,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(repo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -265,6 +276,9 @@ void main() {
           textScale: scale,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(repo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -386,6 +400,9 @@ void main() {
             textScale: scale,
             overrides: [
               cardioRepositoryProvider.overrideWithValue(repo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
               cardioClockProvider.overrideWithValue(() => fixedNow),
             ],
           );
@@ -567,6 +584,9 @@ void main() {
             boldText: boldText,
             overrides: [
               cardioRepositoryProvider.overrideWithValue(repo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
               cardioClockProvider.overrideWithValue(() => fixedNow),
             ],
           );
@@ -712,6 +732,9 @@ void main() {
           textScale: 1.0,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(repo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );

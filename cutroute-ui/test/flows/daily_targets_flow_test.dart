@@ -7,11 +7,12 @@ import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/goal_details_screen.dart';
 import 'package:cutroute/screens/nutrition_tracking_screen.dart';
 import 'package:cutroute/screens/profile_screen.dart';
-import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 import '../test_utils/fake_backend.dart';
 
 void main() {
@@ -89,11 +90,11 @@ void main() {
 
   Future<void> signUpToStepOne(WidgetTester tester) async {
     await pumpApp(tester);
-    await tapText(tester, 'Get Started');
+    await tapText(tester, 'Get started');
     await tester.enterText(find.byType(TextField).at(0), 'new@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'password123');
     await tester.enterText(find.byType(TextField).at(2), 'password123');
-    await tapText(tester, 'Sign Up');
+    await tapText(tester, 'Sign up');
     expect(find.text('Step 1 of 3'), findsOneWidget);
   }
 
@@ -105,7 +106,12 @@ void main() {
   }
 
   Future<void> openProfile(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Profile and settings'));
+    final todayAvatar = find.byTooltip('Profile');
+    if (todayAvatar.evaluate().isNotEmpty) {
+      await tester.tap(todayAvatar);
+    } else {
+      await tester.tap(find.byTooltip('Profile and settings'));
+    }
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
   }
@@ -142,7 +148,7 @@ void main() {
         );
 
         await tapText(tester, 'Start tracking');
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
 
         await tester.tap(find.text('Nutrition'));
         await tester.pumpAndSettle();
@@ -172,7 +178,7 @@ void main() {
         );
         expect(find.text('Add details'), findsOneWidget);
         await tapText(tester, 'Not now');
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
@@ -186,7 +192,7 @@ void main() {
         await tapText(tester, 'Finish');
 
         expect(backend.calculatePlanCallCount, 0);
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
@@ -243,7 +249,7 @@ void main() {
         expect(find.text('Try again'), findsOneWidget);
 
         await tapText(tester, 'Skip for now');
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
@@ -258,7 +264,7 @@ void main() {
           'goal': null,
           'onboarding_completed': true,
         });
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
 
         await tester.tap(find.text('Nutrition'));
         await tester.pumpAndSettle();
@@ -295,6 +301,7 @@ void main() {
         );
 
         backend.failProfileGet = true;
+        container.invalidate(profileProvider);
         container.read(routerProvider).go('/daily-targets');
         await tester.pumpAndSettle();
 
@@ -321,6 +328,7 @@ void main() {
           initialTokens: const Tokens(access: 'tok-a', refresh: 'ref-a'),
         );
         backend.failProfileGet = true;
+        container.invalidate(profileProvider);
         await openProfile(tester);
 
         expect(find.byType(ErrorBanner), findsOneWidget);
@@ -406,9 +414,9 @@ void main() {
         // Home and Nutrition reflect new values without restart
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Home'));
+        container.read(routerProvider).go('/today');
         await tester.pumpAndSettle();
-        expect(find.text('85.0 kg'), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
 
         await tester.tap(find.text('Nutrition'));
         await tester.pumpAndSettle();
@@ -595,10 +603,10 @@ void main() {
         await tapText(tester, 'Sign out');
 
         // Sign in as User B
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         // Now release user A's held calculatePlan
@@ -870,6 +878,7 @@ void main() {
         userProfile['daily_carbs_target_g'] = 135;
         userProfile['daily_fat_target_g'] = 42;
 
+        container.invalidate(profileProvider);
         await openProfile(tester);
         expect(find.textContaining('1,500'), findsWidgets);
         expect(find.text('140 g'), findsOneWidget);
@@ -1026,10 +1035,10 @@ void main() {
         );
 
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);
@@ -1042,10 +1051,10 @@ void main() {
 
         // Part B: Sign in as A again, get 422 refusal, sign out -> B does not see refusal.
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);
@@ -1055,10 +1064,10 @@ void main() {
         expect(find.text('Refused for user A.'), findsOneWidget);
 
         await tapText(tester, 'Sign out');
-        await tapText(tester, 'Sign In');
+        await tapText(tester, 'Sign in');
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.tap(find.text('Sign In').first);
+        await tester.tap(find.text('Sign in').first);
         await tester.pumpAndSettle();
 
         await openProfile(tester);

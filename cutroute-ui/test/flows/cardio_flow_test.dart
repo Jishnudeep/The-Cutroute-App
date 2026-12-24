@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/cardio_session_form_screen.dart';
 import 'package:cutroute/screens/cardio_tracking_screen.dart';
@@ -68,6 +70,7 @@ void main() {
             FakeUser(email: 'b@example.com', accessToken: 'tok-b'),
           ],
     );
+    backend.serverTodayOverride = fakeNow;
     tokenStore = InMemoryTokenStore(
       const Tokens(access: 'tok-a', refresh: 'ref-a'),
     );
@@ -97,6 +100,8 @@ void main() {
     await tester.pumpAndSettle();
 
     if (initialRoute != '/workouts') {
+      backend.cardioStepsDaysQueries.clear();
+      backend.cardioSessionsDaysQueries.clear();
       container.read(routerProvider).go(initialRoute);
       await tester.pumpAndSettle();
     }
@@ -451,6 +456,7 @@ void main() {
 
         // Advance clock past midnight and trigger lifecycle resume
         fakeNow = DateTime(2026, 12, 15, 0, 1);
+        backend.serverTodayOverride = fakeNow;
         final holdOldSteps = Completer<void>();
         backend.holdStepsGet = holdOldSteps;
         tester.binding.handleAppLifecycleStateChanged(
@@ -460,6 +466,7 @@ void main() {
 
         // Switch day again while old request is pending -> old answer dropped
         fakeNow = DateTime(2026, 12, 16, 8, 0);
+        backend.serverTodayOverride = fakeNow;
         backend.holdStepsGet = null;
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
@@ -738,12 +745,12 @@ void main() {
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // Sign in as B
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Cardio'));
@@ -855,12 +862,12 @@ void main() {
         await tester.pumpAndSettle();
 
         // Sign in B, hold Cardio endpoints before entering Cardio tab
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         final holdSteps = Completer<void>();
@@ -936,5 +943,104 @@ void main() {
         expect(find.text('Walking, 25 min'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'week summary calories copy follows cardioAddsToBudget across loading, error, off, on, and live change',
+      (tester) async {
+        final holdProfile = Completer<void>();
+        await pumpCardioApp(
+          tester,
+          users: [
+            FakeUser(
+              email: 'a@example.com',
+              accessToken: 'tok-a',
+              profile: {'cardio_adds_to_budget': false},
+              cardioSessions: [
+                _sessionJson(
+                  id: 'c1',
+                  caloriesBurned: 300,
+                  durationMinutes: 30,
+                ),
+              ],
+            ),
+          ],
+        );
+        // Re-navigate with profile held to test loading state.
+        backend.holdProfileGet = holdProfile;
+        container.invalidate(profileProvider);
+        await tester.pump();
+
+        const baseCopy =
+            'Calories burned: 300 kcal (from the 1 session where you entered them).';
+        const offCopy = "$baseCopy This doesn't change your food allowance.";
+        const onCopy = "$baseCopy They raise that day's calorie budget.";
+
+        // Loading: omit second sentence.
+        expect(find.text(baseCopy), findsOneWidget);
+        expect(find.text(offCopy), findsNothing);
+        expect(find.text(onCopy), findsNothing);
+
+        // Failed: omit second sentence.
+        backend.failProfileGet = true;
+        holdProfile.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(baseCopy), findsOneWidget);
+        expect(find.text(offCopy), findsNothing);
+        expect(find.text(onCopy), findsNothing);
+
+        // Loaded OFF: show current sentence.
+        backend.holdProfileGet = null;
+        backend.failProfileGet = false;
+        container.invalidate(profileProvider);
+        await tester.pumpAndSettle();
+        expect(find.text(offCopy), findsOneWidget);
+        expect(find.text(onCopy), findsNothing);
+
+        // Change setting to ON without app restart (via Profile screen).
+        container.read(routerProvider).push('/profile');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('cardio-budget-switch')));
+        await tester.pumpAndSettle();
+        expect(backend.profileUpdateBodies.last, {
+          'cardio_adds_to_budget': true,
+        });
+        container.read(routerProvider).pop();
+        await tester.pumpAndSettle();
+
+        expect(find.text(onCopy), findsOneWidget);
+        expect(find.text(offCopy), findsNothing);
+      },
+    );
+
+    testWidgets('7-day step counts use neutral text color, not accent', (
+      tester,
+    ) async {
+      await pumpCardioApp(
+        tester,
+        users: [
+          FakeUser(
+            email: 'a@example.com',
+            accessToken: 'tok-a',
+            steps: [_stepJson(id: 'st-1', date: '2026-12-13', stepCount: 6500)],
+          ),
+        ],
+      );
+
+      final typedIn = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('week-day-2026-12-13')),
+          matching: find.text('6,500 steps'),
+        ),
+      );
+      expect(typedIn.style?.color, OrangeColors.text);
+
+      final notTypedIn = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('week-day-2026-12-12')),
+          matching: find.text('Not typed in'),
+        ),
+      );
+      expect(notTypedIn.style?.color, OrangeColors.textSecondary);
+    });
   });
 }

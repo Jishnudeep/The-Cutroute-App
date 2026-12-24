@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_input.dart';
@@ -59,7 +58,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       await ref.read(authControllerProvider.notifier).signIn(email, password);
       if (mounted) {
-        context.go('/workouts');
+        context.go('/today');
       }
     } catch (e) {
       debugPrint('Sign in failed: $e');
@@ -106,29 +105,27 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         ),
         title: Text(
           'CutRoute',
-          style: AppTypography.titleLarge.copyWith(
-            fontWeight: FontWeight.w900,
-            color: AppColors.primary,
+          style: OrangeTypography.screenTitle.copyWith(
+            fontSize: 22,
+            color: OrangeColors.accent,
           ),
         ),
         centerTitle: true,
       ),
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: AutofillGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Welcome Back', style: AppTypography.headlineMedium),
+                  Text('Welcome back', style: OrangeTypography.screenTitle),
                   const SizedBox(height: 8),
                   Text(
                     'Sign in to see your workouts.',
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                   ),
                   const SizedBox(height: 32),
                   if (displayError != null) ...[
@@ -170,7 +167,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   ),
                   const SizedBox(height: 40),
                   KineticButton(
-                    text: _isLoading ? 'Signing In...' : 'Sign In',
+                    text: _isLoading ? 'Signing in...' : 'Sign in',
                     isLoading: _isLoading,
                     onPressed: _handleSignIn,
                   ),
@@ -182,16 +179,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       children: [
                         Text(
                           "Don't have an account? ",
-                          style: AppTypography.bodyMedium,
+                          style: OrangeTypography.bodyMuted,
                         ),
                         TextButton(
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                          ),
                           onPressed: () {
                             ref
                                 .read(authControllerProvider.notifier)
@@ -199,9 +189,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                             context.pushReplacement('/signup');
                           },
                           child: Text(
-                            'Sign Up',
-                            style: AppTypography.bodyMedium.copyWith(
-                              color: AppColors.primary,
+                            'Sign up',
+                            style: OrangeTypography.bodyMuted.copyWith(
+                              color: OrangeColors.accent,
                               fontWeight: FontWeight.w600,
                             ),
                           ),

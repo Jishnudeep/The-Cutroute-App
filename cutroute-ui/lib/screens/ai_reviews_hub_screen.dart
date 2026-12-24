@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
-import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../features/reviews/review_logic.dart';
 import '../features/reviews/review_models.dart';
@@ -25,6 +23,7 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
     with WidgetsBindingObserver {
   Timer? _midnightTimer;
   bool _isCheckingConsent = false;
+  bool _openingReview = false;
 
   @override
   void initState() {
@@ -49,7 +48,9 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
     if (state == AppLifecycleState.resumed && mounted) {
       _scheduleMidnightTick();
       unawaited(
-        ref.read(reviewsControllerProvider.notifier).syncClockIfNeeded(),
+        ref
+            .read(reviewsControllerProvider.notifier)
+            .syncClockIfNeeded(forceQuota: true),
       );
       setState(() {});
     }
@@ -72,8 +73,27 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
     });
   }
 
+  void _handleBack() {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      if (router.canPop()) {
+        router.pop();
+      } else {
+        router.go('/progress');
+      }
+      return;
+    }
+    Navigator.of(context).maybePop();
+  }
+
   void _openReview(Review review) {
+    if (_openingReview) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    _openingReview = true;
     context.push('/ai-reviews/review', extra: review);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openingReview = false;
+    });
   }
 
   Future<void> _onTapActionRow(ReviewType type, Review? existingToday) async {
@@ -88,6 +108,8 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
       _openReview(existingToday);
       return;
     }
+
+    if (state.isOutOfQuota) return;
 
     await _requestReview(type);
   }
@@ -124,126 +146,140 @@ class _AiReviewsHubScreenState extends ConsumerState<AiReviewsHubScreen>
   Widget build(BuildContext context) {
     final state = ref.watch(reviewsControllerProvider);
     final isBusy = _isCheckingConsent || state.generatingType != null;
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? true;
+    final quota = state.quota;
+    final dailyWorkoutToday = state.findForToday(ReviewType.dailyWorkout);
+    final dailyMealToday = state.findForToday(ReviewType.dailyMeal);
+    final weeklyToday = state.findForToday(ReviewType.weekly);
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
-        scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          'AI Reviews',
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.primary,
-            fontWeight: FontWeight.bold,
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          GoRouter.maybeOf(context)?.go('/progress');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          scrolledUnderElevation: 0,
+          automaticallyImplyLeading: false,
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            tooltip: 'Back',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: _handleBack,
           ),
+          title: Text('AI reviews', style: OrangeTypography.screenTitle),
         ),
-      ),
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () =>
-              ref.read(reviewsControllerProvider.notifier).refresh(),
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Get a short written review of what you logged.',
-                  style: AppTypography.bodyLarge.copyWith(
-                    color: AppColors.onSurfaceVariant,
+        body: SafeArea(
+          child: RefreshIndicator(
+            color: OrangeColors.accent,
+            backgroundColor: OrangeColors.card,
+            onRefresh: () =>
+                ref.read(reviewsControllerProvider.notifier).refresh(),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Get a short written review of what you logged.',
+                    style: OrangeTypography.bodyMuted,
                   ),
-                ),
-                const SizedBox(height: 16),
-                _ActionRowCard(
-                  title: "Review today's workout",
-                  defaultSubtitle:
-                      'Looks at the sets you logged and how hard it felt.',
-                  icon: Icons.fitness_center,
-                  existingToday: state.findForToday(ReviewType.dailyWorkout),
-                  isGeneratingThis:
-                      state.generatingType == ReviewType.dailyWorkout,
-                  isBusy: isBusy,
-                  onTap: () => _onTapActionRow(
-                    ReviewType.dailyWorkout,
-                    state.findForToday(ReviewType.dailyWorkout),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _ActionRowCard(
-                  title: "Review today's meals",
-                  defaultSubtitle:
-                      'Looks at what you ate and your daily targets.',
-                  icon: Icons.restaurant,
-                  existingToday: state.findForToday(ReviewType.dailyMeal),
-                  isGeneratingThis:
-                      state.generatingType == ReviewType.dailyMeal,
-                  isBusy: isBusy,
-                  onTap: () => _onTapActionRow(
-                    ReviewType.dailyMeal,
-                    state.findForToday(ReviewType.dailyMeal),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _ActionRowCard(
-                  title: 'Review this week',
-                  defaultSubtitle: 'Looks at the last 7 days.',
-                  icon: Icons.calendar_view_week,
-                  existingToday: state.findForToday(ReviewType.weekly),
-                  isGeneratingThis: state.generatingType == ReviewType.weekly,
-                  isBusy: isBusy,
-                  onTap: () => _onTapActionRow(
-                    ReviewType.weekly,
-                    state.findForToday(ReviewType.weekly),
-                  ),
-                ),
-                if (state.actionFailure != null) ...[
-                  const SizedBox(height: 12),
-                  ReviewActionFailureBox(
-                    failure: state.actionFailure!,
-                    onRetry:
-                        state.actionFailure!.canRetry &&
-                            state.lastFailedType != null &&
-                            !isBusy
-                        ? () => _requestReview(state.lastFailedType!)
-                        : null,
-                  ),
-                ],
-                const SizedBox(height: 12),
-                Text(
-                  "Reviews are written by AI (Google's Gemini) from what you logged. They can be wrong.",
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 24),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Last 7 days',
-                    style: AppTypography.titleLarge.copyWith(
-                      fontWeight: FontWeight.bold,
+                  if (quota != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      formatReviewQuotaLine(quota),
+                      style: OrangeTypography.bodyMuted,
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  _ActionRowCard(
+                    title: "Review today's workout",
+                    defaultSubtitle:
+                        'Looks at the sets you logged and how hard it felt.',
+                    icon: Icons.fitness_center,
+                    existingToday: dailyWorkoutToday,
+                    isGeneratingThis:
+                        state.generatingType == ReviewType.dailyWorkout,
+                    isBusy: isBusy,
+                    isOutOfQuota: state.isOutOfQuota,
+                    onTap: () => _onTapActionRow(
+                      ReviewType.dailyWorkout,
+                      dailyWorkoutToday,
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                _LastSevenDaysSection(
-                  state: state,
-                  onOpenReview: _openReview,
-                  onRetryLoad: () => ref
-                      .read(reviewsControllerProvider.notifier)
-                      .loadReviews(),
-                  onRetryRefresh: () =>
-                      ref.read(reviewsControllerProvider.notifier).refresh(),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  _ActionRowCard(
+                    title: "Review today's meals",
+                    defaultSubtitle:
+                        'Looks at what you ate and your daily targets.',
+                    icon: Icons.restaurant,
+                    existingToday: dailyMealToday,
+                    isGeneratingThis:
+                        state.generatingType == ReviewType.dailyMeal,
+                    isBusy: isBusy,
+                    isOutOfQuota: state.isOutOfQuota,
+                    onTap: () =>
+                        _onTapActionRow(ReviewType.dailyMeal, dailyMealToday),
+                  ),
+                  const SizedBox(height: 12),
+                  _ActionRowCard(
+                    title: 'Review this week',
+                    defaultSubtitle: 'Looks at the last 7 days.',
+                    icon: Icons.calendar_view_week,
+                    existingToday: weeklyToday,
+                    isGeneratingThis: state.generatingType == ReviewType.weekly,
+                    isBusy: isBusy,
+                    isOutOfQuota: state.isOutOfQuota,
+                    onTap: () =>
+                        _onTapActionRow(ReviewType.weekly, weeklyToday),
+                  ),
+                  if (state.actionFailure != null) ...[
+                    const SizedBox(height: 12),
+                    ReviewActionFailureBox(
+                      failure: state.actionFailure!,
+                      onRetry:
+                          state.actionFailure!.canRetry &&
+                              state.lastFailedType != null &&
+                              !isBusy &&
+                              !state.isOutOfQuota
+                          ? () => _requestReview(state.lastFailedType!)
+                          : null,
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Text(
+                    "Reviews are written by AI (Google's Gemini) from what you logged. They can be wrong.",
+                    style: OrangeTypography.cardSubtitle,
+                  ),
+                  const SizedBox(height: 24),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'Last 30 days',
+                      style: OrangeTypography.screenTitle.copyWith(
+                        fontSize: 20,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _RecentReviewsSection(
+                    state: state,
+                    onOpenReview: _openReview,
+                    onRetryLoad: () => ref
+                        .read(reviewsControllerProvider.notifier)
+                        .loadReviews(),
+                    onRetryRefresh: () =>
+                        ref.read(reviewsControllerProvider.notifier).refresh(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
-      bottomNavigationBar: const KineticBottomNav(currentIndex: 4),
     );
   }
 }
@@ -255,6 +291,7 @@ class _ActionRowCard extends StatelessWidget {
   final Review? existingToday;
   final bool isGeneratingThis;
   final bool isBusy;
+  final bool isOutOfQuota;
   final VoidCallback onTap;
 
   const _ActionRowCard({
@@ -264,6 +301,7 @@ class _ActionRowCard extends StatelessWidget {
     required this.existingToday,
     required this.isGeneratingThis,
     required this.isBusy,
+    required this.isOutOfQuota,
     required this.onTap,
   });
 
@@ -272,23 +310,25 @@ class _ActionRowCard extends StatelessWidget {
     final subtitle = isGeneratingThis
         ? 'Writing your review. This can take up to 20 seconds.'
         : (existingToday != null ? 'Ready. Tap to read it.' : defaultSubtitle);
-    final disabledOther = isBusy && !isGeneratingThis;
+    final disabledByQuota = isOutOfQuota && existingToday == null;
+    final isDisabled = isBusy || disabledByQuota;
+    final isMuted = (isBusy && !isGeneratingThis) || disabledByQuota;
 
     return Semantics(
       button: true,
-      enabled: !isBusy,
+      enabled: !isDisabled,
       liveRegion: isGeneratingThis,
       label: '$title. $subtitle',
-      onTap: isBusy ? null : onTap,
+      onTap: isDisabled ? null : onTap,
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: KineticCard(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           isInteractive: true,
-          onTap: isBusy ? null : onTap,
+          onTap: isDisabled ? null : onTap,
           child: Opacity(
-            opacity: disabledOther ? 0.5 : 1.0,
+            opacity: isMuted ? 0.5 : 1.0,
             child: Row(
               children: [
                 if (isGeneratingThis)
@@ -297,39 +337,29 @@ class _ActionRowCard extends StatelessWidget {
                     height: 24,
                     child: CircularProgressIndicator(
                       strokeWidth: 2.5,
-                      color: AppColors.primary,
+                      color: OrangeColors.accent,
                     ),
                   )
                 else
                   ExcludeSemantics(
-                    child: Icon(icon, color: AppColors.primary, size: 24),
+                    child: Icon(icon, color: OrangeColors.accent, size: 24),
                   ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: AppTypography.titleMedium.copyWith(
-                          color: AppColors.onSurface,
-                        ),
-                      ),
+                      Text(title, style: OrangeTypography.rowTitle),
                       const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: AppTypography.bodyMedium.copyWith(
-                          color: AppColors.onSurfaceVariant,
-                        ),
-                      ),
+                      Text(subtitle, style: OrangeTypography.rowSubtitle),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                ExcludeSemantics(
+                const ExcludeSemantics(
                   child: Icon(
                     Icons.chevron_right,
-                    color: AppColors.onSurfaceVariant,
+                    color: OrangeColors.textSecondary,
                   ),
                 ),
               ],
@@ -341,13 +371,13 @@ class _ActionRowCard extends StatelessWidget {
   }
 }
 
-class _LastSevenDaysSection extends StatelessWidget {
+class _RecentReviewsSection extends StatelessWidget {
   final ReviewsState state;
   final ValueChanged<Review> onOpenReview;
   final VoidCallback onRetryLoad;
   final VoidCallback onRetryRefresh;
 
-  const _LastSevenDaysSection({
+  const _RecentReviewsSection({
     required this.state,
     required this.onOpenReview,
     required this.onRetryLoad,
@@ -362,7 +392,7 @@ class _LastSevenDaysSection extends StatelessWidget {
         return const Padding(
           padding: EdgeInsets.symmetric(vertical: 24),
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: CircularProgressIndicator(color: OrangeColors.accent),
           ),
         );
       }
@@ -392,9 +422,7 @@ class _LastSevenDaysSection extends StatelessWidget {
               children: [
                 Text(
                   'No reviews yet. Log a workout or a meal first, then ask for a review here.',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.onSurface,
-                  ),
+                  style: OrangeTypography.body,
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -404,8 +432,8 @@ class _LastSevenDaysSection extends StatelessWidget {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => context.go('/workouts'),
                       child: const Text('Go to Workouts'),
@@ -413,8 +441,8 @@ class _LastSevenDaysSection extends StatelessWidget {
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => context.go('/nutrition'),
                       child: const Text('Go to Nutrition'),
@@ -471,36 +499,24 @@ class _ReviewListRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: AppTypography.titleMedium.copyWith(
-                      color: AppColors.onSurface,
-                    ),
-                  ),
+                  Text(title, style: OrangeTypography.rowTitle),
                   const SizedBox(height: 2),
-                  Text(
-                    dayLabel,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.primary,
-                    ),
-                  ),
+                  Text(dayLabel, style: OrangeTypography.rowSubtitle),
                   const SizedBox(height: 8),
                   Text(
                     preview,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: AppColors.onSurfaceVariant,
-                    ),
+                    style: OrangeTypography.bodyMuted,
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            ExcludeSemantics(
+            const ExcludeSemantics(
               child: Icon(
                 Icons.chevron_right,
-                color: AppColors.onSurfaceVariant,
+                color: OrangeColors.textSecondary,
               ),
             ),
           ],

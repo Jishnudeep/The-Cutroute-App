@@ -1,4 +1,5 @@
 import '../../core/models/muscle_group.dart';
+import '../../core/utils/date_formatting.dart';
 
 class LoggedSet {
   final String clientId;
@@ -47,6 +48,7 @@ class LoggedSet {
 class WorkoutSession {
   final String id;
   final String? routineId;
+  final String? routineName;
   final DateTime startTime;
   final DateTime? endTime;
   final String status;
@@ -57,6 +59,7 @@ class WorkoutSession {
   const WorkoutSession({
     required this.id,
     this.routineId,
+    this.routineName,
     required this.startTime,
     this.endTime,
     required this.status,
@@ -69,6 +72,7 @@ class WorkoutSession {
     return WorkoutSession(
       id: json['id'] as String,
       routineId: json['routine_id'] as String?,
+      routineName: json['routine_name'] as String?,
       startTime: DateTime.parse(json['start_time'] as String),
       endTime: json['end_time'] != null
           ? DateTime.parse(json['end_time'] as String)
@@ -86,6 +90,7 @@ class WorkoutSession {
     return {
       'id': id,
       'routine_id': ?routineId,
+      'routine_name': ?routineName,
       'start_time': startTime.toIso8601String(),
       'end_time': ?endTime?.toIso8601String(),
       'status': status,
@@ -93,6 +98,102 @@ class WorkoutSession {
       'duration_minutes': ?durationMinutes,
       'sets': sets.map((s) => s.toJson()).toList(),
     };
+  }
+}
+
+class WorkoutDetailSet {
+  final String id;
+  final String exerciseId;
+  final String exerciseName;
+  final int setNumber;
+  final int reps;
+  final double weightKg;
+  final int? restSeconds;
+  final bool completed;
+  final DateTime? loggedAt;
+
+  const WorkoutDetailSet({
+    required this.id,
+    required this.exerciseId,
+    required this.exerciseName,
+    required this.setNumber,
+    required this.reps,
+    required this.weightKg,
+    this.restSeconds,
+    this.completed = true,
+    this.loggedAt,
+  });
+
+  factory WorkoutDetailSet.fromJson(Map<String, dynamic> json) {
+    return WorkoutDetailSet(
+      id: json['id'] as String? ?? json['client_id'] as String? ?? '',
+      exerciseId: json['exercise_id'] as String,
+      exerciseName: json['exercise_name'] as String? ?? 'Exercise',
+      setNumber: (json['set_number'] as num?)?.toInt() ?? 0,
+      reps: (json['reps'] as num?)?.toInt() ?? 0,
+      weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0.0,
+      restSeconds: (json['rest_seconds'] as num?)?.toInt(),
+      completed: json['completed'] as bool? ?? true,
+      loggedAt: json['logged_at'] != null
+          ? DateTime.parse(json['logged_at'] as String)
+          : null,
+    );
+  }
+}
+
+class WorkoutDetail {
+  final String id;
+  final String? routineId;
+  final String? routineName;
+  final DateTime startTime;
+  final DateTime? endTime;
+  final String status;
+  final String localDate;
+  final int? durationMinutes;
+  final List<WorkoutDetailSet> sets;
+  final int? effort;
+  final String? effortLabel;
+  final String? privateNote;
+  final List<String> recordExerciseIds;
+
+  const WorkoutDetail({
+    required this.id,
+    this.routineId,
+    this.routineName,
+    required this.startTime,
+    this.endTime,
+    required this.status,
+    required this.localDate,
+    this.durationMinutes,
+    this.sets = const [],
+    this.effort,
+    this.effortLabel,
+    this.privateNote,
+    this.recordExerciseIds = const [],
+  });
+
+  factory WorkoutDetail.fromJson(Map<String, dynamic> json) {
+    return WorkoutDetail(
+      id: json['id'] as String,
+      routineId: json['routine_id'] as String?,
+      routineName: json['routine_name'] as String?,
+      startTime: DateTime.parse(json['start_time'] as String),
+      endTime: json['end_time'] != null
+          ? DateTime.parse(json['end_time'] as String)
+          : null,
+      status: json['status'] as String,
+      localDate: json['local_date'] as String,
+      durationMinutes: (json['duration_minutes'] as num?)?.toInt(),
+      sets: (json['sets'] as List? ?? const [])
+          .map((s) => WorkoutDetailSet.fromJson(s as Map<String, dynamic>))
+          .toList(),
+      effort: (json['effort'] as num?)?.toInt(),
+      effortLabel: json['effort_label'] as String?,
+      privateNote: json['private_note'] as String?,
+      recordExerciseIds: (json['record_exercise_ids'] as List? ?? const [])
+          .map((id) => id.toString())
+          .toList(),
+    );
   }
 }
 
@@ -223,5 +324,114 @@ class MuscleRecovery {
       'base_recovery_hours': baseRecoveryHours,
       'effective_recovery_hours': effectiveRecoveryHours,
     };
+  }
+}
+
+class WorkoutWeekStats {
+  final DateTime weekStart;
+  final double volumeKg;
+  final int sets;
+  final int minutes;
+  final int sessions;
+
+  const WorkoutWeekStats({
+    required this.weekStart,
+    required this.volumeKg,
+    required this.sets,
+    required this.minutes,
+    required this.sessions,
+  });
+
+  factory WorkoutWeekStats.fromJson(Map<String, dynamic> json) {
+    return WorkoutWeekStats(
+      weekStart: parseWireDate(json['week_start'] as String),
+      volumeKg: (json['volume_kg'] as num?)?.toDouble() ?? 0.0,
+      sets: (json['sets'] as num?)?.toInt() ?? 0,
+      minutes: (json['minutes'] as num?)?.toInt() ?? 0,
+      sessions: (json['sessions'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class WorkoutTotals {
+  final double volumeKg;
+  final int sets;
+  final int minutes;
+  final int sessions;
+
+  const WorkoutTotals({
+    required this.volumeKg,
+    required this.sets,
+    required this.minutes,
+    required this.sessions,
+  });
+
+  factory WorkoutTotals.fromJson(Map<String, dynamic> json) {
+    return WorkoutTotals(
+      volumeKg: (json['volume_kg'] as num?)?.toDouble() ?? 0.0,
+      sets: (json['sets'] as num?)?.toInt() ?? 0,
+      minutes: (json['minutes'] as num?)?.toInt() ?? 0,
+      sessions: (json['sessions'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+class MuscleWeeklyVolume {
+  final String muscleGroup;
+  final int sets7d;
+  final double? avgSets4w;
+
+  const MuscleWeeklyVolume({
+    required this.muscleGroup,
+    required this.sets7d,
+    this.avgSets4w,
+  });
+
+  factory MuscleWeeklyVolume.fromJson(Map<String, dynamic> json) {
+    return MuscleWeeklyVolume(
+      muscleGroup: json['muscle_group'] as String,
+      sets7d: (json['sets_7d'] as num?)?.toInt() ?? 0,
+      avgSets4w: (json['avg_sets_4w'] as num?)?.toDouble(),
+    );
+  }
+}
+
+class WorkoutStats {
+  final List<WorkoutWeekStats> weeks;
+  final WorkoutTotals last7Days;
+  final List<MuscleWeeklyVolume> muscles;
+  final DateTime? firstWorkoutDate;
+
+  const WorkoutStats({
+    required this.weeks,
+    required this.last7Days,
+    required this.muscles,
+    this.firstWorkoutDate,
+  });
+
+  factory WorkoutStats.fromJson(Map<String, dynamic> json) {
+    final firstRaw = json['first_workout_date'];
+    return WorkoutStats(
+      weeks: (json['weeks'] as List? ?? const [])
+          .map(
+            (item) => WorkoutWeekStats.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          )
+          .toList(),
+      last7Days: WorkoutTotals.fromJson(
+        Map<String, dynamic>.from((json['last_7_days'] as Map?) ?? const {}),
+      ),
+      muscles: (json['muscles'] as List? ?? const [])
+          .map(
+            (item) => MuscleWeeklyVolume.fromJson(
+              Map<String, dynamic>.from(item as Map),
+            ),
+          )
+          .toList(),
+      firstWorkoutDate: firstRaw is String && firstRaw.isNotEmpty
+          ? parseWireDate(firstRaw)
+          : null,
+    );
   }
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'core/theme/theme.dart';
+import 'core/theme/orange_theme.dart';
 import 'core/router/app_router.dart';
 import 'features/auth/auth_controller.dart';
 import 'features/nutrition/lost_meal_photo_recovery.dart';
@@ -32,7 +32,7 @@ class _CutRouteAppState extends ConsumerState<CutRouteApp> {
     final router = ref.watch(routerProvider);
     return MaterialApp.router(
       title: 'CutRoute',
-      theme: AppTheme.darkTheme,
+      theme: OrangeTheme.data,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
       // Text-scale policy: never clamp body text below 200%; clamp at the app

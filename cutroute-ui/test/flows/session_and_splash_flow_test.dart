@@ -14,7 +14,7 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/sign_in_screen.dart';
-import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 
 class _PendingRestoreAuthRepo implements AuthRepository {
   final Completer<RestoreResult> restoreCompleter;
@@ -72,14 +72,14 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Get started'), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
         expect(find.text('CutRoute'), findsOneWidget);
 
         completer.complete(RestoreResult.signedOut);
         await tester.pumpAndSettle();
 
-        expect(find.text('Get Started'), findsOneWidget);
+        expect(find.text('Get started'), findsOneWidget);
       },
     );
 
@@ -117,13 +117,13 @@ void main() {
           );
         });
 
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.text('Get started'), findsNothing);
 
         completer.complete(RestoreResult.unreachable);
         await tester.pumpAndSettle();
 
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
-        expect(find.text('Get Started'), findsNothing);
+        expect(find.byType(TodayScreen), findsOneWidget);
+        expect(find.text('Get started'), findsNothing);
       },
     );
   });
@@ -190,6 +190,53 @@ void main() {
               },
             );
           }
+          if (!return401All && options.path != '/api/auth/refresh') {
+            final body = switch (options.path) {
+              '/api/meals/summary' => {
+                'date': '2026-12-23',
+                'targets': null,
+                'consumed': {
+                  'calories': 0,
+                  'protein_g': 0,
+                  'carbs_g': 0,
+                  'fat_g': 0,
+                  'fiber_g': 0,
+                },
+                'cardio_adds_to_budget': false,
+                'cardio_kcal': 0,
+              },
+              '/api/weight/latest' => {'data': null},
+              '/api/weight/trend' => {
+                'points': [],
+                'trend_kg': null,
+                'latest_weight_kg': null,
+                'latest_date': null,
+                'stale': false,
+                'average_7d_kg': null,
+                'weekly_rate_kg': null,
+                'changes': [],
+                'target_weight_kg': null,
+                'to_target_kg': null,
+                'target_reached': false,
+                'pace': null,
+                'projection': {
+                  'date': null,
+                  'reason': 'no_weigh_ins',
+                  'weigh_ins_needed': 2,
+                  'days_needed': 7,
+                },
+              },
+              '/api/workouts/recovery' => {'muscles': []},
+              _ => {'data': []},
+            };
+            return ResponseBody.fromString(
+              jsonEncode(body),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
           return ResponseBody.fromString(
             jsonEncode({'detail': 'Unauthorized'}),
             401,
@@ -200,7 +247,7 @@ void main() {
         });
 
         await tester.pumpAndSettle();
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
         expect(container.read(authControllerProvider), AuthState.signedIn);
 
         // Now every endpoint including /api/auth/refresh returns 401.
@@ -240,8 +287,8 @@ void main() {
           'user@example.com',
         );
         await tester.enterText(find.byType(TextField).at(1), 'badpass');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(
@@ -341,8 +388,8 @@ void main() {
         await tester.pumpAndSettle();
 
         // Navigate from WelcomeScreen to SignInScreen.
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         expect(find.byType(SignInScreen), findsOneWidget);
 
@@ -351,8 +398,8 @@ void main() {
           'user@example.com',
         );
         await tester.enterText(find.byType(TextField).at(1), 'wrongpass');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(find.text('Email or password is wrong.'), findsOneWidget);
@@ -361,8 +408,8 @@ void main() {
         // Leave SignInScreen back to WelcomeScreen and reopen SignInScreen.
         await tester.tap(find.byIcon(Icons.arrow_back));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         expect(
@@ -463,8 +510,8 @@ void main() {
         expect(container.read(sessionExpiredMessageProvider), isNull);
 
         // Opening SignInScreen again shows no stale session-expired banner.
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         expect(
           find.text('Your session ended. Please sign in again.'),
@@ -480,7 +527,7 @@ void main() {
           find.text('Your session ended. Please sign in again.'),
           findsOneWidget,
         );
-        final signUpLink = find.textContaining('Sign Up', findRichText: true);
+        final signUpLink = find.textContaining('Sign up', findRichText: true);
         await tester.ensureVisible(signUpLink);
         await tester.tap(signUpLink);
         await tester.pumpAndSettle();

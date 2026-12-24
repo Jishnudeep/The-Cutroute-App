@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
-import '../theme/typography.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../theme/orange_theme.dart';
 
-enum KineticButtonVariant { primary, secondary, cardio, nutrition }
+enum KineticButtonVariant { primary, secondary }
 
 class KineticButton extends StatelessWidget {
   final String text;
@@ -22,7 +22,15 @@ class KineticButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDisabled = onPressed == null;
     final isEnabled = !isLoading && !isDisabled;
-    final labelColor = _getTextColor();
+    final labelColor = variant == KineticButtonVariant.primary
+        ? OrangeColors.onAccent
+        : OrangeColors.text;
+    final labelStyle = GoogleFonts.inter(
+      fontSize: 15,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0,
+      color: labelColor,
+    );
     final content = isLoading
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -37,17 +45,15 @@ class KineticButton extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              Flexible(
-                child: Text(
-                  text,
-                  style: AppTypography.titleMedium.copyWith(color: labelColor),
-                ),
-              ),
+              Flexible(child: Text(text, style: labelStyle)),
             ],
           )
-        : Text(
-            text,
-            style: AppTypography.titleMedium.copyWith(color: labelColor),
+        : Text(text, style: labelStyle);
+
+    final ShapeBorder shape = variant == KineticButtonVariant.primary
+        ? const StadiumBorder()
+        : const StadiumBorder(
+            side: BorderSide(color: OrangeColors.outline, width: 1),
           );
 
     return Semantics(
@@ -58,21 +64,25 @@ class KineticButton extends StatelessWidget {
       excludeSemantics: true,
       child: Opacity(
         opacity: isDisabled ? 0.45 : 1.0,
-        child: Container(
-          width: double.infinity,
-          constraints: const BoxConstraints(minHeight: 48),
-          decoration: _getDecoration(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minWidth: double.infinity,
+            minHeight: 48,
+          ),
           child: Material(
-            color: Colors.transparent,
+            color: variant == KineticButtonVariant.primary
+                ? OrangeColors.accent
+                : Colors.transparent,
+            shape: shape,
             child: InkWell(
               onTap: isEnabled ? onPressed : null,
-              borderRadius: BorderRadius.circular(24), // xl roundedness
+              customBorder: const StadiumBorder(),
               splashColor: labelColor.withValues(alpha: 0.1),
               highlightColor: labelColor.withValues(alpha: 0.05),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 16,
+                  vertical: 14,
                 ),
                 child: Center(child: content),
               ),
@@ -81,54 +91,5 @@ class KineticButton extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  BoxDecoration _getDecoration() {
-    switch (variant) {
-      case KineticButtonVariant.primary:
-        return BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            colors: [AppColors.primary, AppColors.primaryContainer],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        );
-      case KineticButtonVariant.cardio:
-        return BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            colors: [AppColors.tertiary, AppColors.tertiaryContainer],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        );
-      case KineticButtonVariant.nutrition:
-        return BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: const LinearGradient(
-            colors: [AppColors.secondary, AppColors.secondaryGradientEnd],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        );
-      case KineticButtonVariant.secondary:
-        return BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          color: Colors.transparent,
-          border: Border.all(color: AppColors.outline, width: 1),
-        );
-    }
-  }
-
-  Color _getTextColor() {
-    switch (variant) {
-      case KineticButtonVariant.primary:
-      case KineticButtonVariant.cardio:
-      case KineticButtonVariant.nutrition:
-        return AppColors.onGradient;
-      case KineticButtonVariant.secondary:
-        return AppColors.onSurface;
-    }
   }
 }

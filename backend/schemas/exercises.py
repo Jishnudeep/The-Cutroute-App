@@ -21,3 +21,18 @@ class ExerciseOut(BaseModel):
     muscle_group: str
     equipment: str | None = None
     is_archived: bool = False
+
+
+class LiftPointOut(BaseModel):
+    session_id: str
+    local_date: str
+    top_weight_kg: float
+    top_reps: int
+
+
+class LiftExerciseOut(BaseModel):
+    exercise_id: str
+    name: str
+    muscle_group: str
+    bodyweight: bool
+    points: list[LiftPointOut]

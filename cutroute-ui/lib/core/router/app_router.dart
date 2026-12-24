@@ -13,18 +13,21 @@ import '../../screens/cardio_session_form_screen.dart';
 import '../../screens/cardio_tracking_screen.dart';
 import '../../screens/confirm_email_screen.dart';
 import '../../screens/daily_targets_screen.dart';
-import '../../screens/dashboard_screen.dart';
 import '../../screens/goal_details_screen.dart';
+import '../../screens/lift_detail_screen.dart';
 import '../../screens/meal_form_screen.dart';
 import '../../screens/muscle_recovery_screen.dart';
 import '../../screens/nutrition_tracking_screen.dart';
 import '../../screens/onboarding_screen.dart';
+import '../../screens/past_workout_screen.dart';
 import '../../screens/profile_screen.dart';
+import '../../screens/progress_screen.dart';
 import '../../screens/review_detail_screen.dart';
 import '../../screens/routine_editor_screen.dart';
 import '../../screens/sign_in_screen.dart';
 import '../../screens/sign_up_screen.dart';
 import '../../screens/splash_screen.dart';
+import '../../screens/today_screen.dart';
 import '../../screens/welcome_screen.dart';
 import '../../screens/workout_feedback_screen.dart';
 import '../../screens/workouts_routines_screen.dart';
@@ -50,7 +53,7 @@ String? computeRedirect(
 
   if (authState == AuthState.signedIn) {
     if (isPublic) {
-      return '/workouts';
+      return '/today';
     }
     return null;
   }
@@ -73,7 +76,6 @@ class _RootAuthGate extends ConsumerWidget {
 
 List<RouteBase> get appRoutes => [
   GoRoute(path: '/', builder: (context, state) => const _RootAuthGate()),
-  GoRoute(path: '/welcome', builder: (context, state) => const WelcomeScreen()),
   GoRoute(path: '/signin', builder: (context, state) => const SignInScreen()),
   GoRoute(path: '/signup', builder: (context, state) => const SignUpScreen()),
   GoRoute(
@@ -102,10 +104,8 @@ List<RouteBase> get appRoutes => [
       initialProfile: state.extra is Profile ? state.extra as Profile : null,
     ),
   ),
-  GoRoute(
-    path: '/dashboard',
-    builder: (context, state) => const DashboardScreen(),
-  ),
+  GoRoute(path: '/today', builder: (context, state) => const TodayScreen()),
+  GoRoute(path: '/dashboard', redirect: (context, state) => '/today'),
   GoRoute(
     path: '/workouts',
     builder: (context, state) => const WorkoutsRoutinesScreen(),
@@ -122,6 +122,25 @@ List<RouteBase> get appRoutes => [
   GoRoute(
     path: '/active-workout',
     builder: (context, state) => const ActiveWorkoutScreen(),
+  ),
+  GoRoute(
+    path: '/lifts/:exerciseId',
+    redirect: (context, state) {
+      final name = state.extra;
+      if (name is! String || name.trim().isEmpty) {
+        return '/workouts';
+      }
+      return null;
+    },
+    builder: (context, state) => LiftDetailScreen(
+      exerciseId: state.pathParameters['exerciseId']!,
+      exerciseName: (state.extra as String).trim(),
+    ),
+  ),
+  GoRoute(
+    path: '/workout/:id',
+    builder: (context, state) =>
+        PastWorkoutScreen(workoutId: state.pathParameters['id']!),
   ),
   GoRoute(
     path: '/workout-feedback',
@@ -166,7 +185,9 @@ List<RouteBase> get appRoutes => [
   ),
   GoRoute(
     path: '/cardio/session',
-    builder: (context, state) => const CardioSessionFormScreen(),
+    builder: (context, state) => CardioSessionFormScreen(
+      initialDate: state.extra is DateTime ? state.extra as DateTime : null,
+    ),
   ),
   GoRoute(
     path: '/ai-reviews',
@@ -182,6 +203,10 @@ List<RouteBase> get appRoutes => [
     },
     builder: (context, state) =>
         ReviewDetailScreen(review: state.extra as Review),
+  ),
+  GoRoute(
+    path: '/progress',
+    builder: (context, state) => const ProgressScreen(),
   ),
 ];
 

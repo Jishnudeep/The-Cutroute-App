@@ -919,6 +919,73 @@ async def test_too_little_data_messages_no_model_call_no_cap_and_keeps_existing(
         app.dependency_overrides.pop(get_review_rate_limiter, None)
 
 
+@pytest.mark.asyncio
+async def test_daily_workout_review_refused_for_empty_or_unticked_workout(
+    client, fake_db, clock_state, ai_stub, monkeypatch
+):
+    monkeypatch.setattr("backend.services.dates.utc_now", lambda: clock_state["now"])
+    monkeypatch.setattr("backend.routers.reviews.utc_now", lambda: clock_state["now"])
+    limiter = EstimateRateLimiter(
+        daily_cap=2,
+        per_minute=None,
+        daily_message="You've used today's {daily_cap} reviews. You can ask for more tomorrow.",
+        clock=lambda: clock_state["now"],
+    )
+    app.dependency_overrides[meals_get_ai_provider] = lambda: ai_stub
+    app.dependency_overrides[get_review_rate_limiter] = lambda: limiter
+    try:
+        fake_db.tables["profiles"] = [{"id": "user-a", "timezone": "UTC"}]
+        fake_db.tables["workout_sessions"] = [
+            {
+                "id": "s-empty",
+                "user_id": "user-a",
+                "status": "completed",
+                "local_date": "2026-12-14",
+                "start_time": "2026-12-14T10:00:00+00:00",
+                "end_time": "2026-12-14T10:05:00+00:00",
+            },
+            {
+                "id": "s-unticked",
+                "user_id": "user-a",
+                "status": "completed",
+                "local_date": "2026-12-13",
+                "start_time": "2026-12-13T10:00:00+00:00",
+                "end_time": "2026-12-13T10:20:00+00:00",
+            },
+        ]
+        fake_db.tables["workout_sets_logged"] = [
+            {
+                "id": "set-u1",
+                "user_id": "user-a",
+                "session_id": "s-unticked",
+                "exercise_id": "ex-1",
+                "exercise_name": "Bench Press",
+                "set_number": 1,
+                "reps": 8,
+                "weight_kg": 80.0,
+                "completed": False,
+            }
+        ]
+
+        r_empty = await client.post(
+            "/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-14"}
+        )
+        assert r_empty.status_code == 422
+        assert r_empty.json()["detail"] == "No workouts logged today. Log one, then come back for a review."
+
+        r_unticked = await client.post(
+            "/api/reviews", json={"review_type": "daily_workout", "date": "2026-12-13"}
+        )
+        assert r_unticked.status_code == 422
+        assert r_unticked.json()["detail"] == "No workouts logged that day. Log one, then come back for a review."
+
+        assert len(ai_stub.calls) == 0
+        assert limiter.remaining("user-a", "UTC") == 2
+    finally:
+        app.dependency_overrides.pop(meals_get_ai_provider, None)
+        app.dependency_overrides.pop(get_review_rate_limiter, None)
+
+
 # --- Existing review, redo, failure preservation, concurrency ---
 
 @pytest.mark.asyncio
@@ -1706,3 +1773,69 @@ async def test_daily_workout_last_time_with_over_1000_older_sets_in_fewer_sessio
     sent = json.loads(ai_stub.calls[0]["text"])
     assert sent["sessions"][0]["exercises"][0]["last_time"]["days_before"] == 4
     assert sent["sessions"][0]["exercises"][0]["last_time"]["heaviest_weight_kg"] == 92.5
+
+
+@pytest.mark.asyncio
+async def test_reviews_quota_requires_auth_401():
+    saved = dict(app.dependency_overrides)
+    app.dependency_overrides.clear()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            res = await ac.get("/api/reviews/quota")
+        assert res.status_code == 401
+    finally:
+        app.dependency_overrides.update(saved)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tz, before_utc, after_utc",
+    [
+        # Kolkata: 2026-12-22 23:59 -> 2026-12-23 00:01
+        (
+            "Asia/Kolkata",
+            datetime(2026, 12, 22, 18, 29, tzinfo=timezone.utc),
+            datetime(2026, 12, 22, 18, 31, tzinfo=timezone.utc),
+        ),
+        # LA: 2026-12-22 23:59 PST -> 2026-12-23 00:01 PST
+        (
+            "America/Los_Angeles",
+            datetime(2026, 12, 23, 7, 59, tzinfo=timezone.utc),
+            datetime(2026, 12, 23, 8, 1, tzinfo=timezone.utc),
+        ),
+    ],
+)
+async def test_reviews_quota_reads_without_consuming_and_resets_at_local_midnight(
+    client, fake_db, review_overrides, clock_state, as_user, tz, before_utc, after_utc
+):
+    fake_db.table("profiles").insert([
+        {"id": "user-a", "email": "a@example.com", "timezone": tz},
+        {"id": "user-b", "email": "b@example.com", "timezone": tz},
+    ])
+    clock_state["now"] = before_utc
+    limiter = review_overrides
+
+    # Fresh user has full quota; reading twice does not consume
+    r1 = await client.get("/api/reviews/quota")
+    r2 = await client.get("/api/reviews/quota")
+    assert r1.status_code == 200
+    assert r1.json() == {"daily_limit": 10, "remaining": 10}
+    assert r2.json() == {"daily_limit": 10, "remaining": 10}
+
+    # Reserve 3 reviews for user-a
+    for _ in range(3):
+        limiter.check_and_reserve("user-a", tz)
+
+    r3 = await client.get("/api/reviews/quota")
+    assert r3.json() == {"daily_limit": 10, "remaining": 7}
+
+    # Another user is unaffected
+    as_user("user-b")
+    rb = await client.get("/api/reviews/quota")
+    assert rb.json() == {"daily_limit": 10, "remaining": 10}
+    as_user("user-a")
+
+    # Cross midnight -> resets to full limit without reserving
+    clock_state["now"] = after_utc
+    r_after = await client.get("/api/reviews/quota")
+    assert r_after.json() == {"daily_limit": 10, "remaining": 10}

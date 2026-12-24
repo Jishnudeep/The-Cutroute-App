@@ -7,8 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/number_parsing.dart';
 import '../core/utils/uuid.dart';
 import '../core/widgets/confirm_destructive.dart';
@@ -116,7 +115,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       _carbsController.text = restoredDraft.carbs;
       _fatController.text = restoredDraft.fat;
       _fiberController.text = restoredDraft.fiber;
-      _mealType = restoredDraft.mealType ?? suggestedMealTypeForTime(now);
+      _mealType =
+          restoredDraft.mealType ??
+          widget.args.presetMealType ??
+          suggestedMealTypeForTime(now);
       _source = restoredDraft.source;
       _initialName = '';
       _initialCalories = '';
@@ -134,7 +136,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         });
       }
     } else if (widget.args.mode == MealFormMode.add) {
-      _mealType = suggestedMealTypeForTime(now);
+      _mealType = widget.args.presetMealType ?? suggestedMealTypeForTime(now);
       _source = MealSource.manual;
       _initialName = _nameController.text;
       _initialCalories = _caloriesController.text;
@@ -161,7 +163,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       }
       _mealType = _isEdit
           ? existing.mealType
-          : (existing.mealType ?? suggestedMealTypeForTime(now));
+          : (widget.args.presetMealType ??
+                existing.mealType ??
+                suggestedMealTypeForTime(now));
       _source = _isEdit
           ? (existing.source ?? MealSource.manual)
           : MealSource.repeat;
@@ -284,30 +288,27 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   Future<bool> _showPhotoConsentDialog() async {
-    final accepted = await showDialog<bool>(
+    final accepted = await showOrangeDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
         scrollable: true,
         title: const Text('Photos are sent to Google'),
         content: Text(
           "To estimate calories, CutRoute sends your photo to Google's Gemini service. "
           'Google may keep it, use it to improve its products, and have people review it. '
           'Leave out faces and anything private. CutRoute does not keep the photo.',
-          style: AppTypography.bodyMedium,
+          style: OrangeTypography.bodyMuted.copyWith(color: OrangeColors.text),
         ),
         actions: [
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: OrangeColors.textSecondary,
+            ),
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Not now'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.secondary,
-              foregroundColor: AppColors.onSecondary,
-            ),
+          FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Continue'),
           ),
@@ -318,24 +319,21 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   Future<bool> _showReplaceNumbersDialog() async {
-    final replace = await showDialog<bool>(
+    final replace = await showOrangeDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surfaceContainerHigh,
         scrollable: true,
         title: const Text('Replace your numbers with the estimate?'),
         actions: [
           TextButton(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              foregroundColor: OrangeColors.textSecondary,
+            ),
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Keep mine'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(48, 48),
-              backgroundColor: AppColors.secondary,
-              foregroundColor: AppColors.onSecondary,
-            ),
+          FilledButton(
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Replace'),
           ),
@@ -877,17 +875,11 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       canPop: _closing || !_isDirty,
       onPopInvokedWithResult: (didPop, _) => _onPopInvoked(didPop),
       child: Scaffold(
-        backgroundColor: AppColors.background,
         appBar: AppBar(
-          backgroundColor: AppColors.surfaceContainerLow,
           scrolledUnderElevation: 0,
-          elevation: 0,
           title: Text(
             _isEdit ? 'Edit meal' : 'Add meal',
-            style: AppTypography.titleLarge.copyWith(
-              fontWeight: FontWeight.bold,
-              color: AppColors.secondary,
-            ),
+            style: OrangeTypography.screenTitle,
           ),
         ),
         body: SafeArea(
@@ -904,18 +896,15 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                         children: [
                           Text(
                             forDayLabel,
-                            style: AppTypography.titleMedium.copyWith(
-                              color: AppColors.onSurfaceVariant,
+                            style: OrangeTypography.cardTitle.copyWith(
+                              color: OrangeColors.textSecondary,
                             ),
                           ),
                           const SizedBox(height: 16),
                           if (showRecents) ...[
                             Text(
                               'Recent meals',
-                              style: AppTypography.labelLarge.copyWith(
-                                color: AppColors.onSurface,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: OrangeTypography.cardTitle,
                             ),
                             const SizedBox(height: 8),
                             Wrap(
@@ -924,13 +913,22 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                               children: [
                                 for (final recent in _recents)
                                   ActionChip(
-                                    label: Text(
-                                      '${recent.name} (${formatCommaInt(recent.calories)} kcal)',
+                                    label: Builder(
+                                      builder: (chipContext) => DefaultTextStyle(
+                                        style: DefaultTextStyle.of(
+                                          chipContext,
+                                        ).style,
+                                        child: Text(
+                                          '${recent.name} (${formatCommaInt(recent.calories)} kcal)',
+                                        ),
+                                      ),
                                     ),
-                                    backgroundColor:
-                                        AppColors.surfaceContainerHigh,
+                                    backgroundColor: OrangeColors.card,
                                     side: const BorderSide(
-                                      color: AppColors.outline,
+                                      color: OrangeColors.outline,
+                                    ),
+                                    labelStyle: OrangeTypography.chip.copyWith(
+                                      color: OrangeColors.text,
                                     ),
                                     onPressed: _isSaving
                                         ? null
@@ -946,9 +944,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             children: [
                               Text(
                                 'Meal type',
-                                style: AppTypography.labelSmall.copyWith(
-                                  color: AppColors.onSurfaceVariant,
-                                ),
+                                style: OrangeTypography.cardSubtitle,
                               ),
                               const SizedBox(height: 8),
                               Wrap(
@@ -1010,9 +1006,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
-                                    foregroundColor: AppColors.secondary,
+                                    foregroundColor: OrangeColors.text,
+                                    foregroundBuilder: roomForWrappedLabel,
                                     side: const BorderSide(
-                                      color: AppColors.outline,
+                                      color: OrangeColors.outline,
                                     ),
                                   ),
                                   onPressed:
@@ -1030,9 +1027,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
-                                    foregroundColor: AppColors.secondary,
+                                    foregroundColor: OrangeColors.text,
                                     side: const BorderSide(
-                                      color: AppColors.outline,
+                                      color: OrangeColors.outline,
                                     ),
                                   ),
                                   onPressed: _estimateBusy
@@ -1046,9 +1043,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
-                                    foregroundColor: AppColors.secondary,
+                                    foregroundColor: OrangeColors.text,
                                     side: const BorderSide(
-                                      color: AppColors.outline,
+                                      color: OrangeColors.outline,
                                     ),
                                   ),
                                   onPressed: _estimateBusy
@@ -1066,7 +1063,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                             const SizedBox(height: 6),
                             Text(
                               'Your description is sent to Google for the estimate.',
-                              style: AppTypography.bodySmall,
+                              style: OrangeTypography.cardSubtitle,
                             ),
                             KeyedSubtree(
                               key: _estimateFeedbackKey,
@@ -1097,13 +1094,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                                     CircularProgressIndicator(
                                                       strokeWidth: 2,
                                                       color:
-                                                          AppColors.secondary,
+                                                          OrangeColors.accent,
                                                     ),
                                               ),
                                               const SizedBox(width: 10),
                                               Text(
                                                 'Estimating...',
-                                                style: AppTypography.bodyMedium,
+                                                style:
+                                                    OrangeTypography.bodyMuted,
                                               ),
                                             ],
                                           ),
@@ -1244,12 +1242,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                               child: KineticCard(
                                 padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
-                                  color: AppColors.surfaceContainerHigh,
+                                  color: OrangeColors.card,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: AppColors.secondary.withValues(
-                                      alpha: 0.6,
-                                    ),
+                                    color: OrangeColors.outline,
                                   ),
                                 ),
                                 child: Row(
@@ -1257,17 +1253,15 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                   children: [
                                     const Icon(
                                       Icons.info_outline,
-                                      color: AppColors.secondary,
+                                      color: OrangeColors.accent,
                                       size: 20,
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
                                         hint,
-                                        style: AppTypography.bodyMedium
-                                            .copyWith(
-                                              color: AppColors.onSurface,
-                                            ),
+                                        style: OrangeTypography.bodyMuted
+                                            .copyWith(color: OrangeColors.text),
                                       ),
                                     ),
                                   ],
@@ -1295,7 +1289,6 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                           ],
                           KineticButton(
                             text: 'Save meal',
-                            variant: KineticButtonVariant.nutrition,
                             isLoading: _isSaving,
                             onPressed: _handleSave,
                           ),
@@ -1335,13 +1328,11 @@ class _MealTypeChip extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: selected
-            ? AppColors.secondaryContainer
-            : AppColors.surfaceContainerHigh,
+        color: selected ? OrangeColors.raised : OrangeColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(
-            color: selected ? AppColors.secondary : AppColors.outline,
+            color: selected ? OrangeColors.accent : OrangeColors.outline,
             width: selected ? 2 : 1,
           ),
         ),
@@ -1359,16 +1350,14 @@ class _MealTypeChip extends StatelessWidget {
                     const Icon(
                       Icons.check,
                       size: 18,
-                      color: AppColors.secondary,
+                      color: OrangeColors.accent,
                     ),
                     const SizedBox(width: 6),
                   ],
                   Text(
                     type.formLabel,
-                    style: AppTypography.bodyMedium.copyWith(
-                      color: selected
-                          ? AppColors.secondary
-                          : AppColors.onSurface,
+                    style: OrangeTypography.bodyMuted.copyWith(
+                      color: selected ? OrangeColors.accent : OrangeColors.text,
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
@@ -1408,20 +1397,25 @@ class _EstimateSummaryCard extends StatelessWidget {
             children: [
               Text(
                 'Estimate',
-                style: AppTypography.titleMedium.copyWith(
-                  fontWeight: FontWeight.bold,
+                style: OrangeTypography.cardTitle.copyWith(
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(confidenceIcon, size: 16, color: AppColors.secondary),
+                  Icon(
+                    confidenceIcon,
+                    size: 16,
+                    color: OrangeColors.textSecondary,
+                  ),
                   const SizedBox(width: 4),
-                  Text(
-                    estimate.confidence.label,
-                    style: AppTypography.bodySmall.copyWith(
-                      color: AppColors.secondary,
-                      fontWeight: FontWeight.w600,
+                  Flexible(
+                    child: Text(
+                      estimate.confidence.label,
+                      style: OrangeTypography.cardSubtitle.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -1436,12 +1430,13 @@ class _EstimateSummaryCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Text(dish.name, style: AppTypography.bodyMedium),
+                    child: Text(dish.name, style: OrangeTypography.bodyMuted),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     '${formatCommaInt(dish.calories)} kcal',
-                    style: AppTypography.bodyMedium.copyWith(
+                    style: OrangeTypography.bodyMuted.copyWith(
+                      color: OrangeColors.text,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -1449,13 +1444,14 @@ class _EstimateSummaryCard extends StatelessWidget {
               ),
             ),
           ],
-          const Divider(height: 16, color: AppColors.outlineVariant),
+          const Divider(height: 16, color: OrangeColors.divider),
           Row(
             children: [
               Expanded(
                 child: Text(
                   'Total',
-                  style: AppTypography.bodyMedium.copyWith(
+                  style: OrangeTypography.bodyMuted.copyWith(
+                    color: OrangeColors.text,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1463,9 +1459,9 @@ class _EstimateSummaryCard extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '${formatCommaInt(estimate.total.calories)} kcal',
-                style: AppTypography.bodyMedium.copyWith(
+                style: OrangeTypography.bodyMuted.copyWith(
+                  color: OrangeColors.text,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.secondary,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1474,7 +1470,7 @@ class _EstimateSummaryCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Check the numbers and change anything that looks wrong.',
-            style: AppTypography.bodySmall,
+            style: OrangeTypography.cardSubtitle,
           ),
         ],
       ),

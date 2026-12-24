@@ -34,6 +34,7 @@ class ReviewsState {
   final Set<String> redoingIds;
   final ReviewActionFailure? actionFailure;
   final ReviewType? lastFailedType;
+  final ReviewQuota? quota;
 
   const ReviewsState({
     required this.today,
@@ -46,7 +47,10 @@ class ReviewsState {
     this.redoingIds = const {},
     this.actionFailure,
     this.lastFailedType,
+    this.quota,
   });
+
+  bool get isOutOfQuota => quota != null && quota!.remaining <= 0;
 
   Review? findForToday(ReviewType type) {
     final list = reviews;
@@ -80,6 +84,7 @@ class ReviewsState {
     Set<String>? redoingIds,
     Object? actionFailure = _sentinel,
     Object? lastFailedType = _sentinel,
+    Object? quota = _sentinel,
   }) {
     return ReviewsState(
       today: today ?? this.today,
@@ -100,12 +105,14 @@ class ReviewsState {
       lastFailedType: identical(lastFailedType, _sentinel)
           ? this.lastFailedType
           : lastFailedType as ReviewType?,
+      quota: identical(quota, _sentinel) ? this.quota : quota as ReviewQuota?,
     );
   }
 }
 
 class ReviewsController extends Notifier<ReviewsState> {
   int _loadSeq = 0;
+  int _quotaSeq = 0;
   int _inFlightLoads = 0;
   bool _pendingInitialLoad = false;
   bool _active = false;
@@ -123,6 +130,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       }
     });
     _loadSeq = 0;
+    _quotaSeq = 0;
     _inFlightLoads = 0;
     final today = stripTime(ref.read(reviewsClockProvider)());
     _pendingInitialLoad = true;
@@ -131,6 +139,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (_pendingInitialLoad) {
         _pendingInitialLoad = false;
         loadReviews();
+        unawaited(loadQuota());
       }
     });
     return ReviewsState(today: today, isLoading: true);
@@ -152,25 +161,54 @@ class ReviewsController extends Notifier<ReviewsState> {
         return;
       }
       _pendingInitialLoad = false;
-      return loadReviews(todayOverride: nowToday);
+      await Future.wait([loadReviews(todayOverride: nowToday), loadQuota()]);
+      return;
     }
     if (nowToday != state.today) {
-      return loadReviews(todayOverride: nowToday);
+      await Future.wait([loadReviews(todayOverride: nowToday), loadQuota()]);
+      return;
     }
-    return loadReviews(keepExisting: state.reviews != null);
+    await Future.wait([
+      loadReviews(keepExisting: state.reviews != null),
+      loadQuota(),
+    ]);
   }
 
-  Future<void> syncClockIfNeeded() async {
+  Future<void> syncClockIfNeeded({bool forceQuota = false}) async {
     if (!_isMounted) return;
     final nowToday = stripTime(ref.read(reviewsClockProvider)());
-    if (nowToday == state.today) return;
+    if (nowToday == state.today) {
+      if (forceQuota) {
+        await loadQuota();
+      }
+      return;
+    }
     _pendingInitialLoad = false;
-    await loadReviews(todayOverride: nowToday);
+    await Future.wait([loadReviews(todayOverride: nowToday), loadQuota()]);
   }
 
   Future<void> refresh() {
     if (!_isMounted) return Future<void>.value();
-    return loadReviews(keepExisting: state.reviews != null);
+    return Future.wait([
+      loadReviews(keepExisting: state.reviews != null),
+      loadQuota(),
+    ]);
+  }
+
+  Future<void> loadQuota() async {
+    if (!_isMounted) return;
+    final callGen = _buildGen;
+    final seq = ++_quotaSeq;
+    final repo = ref.read(reviewRepositoryProvider);
+    try {
+      final result = await repo.quota();
+      if (!_isMounted || _buildGen != callGen || seq != _quotaSeq) return;
+      state = state.copyWith(quota: result);
+    } catch (e) {
+      debugPrint('Failed to load review quota: ${e.runtimeType}');
+      if (!_isMounted || _buildGen != callGen || seq != _quotaSeq) return;
+      state = state.copyWith(quota: null);
+    }
   }
 
   Future<void> loadReviews({
@@ -206,7 +244,7 @@ class ReviewsController extends Notifier<ReviewsState> {
     );
 
     try {
-      final result = await repo.list(days: 7);
+      final result = await repo.list(days: 30);
       if (!_isMounted ||
           _buildGen != callGen ||
           seq != _loadSeq ||
@@ -287,6 +325,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (hadInFlightLoad || wasListNull) {
         unawaited(loadReviews(keepExisting: true));
       }
+      unawaited(loadQuota());
       return created;
     } catch (e) {
       debugPrint('Failed to create review: ${e.runtimeType}');
@@ -302,6 +341,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (failure.shouldReloadList) {
         unawaited(loadReviews(keepExisting: state.reviews != null));
       }
+      unawaited(loadQuota());
       return null;
     }
   }
@@ -343,6 +383,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (hadInFlightLoad || wasListNull) {
         unawaited(loadReviews(keepExisting: true));
       }
+      unawaited(loadQuota());
       return (review: updated, failure: null);
     } catch (e) {
       debugPrint('Failed to redo review: ${e.runtimeType}');
@@ -355,6 +396,7 @@ class ReviewsController extends Notifier<ReviewsState> {
       if (failure.shouldReloadList) {
         unawaited(loadReviews(keepExisting: state.reviews != null));
       }
+      unawaited(loadQuota());
       return (review: null, failure: failure);
     }
   }

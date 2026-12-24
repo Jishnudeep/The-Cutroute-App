@@ -1,0 +1,9 @@
+# Batch 1 review: fix these before batch 2
+
+Read `HANDOFF-agy-workouts-redesign.md` first. The director read the whole batch 1 diff, ran the tests (508 passed) and broke 11 rules by hand: every one was caught. Two things remain. Each needs a test that fails before the fix. Commit message: `fix: batch 1 review fixes`
+
+1. **Records go wrong after a few weeks of training.** `compute_record_exercise_ids` reads the earlier sets of all of today's exercises in one query, with no order and no paging. A workout with 6 exercises has about 24 sets, so after roughly 40 such workouts the 1000-row cap is passed and the database returns an arbitrary part: a set that is not a record gets "Best". The same function also puts every earlier session id into `in_(...)`, which makes a request URL of tens of kilobytes after a few hundred workouts, and the real server refuses that.
+   Fix: do not send session ids to the database. Read the sets of this session's exercises (filter by `user_id` and `exercise_id`), and read all the rows, not only the first 1000: page with `.range(start, end)` in blocks of 1000 with a stable order (`logged_at`, then `id`) until a block comes back short. Do the same for the completed sessions list. Then keep, in Python, the sets whose session is an earlier completed one. Teach `FakeSupabase` `.range()` so it behaves like PostgREST (inclusive ends, still at most 1000 rows per request).
+   Test: more than 1000 earlier sets across several exercises, where the old best of one exercise sits outside the newest 1000 rows and today's set does not beat it, must give no record; and one that does beat it must.
+
+2. `/previous` now orders its sets by `logged_at`. The app reads that list as "set 1, set 2, set 3", so sort the matched session's sets by `set_number` as before. Keep the newest-first order on the query itself.

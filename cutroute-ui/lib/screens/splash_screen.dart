@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
@@ -8,7 +7,6 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -17,29 +15,25 @@ class SplashScreen extends StatelessWidget {
               width: 56,
               height: 56,
               decoration: BoxDecoration(
+                color: OrangeColors.accent,
                 borderRadius: BorderRadius.circular(16),
-                gradient: const LinearGradient(
-                  colors: [AppColors.primary, AppColors.primaryContainer],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
               ),
               child: const Icon(
                 Icons.route_outlined,
-                color: AppColors.onGradient,
+                color: OrangeColors.onAccent,
                 size: 30,
               ),
             ),
             const SizedBox(height: 16),
             Text(
               'CutRoute',
-              style: AppTypography.titleLarge.copyWith(
-                fontWeight: FontWeight.w900,
+              style: OrangeTypography.screenTitle.copyWith(
+                fontSize: 22,
                 letterSpacing: -0.5,
               ),
             ),
             const SizedBox(height: 24),
-            const CircularProgressIndicator(color: AppColors.primary),
+            const CircularProgressIndicator(color: OrangeColors.accent),
           ],
         ),
       ),

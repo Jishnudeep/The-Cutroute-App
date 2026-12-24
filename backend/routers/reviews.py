@@ -8,7 +8,7 @@ from supabase import AsyncClient
 
 from backend.config import settings
 from backend.dependencies import get_current_user, get_supabase_client
-from backend.schemas.reviews import ReviewCreate, ReviewOut
+from backend.schemas.reviews import ReviewCreate, ReviewOut, ReviewQuotaOut
 from backend.services.ai import AIProvider, AIUnavailable, get_ai_provider
 from backend.services.ai.rate_limit import EstimateRateLimiter, RateLimitExceeded
 from backend.services.ai.review import generate_review
@@ -35,6 +35,20 @@ def get_review_rate_limiter() -> EstimateRateLimiter:
 
 def _review_row_id(user_id: str, review_type: str, date_str: str) -> str:
     return str(uuid.uuid5(_REVIEW_ID_NAMESPACE, f"{user_id}|{review_type}|{date_str}"))
+
+
+@router.get("/quota", response_model=ReviewQuotaOut)
+async def get_review_quota(
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+    rate_limiter: EstimateRateLimiter = Depends(get_review_rate_limiter),
+):
+    user_id = current_user["user_id"]
+    tz = await get_user_timezone(supabase_client, user_id)
+    return ReviewQuotaOut(
+        daily_limit=rate_limiter.daily_cap,
+        remaining=rate_limiter.remaining(user_id, tz),
+    )
 
 
 @router.get("", response_model=list[ReviewOut])

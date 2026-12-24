@@ -13,6 +13,14 @@ class FakeUser {
   final List<Map<String, dynamic>> cardioSessions;
   final List<Map<String, dynamic>> steps;
   final List<Map<String, dynamic>> reviews;
+  int? reviewQuotaRemaining;
+  final List<Map<String, dynamic>> workoutSessions;
+  final List<Map<String, dynamic>> weightLogs;
+  Map<String, dynamic>? weightTrendOverride;
+  Map<String, dynamic>? workoutStatsOverride;
+  final List<Map<String, dynamic>> liftsList;
+  final Map<String, List<Map<String, dynamic>>> exerciseHistory;
+  final Set<String> workoutCalendarDates;
   Map<String, dynamic> profile;
   Map<String, dynamic>? targets;
   Map<String, dynamic>? activeSession;
@@ -29,6 +37,14 @@ class FakeUser {
     List<Map<String, dynamic>>? cardioSessions,
     List<Map<String, dynamic>>? steps,
     List<Map<String, dynamic>>? reviews,
+    this.reviewQuotaRemaining,
+    List<Map<String, dynamic>>? workoutSessions,
+    List<Map<String, dynamic>>? weightLogs,
+    this.weightTrendOverride,
+    this.workoutStatsOverride,
+    List<Map<String, dynamic>>? liftsList,
+    Map<String, List<Map<String, dynamic>>>? exerciseHistory,
+    Set<String>? workoutCalendarDates,
     Map<String, dynamic>? profile,
     this.targets,
     List<Map<String, dynamic>>? recovery,
@@ -38,6 +54,11 @@ class FakeUser {
        cardioSessions = cardioSessions ?? [],
        steps = steps ?? [],
        reviews = reviews ?? [],
+       workoutSessions = workoutSessions ?? [],
+       weightLogs = weightLogs ?? [],
+       liftsList = liftsList ?? [],
+       exerciseHistory = exerciseHistory ?? {},
+       workoutCalendarDates = workoutCalendarDates ?? {},
        profile = {'email': email, 'onboarding_completed': true, ...?profile},
        recovery = recovery ?? [];
 }
@@ -79,6 +100,8 @@ class FakeBackend implements HttpClientAdapter {
   /// Profile & calorie plan test hooks.
   bool failProfileGet = false;
   bool failProfileUpdate = false;
+  int failProfileUpdateStatus = 500;
+  String failProfileUpdateDetail = 'boom';
   int? failCalculatePlanStatus;
   String? failCalculatePlanDetail;
   Completer<void>? holdProfileGet;
@@ -97,6 +120,9 @@ class FakeBackend implements HttpClientAdapter {
 
   /// Meal test hooks.
   bool failMealsGet = false;
+  bool failDailyMeals = false;
+  Completer<void>? holdDailyMeals;
+  final List<int> dailyMealsDaysQueries = [];
   bool failMealsSave = false;
   bool failMealDelete = false;
   bool failRecentMeals = false;
@@ -106,6 +132,7 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> mealCreateBodies = [];
   final List<Map<String, dynamic>> mealUpdateBodies = [];
   final List<String> mealsGetDates = [];
+  final List<String> mealSummaryDates = [];
 
   /// Meal estimate test hooks.
   int mealEstimateStatus = 200;
@@ -142,6 +169,10 @@ class FakeBackend implements HttpClientAdapter {
 
   /// AI reviews test hooks.
   bool failReviewsGet = false;
+  bool failReviewQuota = false;
+  int reviewDailyLimit = 10;
+  int reviewQuotaCallCount = 0;
+  Completer<void>? holdReviewQuota;
   Completer<void>? holdReviewsGet;
   final List<int> reviewsDaysQueries = [];
   Completer<void>? holdReviewCreate;
@@ -153,6 +184,56 @@ class FakeBackend implements HttpClientAdapter {
   final List<Map<String, dynamic>> reviewCreateBodies = [];
   int _nextReview = 1;
   int _reviewClockTick = 0;
+
+  /// Workout history, workout detail and lift history test hooks.
+  bool failWorkoutCalendar = false;
+  bool failWorkoutStats = false;
+  bool failWorkoutActive = false;
+  bool failWorkoutRecovery = false;
+  bool failRoutinesGet = false;
+  Completer<void>? holdRoutinesGet;
+  int routinesGetCallCount = 0;
+  bool filterEmptyWorkoutsInHistory = false;
+  Completer<void>? holdWorkoutStart;
+  Completer<void>? holdWorkoutStats;
+  int workoutStartCallCount = 0;
+  int workoutStatsCallCount = 0;
+  final List<int> workoutStatsWeeksQueries = [];
+  final List<String> workoutCalendarMonthQueries = [];
+  final List<String> workoutDeleteCalls = [];
+  bool failWorkoutDelete = false;
+  Completer<void>? holdWorkoutDelete;
+  int workoutHistoryCallCount = 0;
+  int workoutRecoveryCallCount = 0;
+  bool failWorkoutHistory = false;
+  Completer<void>? holdWorkoutHistory;
+  final List<String?> workoutHistoryMonthQueries = [];
+  bool failWorkoutDetail = false;
+  int? failWorkoutDetailStatus;
+  Completer<void>? holdWorkoutDetail;
+  bool failLiftHistory = false;
+  Completer<void>? holdLiftHistory;
+  bool failLiftsList = false;
+  Completer<void>? holdLiftsList;
+  int liftsListCallCount = 0;
+  final List<int> workoutHistoryDaysQueries = [];
+  final List<int> liftHistoryLimitQueries = [];
+
+  /// Weight & trend test hooks.
+  bool failWeightTrend = false;
+  bool failWeightHistory = false;
+  Completer<void>? holdWeightTrend;
+  Completer<void>? holdWeightHistory;
+  int weightTrendCallCount = 0;
+  int weightHistoryCallCount = 0;
+  int weightLatestCallCount = 0;
+  final List<int> weightHistoryDaysQueries = [];
+  bool failWeightLog = false;
+  Completer<void>? holdWeightLog;
+  bool failWeightLatest = false;
+  final List<Map<String, dynamic>> weightLogBodies = [];
+  int _nextWeight = 1;
+  int _weightClockTick = 0;
 
   FakeBackend(List<FakeUser> users)
     : usersByEmail = {for (final u in users) u.email: u};
@@ -248,6 +329,10 @@ class FakeBackend implements HttpClientAdapter {
         return _json({'detail': 'Method not allowed'}, 405);
       case '/api/routines':
         if (options.method == 'POST') return _saveRoutine(user, options);
+        routinesGetCallCount++;
+        final holdRoutines = holdRoutinesGet;
+        if (holdRoutines != null) await holdRoutines.future;
+        if (failRoutinesGet) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.routines});
       case '/api/exercises':
         final q = (options.queryParameters['q'] ?? '').toString().toLowerCase();
@@ -257,15 +342,166 @@ class FakeBackend implements HttpClientAdapter {
               if ((e['name'] as String).toLowerCase().contains(q)) e,
           ],
         });
+      case '/api/exercises/lifts':
+        liftsListCallCount++;
+        final hold = holdLiftsList;
+        if (hold != null) await hold.future;
+        if (failLiftsList) return _json({'detail': 'boom'}, 500);
+        return _json(List<Map<String, dynamic>>.from(user.liftsList));
+      case '/api/workouts/stats':
+        workoutStatsCallCount++;
+        final weeks =
+            int.tryParse('${options.queryParameters['weeks'] ?? 12}') ?? 12;
+        workoutStatsWeeksQueries.add(weeks);
+        final hold = holdWorkoutStats;
+        if (hold != null) await hold.future;
+        if (failWorkoutStats) return _json({'detail': 'boom'}, 500);
+        if (weeks < 1 || weeks > 53) {
+          return _json({'detail': 'weeks must be between 1 and 53'}, 422);
+        }
+        if (user.workoutStatsOverride != null) {
+          final override = Map<String, dynamic>.from(
+            user.workoutStatsOverride!,
+          );
+          final allWeeks = (override['weeks'] as List? ?? const []);
+          if (allWeeks.length > weeks) {
+            override['weeks'] = allWeeks.sublist(allWeeks.length - weeks);
+          }
+          return _json(override);
+        }
+        final now = serverTodayOverride ?? DateTime.now();
+        final monday = DateTime(
+          now.year,
+          now.month,
+          now.day - (now.weekday - DateTime.monday),
+        );
+        return _json({
+          'weeks': [
+            for (var i = weeks - 1; i >= 0; i--)
+              () {
+                final ws = DateTime(
+                  monday.year,
+                  monday.month,
+                  monday.day - 7 * i,
+                );
+                final y = ws.year.toString().padLeft(4, '0');
+                final m = ws.month.toString().padLeft(2, '0');
+                final d = ws.day.toString().padLeft(2, '0');
+                return {
+                  'week_start': '$y-$m-$d',
+                  'volume_kg': 0.0,
+                  'sets': 0,
+                  'minutes': 0,
+                  'sessions': 0,
+                };
+              }(),
+          ],
+          'last_7_days': {
+            'volume_kg': 0.0,
+            'sets': 0,
+            'minutes': 0,
+            'sessions': 0,
+          },
+          'muscles': const <Map<String, dynamic>>[],
+          'first_workout_date': null,
+        });
+      case '/api/workouts/start':
+        if (options.method == 'POST') {
+          workoutStartCallCount++;
+          final hold = holdWorkoutStart;
+          if (hold != null) await hold.future;
+          final body = Map<String, dynamic>.from(options.data as Map? ?? {});
+          final routineId = body['routine_id'] as String?;
+          final startTime = (serverTodayOverride ?? DateTime.now().toUtc())
+              .toUtc()
+              .toIso8601String();
+          final session = {
+            'id': 'ws-new-$workoutStartCallCount',
+            'routine_id': routineId,
+            'start_time': startTime,
+            'status': 'in_progress',
+            'local_date': _todayWire(),
+            'sets': <Map<String, dynamic>>[],
+          };
+          user.activeSession = session;
+          return _json(session, 201);
+        }
+        return _json({'detail': 'Method not allowed'}, 405);
       case '/api/workouts/active':
+        if (failWorkoutActive) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.activeSession});
       case '/api/workouts/calendar':
-        return _json({'dates': <String>[]});
+        if (failWorkoutCalendar) return _json({'detail': 'boom'}, 500);
+        final month = options.queryParameters['month']?.toString();
+        if (month != null) workoutCalendarMonthQueries.add(month);
+        final dates = <String>{
+          ...user.workoutCalendarDates,
+          for (final s in user.workoutSessions)
+            if (s['status'] == 'completed' && s['local_date'] is String)
+              s['local_date'] as String,
+        };
+        final filtered = [
+          for (final d in dates)
+            if (month == null || d.startsWith(month)) d,
+        ]..sort();
+        return _json({'dates': filtered});
+      case '/api/workouts/history':
+        workoutHistoryCallCount++;
+        final month = options.queryParameters['month']?.toString();
+        String? start;
+        if (month != null) {
+          workoutHistoryMonthQueries.add(month);
+          final parts = month.split('-');
+          final valid =
+              parts.length == 2 &&
+              int.tryParse(parts[0]) != null &&
+              (int.tryParse(parts[1]) ?? 0) >= 1 &&
+              (int.tryParse(parts[1]) ?? 0) <= 12;
+          if (!valid) return _json({'detail': 'Invalid month format'}, 400);
+        } else {
+          final days =
+              int.tryParse('${options.queryParameters['days'] ?? 30}') ?? 30;
+          workoutHistoryDaysQueries.add(days);
+          start = _windowStartWire(days);
+        }
+        final hold = holdWorkoutHistory;
+        if (hold != null) await hold.future;
+        if (failWorkoutHistory) return _json({'detail': 'boom'}, 500);
+        return _json([
+          for (final s in user.workoutSessions)
+            if ((month == null
+                    ? (start == null ||
+                          (s['local_date'] is String &&
+                              (s['local_date'] as String).compareTo(start) >=
+                                  0))
+                    : (s['local_date'] is String &&
+                          (s['local_date'] as String).startsWith(month))) &&
+                (!filterEmptyWorkoutsInHistory ||
+                    s['status'] != 'completed' ||
+                    ((s['sets'] as List?) ?? const []).any(
+                      (st) => st is Map && st['completed'] != false,
+                    )))
+              {
+                'id': s['id'],
+                'routine_id': s['routine_id'],
+                'routine_name': s['routine_name'],
+                'start_time': s['start_time'],
+                'end_time': s['end_time'],
+                'status': s['status'],
+                'local_date': s['local_date'],
+                'duration_minutes': s['duration_minutes'],
+                'sets': const <Map<String, dynamic>>[],
+              },
+        ]);
       case '/api/workouts/recovery':
+        workoutRecoveryCallCount++;
+        if (failWorkoutRecovery) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.recovery});
       case '/api/meals':
         if (options.method == 'POST') return _createMeal(user, options);
         return _getMeals(user, options);
+      case '/api/meals/daily':
+        return _getMealsDaily(user, options);
       case '/api/meals/recent':
         return _getRecentMeals(user, options);
       case '/api/meals/summary':
@@ -280,9 +516,18 @@ class FakeBackend implements HttpClientAdapter {
       case '/api/cardio/steps':
         if (options.method == 'POST') return _saveSteps(user, options);
         return _getSteps(user, options);
+      case '/api/reviews/quota':
+        return _getReviewQuota(user);
       case '/api/reviews':
         if (options.method == 'POST') return _createReview(user, options);
         return _getReviews(user, options);
+      case '/api/weight/trend':
+        return _getWeightTrend(user);
+      case '/api/weight/latest':
+        return _getWeightLatest(user);
+      case '/api/weight':
+        if (options.method == 'POST') return _logWeight(user, options);
+        return _getWeightHistory(user, options);
     }
     if (path.startsWith('/api/cardio/sessions/')) {
       final id = path.substring('/api/cardio/sessions/'.length);
@@ -308,6 +553,57 @@ class FakeBackend implements HttpClientAdapter {
       }
       if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
     }
+    if (path.startsWith('/api/workouts/') && options.method == 'DELETE') {
+      final id = path.substring('/api/workouts/'.length);
+      if (!id.contains('/')) {
+        workoutDeleteCalls.add(id);
+        final hold = holdWorkoutDelete;
+        if (hold != null) await hold.future;
+        if (failWorkoutDelete) return _json({'detail': 'boom'}, 500);
+        for (final s in user.workoutSessions) {
+          if (s['id'] == id) {
+            s['status'] = 'cancelled';
+            return _json({'status': 'cancelled'});
+          }
+        }
+        return _json({'status': 'cancelled'});
+      }
+    }
+    if (path.startsWith('/api/workouts/') && options.method == 'GET') {
+      final id = path.substring('/api/workouts/'.length);
+      if (!id.contains('/')) {
+        final hold = holdWorkoutDetail;
+        if (hold != null) await hold.future;
+        if (failWorkoutDetailStatus != null) {
+          return _json({
+            'detail': failWorkoutDetailStatus == 404
+                ? 'Workout not found'
+                : 'boom',
+          }, failWorkoutDetailStatus!);
+        }
+        if (failWorkoutDetail) return _json({'detail': 'boom'}, 500);
+        for (final s in user.workoutSessions) {
+          if (s['id'] == id) return _json(Map<String, dynamic>.from(s));
+        }
+        return _json({'detail': 'Workout not found'}, 404);
+      }
+    }
+    if (path.startsWith('/api/exercises/') && path.endsWith('/history')) {
+      final inner = path.substring('/api/exercises/'.length);
+      final exId = inner.substring(0, inner.length - '/history'.length);
+      final limit =
+          int.tryParse('${options.queryParameters['limit'] ?? 20}') ?? 20;
+      liftHistoryLimitQueries.add(limit);
+      final hold = holdLiftHistory;
+      if (hold != null) await hold.future;
+      if (failLiftHistory) return _json({'detail': 'boom'}, 500);
+      final points = user.exerciseHistory[exId] ?? const [];
+      return _json(
+        points.length > limit
+            ? points.sublist(points.length - limit)
+            : List<Map<String, dynamic>>.from(points),
+      );
+    }
     if (path.endsWith('/previous')) return _json({'data': null});
     return _json({'detail': 'Not found'}, 404);
   }
@@ -327,7 +623,11 @@ class FakeBackend implements HttpClientAdapter {
     profileUpdateBodies.add(body);
     final hold = holdProfileUpdate;
     if (hold != null) await hold.future;
-    if (failProfileUpdate) return _json({'detail': 'boom'}, 500);
+    if (failProfileUpdate) {
+      return _json({
+        'detail': failProfileUpdateDetail,
+      }, failProfileUpdateStatus);
+    }
     for (final entry in body.entries) {
       user.profile[entry.key] = entry.value;
     }
@@ -462,7 +762,7 @@ class FakeBackend implements HttpClientAdapter {
   static double _round2(num v) => double.parse(v.toDouble().toStringAsFixed(2));
 
   String _todayWire() {
-    final now = DateTime.now();
+    final now = serverTodayOverride ?? DateTime.now();
     final y = now.year.toString().padLeft(4, '0');
     final m = now.month.toString().padLeft(2, '0');
     final d = now.day.toString().padLeft(2, '0');
@@ -581,6 +881,7 @@ class FakeBackend implements HttpClientAdapter {
     RequestOptions options,
   ) async {
     final date = (options.queryParameters['date'] ?? _todayWire()).toString();
+    mealSummaryDates.add(date);
     final hold = holdMealsByDate[date];
     if (hold != null) await hold.future;
     if (failMealsGet) return _json({'detail': 'boom'}, 500);
@@ -591,12 +892,18 @@ class FakeBackend implements HttpClientAdapter {
     var carbs = 0.0;
     var fat = 0.0;
     var fiber = 0.0;
+    var mealCount = 0;
+    var fiberMealCount = 0;
     for (final m in dayMeals) {
+      mealCount++;
       calories += (m['calories'] as num?)?.toInt() ?? 0;
       protein += (m['protein_g'] as num?)?.toDouble() ?? 0.0;
       carbs += (m['carbs_g'] as num?)?.toDouble() ?? 0.0;
       fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
-      fiber += (m['fiber_g'] as num?)?.toDouble() ?? 0.0;
+      if (m['fiber_g'] != null) {
+        fiberMealCount++;
+        fiber += (m['fiber_g'] as num).toDouble();
+      }
     }
     final effectiveTargets =
         user.targets ??
@@ -609,6 +916,13 @@ class FakeBackend implements HttpClientAdapter {
                 'daily_fat_target_g': user.profile['daily_fat_target_g'],
               }
             : null);
+    final cardioAdds = user.profile['cardio_adds_to_budget'] == true;
+    var cardioKcal = 0;
+    for (final s in user.cardioSessions) {
+      if (s['date'] == date && s['calories_burned'] != null) {
+        cardioKcal += (s['calories_burned'] as num).toInt();
+      }
+    }
     return _json({
       'date': date,
       'targets': effectiveTargets,
@@ -618,8 +932,78 @@ class FakeBackend implements HttpClientAdapter {
         'carbs_g': _round1(carbs),
         'fat_g': _round1(fat),
         'fiber_g': _round1(fiber),
+        'meal_count': mealCount,
+        'fiber_meal_count': fiberMealCount,
       },
+      'cardio_adds_to_budget': cardioAdds,
+      'cardio_kcal': cardioKcal,
     });
+  }
+
+  Future<ResponseBody> _getMealsDaily(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '30').toString()) ??
+        30;
+    dailyMealsDaysQueries.add(days);
+    final hold = holdDailyMeals;
+    if (hold != null) await hold.future;
+    if (failDailyMeals) return _json({'detail': 'boom'}, 500);
+    if (days < 1 || days > 400) {
+      return _json({'detail': 'days must be between 1 and 400'}, 422);
+    }
+
+    final now = serverTodayOverride ?? DateTime.now();
+    final startDate = DateTime(now.year, now.month, now.day - (days - 1));
+    final byDay = <String, List<Map<String, dynamic>>>{};
+    for (final m in user.meals) {
+      final dateStr = m['date']?.toString();
+      if (dateStr == null) continue;
+      final parts = dateStr.split('-');
+      if (parts.length != 3) continue;
+      final d = DateTime(
+        int.parse(parts[0]),
+        int.parse(parts[1]),
+        int.parse(parts[2]),
+      );
+      if (d.isBefore(startDate)) continue;
+      byDay.putIfAbsent(dateStr, () => []).add(m);
+    }
+
+    final sortedDates = byDay.keys.toList()..sort();
+    final result = <Map<String, dynamic>>[];
+    for (final dateStr in sortedDates) {
+      final dayMeals = byDay[dateStr]!;
+      var calories = 0;
+      var protein = 0.0;
+      var carbs = 0.0;
+      var fat = 0.0;
+      var fiber = 0.0;
+      var fiberMealCount = 0;
+      for (final m in dayMeals) {
+        calories += (m['calories'] as num?)?.toInt() ?? 0;
+        protein += (m['protein_g'] as num?)?.toDouble() ?? 0.0;
+        carbs += (m['carbs_g'] as num?)?.toDouble() ?? 0.0;
+        fat += (m['fat_g'] as num?)?.toDouble() ?? 0.0;
+        if (m['fiber_g'] != null) {
+          fiberMealCount++;
+          fiber += (m['fiber_g'] as num).toDouble();
+        }
+      }
+      result.add({
+        'date': dateStr,
+        'calories': calories,
+        'protein_g': _round1(protein),
+        'carbs_g': _round1(carbs),
+        'fat_g': _round1(fat),
+        'fiber_g': fiberMealCount > 0 ? _round1(fiber) : null,
+        'meal_count': dayMeals.length,
+        'fiber_meal_count': fiberMealCount,
+      });
+    }
+    return _json(result);
   }
 
   Future<ResponseBody> _updateMeal(
@@ -885,6 +1269,17 @@ class FakeBackend implements HttpClientAdapter {
     return _json(rows);
   }
 
+  Future<ResponseBody> _getReviewQuota(FakeUser user) async {
+    reviewQuotaCallCount++;
+    final hold = holdReviewQuota;
+    if (hold != null) await hold.future;
+    if (failReviewQuota) return _json({'detail': 'boom'}, 500);
+    return _json({
+      'daily_limit': reviewDailyLimit,
+      'remaining': user.reviewQuotaRemaining ?? reviewDailyLimit,
+    });
+  }
+
   Future<ResponseBody> _getReviews(
     FakeUser user,
     RequestOptions options,
@@ -974,6 +1369,7 @@ class FakeBackend implements HttpClientAdapter {
       updated['review_text'] = text;
       updated['updated_at'] = stamp;
       user.reviews[existingIdx] = updated;
+      _decrementReviewQuota(user);
       return _json(updated, 200);
     }
 
@@ -986,6 +1382,164 @@ class FakeBackend implements HttpClientAdapter {
       'updated_at': stamp,
     };
     user.reviews.add(row);
+    _decrementReviewQuota(user);
     return _json(row, 201);
+  }
+
+  void _decrementReviewQuota(FakeUser user) {
+    final remaining = user.reviewQuotaRemaining ?? reviewDailyLimit;
+    if (remaining > 0) {
+      user.reviewQuotaRemaining = remaining - 1;
+    }
+  }
+
+  Future<ResponseBody> _getWeightTrend(FakeUser user) async {
+    weightTrendCallCount++;
+    final hold = holdWeightTrend;
+    if (hold != null) await hold.future;
+    if (failWeightTrend) return _json({'detail': 'boom'}, 500);
+    if (user.weightTrendOverride != null) {
+      return _json(Map<String, dynamic>.from(user.weightTrendOverride!));
+    }
+
+    final sorted =
+        user.weightLogs.map((r) => Map<String, dynamic>.from(r)).toList()..sort(
+          (a, b) => (a['date'] as String).compareTo(b['date'] as String),
+        );
+    if (sorted.isEmpty) {
+      return _json({
+        'points': const <Map<String, dynamic>>[],
+        'trend_kg': null,
+        'latest_weight_kg': null,
+        'latest_date': null,
+        'stale': false,
+        'average_7d_kg': null,
+        'weekly_rate_kg': null,
+        'changes': const <Map<String, dynamic>>[],
+        'target_weight_kg': user.profile['target_weight_kg'],
+        'to_target_kg': null,
+        'target_reached': false,
+        'pace': null,
+        'projection': {
+          'date': null,
+          'reason': 'need_weigh_ins',
+          'weigh_ins_needed': 3,
+          'days_needed': 0,
+        },
+      });
+    }
+
+    final points = [
+      for (final r in sorted)
+        {
+          'date': r['date'],
+          'weight_kg': (r['weight_kg'] as num).toDouble(),
+          'trend_kg': (r['weight_kg'] as num).toDouble(),
+        },
+    ];
+    final latest = sorted.last;
+    final latestWeight = (latest['weight_kg'] as num).toDouble();
+    final trendRounded = double.parse(latestWeight.toStringAsFixed(1));
+    final targetRaw = user.profile['target_weight_kg'];
+    final target = targetRaw is num ? targetRaw.toDouble() : null;
+    final toTarget = target == null
+        ? null
+        : (trendRounded - target).abs() < 0.001
+        ? 0.0
+        : double.parse((trendRounded - target).abs().toStringAsFixed(1));
+
+    return _json({
+      'points': points,
+      'trend_kg': trendRounded,
+      'latest_weight_kg': latestWeight,
+      'latest_date': latest['date'],
+      'stale': false,
+      'average_7d_kg': trendRounded,
+      'weekly_rate_kg': null,
+      'changes': const <Map<String, dynamic>>[],
+      'target_weight_kg': target,
+      'to_target_kg': toTarget,
+      'target_reached': target != null && trendRounded <= target,
+      'pace': null,
+      'projection': {
+        'date': null,
+        'reason': target == null
+            ? 'no_target'
+            : (trendRounded <= target ? 'reached' : 'need_weigh_ins'),
+        'weigh_ins_needed': sorted.length >= 3 ? 0 : 3 - sorted.length,
+        'days_needed': 0,
+      },
+    });
+  }
+
+  Future<ResponseBody> _getWeightLatest(FakeUser user) async {
+    weightLatestCallCount++;
+    if (failWeightLatest) return _json({'detail': 'boom'}, 500);
+    if (user.weightLogs.isEmpty) {
+      return _json({'detail': 'No weight log found'}, 404);
+    }
+    final sorted =
+        user.weightLogs.map((r) => Map<String, dynamic>.from(r)).toList()..sort(
+          (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+        );
+    return _json(sorted.first);
+  }
+
+  Future<ResponseBody> _getWeightHistory(
+    FakeUser user,
+    RequestOptions options,
+  ) async {
+    weightHistoryCallCount++;
+    final days =
+        int.tryParse((options.queryParameters['days'] ?? '30').toString()) ??
+        30;
+    weightHistoryDaysQueries.add(days);
+    final hold = holdWeightHistory;
+    if (hold != null) await hold.future;
+    if (failWeightHistory) return _json({'detail': 'boom'}, 500);
+    final start = _windowStartWire(days);
+    final sorted =
+        user.weightLogs
+            .where((r) => (r['date'] as String).compareTo(start) >= 0)
+            .map((r) => Map<String, dynamic>.from(r))
+            .toList()
+          ..sort(
+            (a, b) => (b['date'] as String).compareTo(a['date'] as String),
+          );
+    return _json(sorted);
+  }
+
+  Future<ResponseBody> _logWeight(FakeUser user, RequestOptions options) async {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    weightLogBodies.add(body);
+    final hold = holdWeightLog;
+    if (hold != null) await hold.future;
+    if (failWeightLog) return _json({'detail': 'boom'}, 500);
+
+    final date = body['date'] as String;
+    final weightKg = (body['weight_kg'] as num).toDouble();
+    final tick = ++_weightClockTick;
+    final stamp = DateTime(2026, 12, 22, 8, 0, tick).toIso8601String();
+    final existingIdx = user.weightLogs.indexWhere((r) => r['date'] == date);
+    if (existingIdx >= 0) {
+      final updated = Map<String, dynamic>.from(user.weightLogs[existingIdx]);
+      updated['weight_kg'] = weightKg;
+      updated['updated_at'] = stamp;
+      user.weightLogs[existingIdx] = updated;
+      // Clear override so the next trend reflects the newly saved weigh-in.
+      user.weightTrendOverride = null;
+      return _json(updated, 200);
+    }
+    final row = <String, dynamic>{
+      'id': 'w-new-${_nextWeight++}',
+      'user_id': user.email,
+      'weight_kg': weightKg,
+      'date': date,
+      'created_at': stamp,
+      'updated_at': stamp,
+    };
+    user.weightLogs.add(row);
+    user.weightTrendOverride = null;
+    return _json(row, 200);
   }
 }

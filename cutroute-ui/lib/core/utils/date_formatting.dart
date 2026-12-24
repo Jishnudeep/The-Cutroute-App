@@ -10,6 +10,21 @@ const _weekdayNames = [
 
 const _shortWeekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+const _shortMonthNames = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
 const _monthNames = [
   'January',
   'February',
@@ -60,6 +75,11 @@ String formatFullDayName(DateTime day) {
 String formatShortDayName(DateTime day) {
   final d = stripTime(day);
   return '${_shortWeekdayNames[d.weekday - 1]} ${d.day}';
+}
+
+String formatShortWeekdayDayMonth(DateTime day) {
+  final d = stripTime(day);
+  return '${_shortWeekdayNames[d.weekday - 1]} ${d.day} ${_shortMonthNames[d.month - 1]}';
 }
 
 String formatDayLabel(DateTime day, DateTime today) {

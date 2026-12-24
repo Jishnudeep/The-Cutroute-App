@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:cutroute/core/theme/colors.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/confirm_destructive.dart';
 import '../../test_utils/layout_harness.dart';
 import '../../test_utils/wcag_contrast.dart';
@@ -109,12 +108,12 @@ void main() {
     final fg = style.foregroundColor!.resolve({})!;
     final bg = style.backgroundColor!.resolve({})!;
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
-    expect(bg, AppColors.errorContainer);
-    expect(fg, AppColors.error);
-    expect(style.side!.resolve({})!.color, AppColors.error);
+    expect(bg, OrangeColors.errorContainer);
+    expect(fg, OrangeColors.error);
+    expect(style.side!.resolve({})!.color, OrangeColors.error);
     // Visibly different from Cancel.
-    expect(bg, isNot(AppColors.surfaceContainer));
-    expect(AppTheme.darkTheme, isNotNull);
+    expect(bg, isNot(OrangeColors.card));
+    expect(OrangeTheme.data, isNotNull);
   });
 
   testWidgets('non-destructive variant uses primary button style', (
@@ -126,8 +125,8 @@ void main() {
     final style = tester.widget<ElevatedButton>(confirm).style!;
     final fg = style.foregroundColor!.resolve({})!;
     final bg = style.backgroundColor!.resolve({})!;
-    expect(bg, AppColors.primary);
-    expect(fg, AppColors.onPrimary);
+    expect(bg, OrangeColors.accent);
+    expect(fg, OrangeColors.onAccent);
     expect(contrastRatio(fg, bg), greaterThanOrEqualTo(4.5));
     expect(style.side?.resolve({}), isNull);
 
@@ -146,5 +145,24 @@ void main() {
         find.widgetWithText(ElevatedButton, 'Discard workout'),
       );
     });
+  }
+
+  for (final isDestructive in [true, false]) {
+    testWidgets(
+      'wrapped confirm label keeps >= 8 dp vertical room at 360x640 and 2x (isDestructive: $isDestructive)',
+      (tester) async {
+        await loadSdkFonts();
+        await open(tester, scale: 2.0, isDestructive: isDestructive);
+        final btn = find.widgetWithText(ElevatedButton, 'Discard workout');
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Discard workout'),
+        );
+        final btnRect = tester.getRect(btn);
+        final labelRect = tester.getRect(label);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
+      },
+    );
   }
 }

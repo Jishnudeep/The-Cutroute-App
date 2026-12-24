@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
@@ -63,37 +62,45 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
     }
   }
 
+  void _closeScreen(BuildContext context) {
+    final router = GoRouter.maybeOf(context);
+    if (router != null && router.canPop()) {
+      router.pop();
+    } else if (router != null) {
+      router.go('/today');
+    } else {
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final passed = _reloadFromProvider
         ? null
         : (_overrideProfile ?? widget.initialProfile);
     final profileAsync = passed == null ? ref.watch(profileProvider) : null;
+    final canPop = GoRouter.maybeOf(context)?.canPop() ?? false;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: Text(
-          'Your daily targets',
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        automaticallyImplyLeading: canPop,
+        title: Text('Your daily targets', style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: passed != null
             ? _buildBody(context, passed)
             : profileAsync!.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => const Center(
+                  child: CircularProgressIndicator(color: OrangeColors.accent),
+                ),
                 error: (err, _) {
                   debugPrint('Failed to load daily targets: $err');
                   return SingleChildScrollView(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 24,
+                    ),
                     child: Center(
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 560),
@@ -108,7 +115,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                             KineticButton(
                               text: 'Not now',
                               variant: KineticButtonVariant.secondary,
-                              onPressed: () => context.go('/workouts'),
+                              onPressed: () => _closeScreen(context),
                             ),
                           ],
                         ),
@@ -127,7 +134,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
     final showTargets = profile.dailyCalorieTarget != null && missing.isEmpty;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -139,7 +146,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                     const SizedBox(height: 24),
                     KineticButton(
                       text: 'Start tracking',
-                      onPressed: () => context.go('/workouts'),
+                      onPressed: () => _closeScreen(context),
                     ),
                   ],
                 )
@@ -152,7 +159,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                         missing.isNotEmpty
                             ? formatMissingDetailsMessage(missing)
                             : 'No daily targets yet.',
-                        style: AppTypography.bodyLarge,
+                        style: OrangeTypography.body,
                       ),
                     ),
                     const SizedBox(height: 24),
@@ -202,7 +209,7 @@ class _DailyTargetsScreenState extends ConsumerState<DailyTargetsScreen> {
                       variant: KineticButtonVariant.secondary,
                       onPressed: _calculating
                           ? null
-                          : () => context.go('/workouts'),
+                          : () => _closeScreen(context),
                     ),
                   ],
                 ),

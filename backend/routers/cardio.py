@@ -10,6 +10,7 @@ from backend.schemas.cardio import (
 )
 from backend.services.dates import window_start_date
 from backend.services.idempotency import idempotent_insert_by_id
+from backend.services.query import fetch_all_rows
 
 router = APIRouter(prefix="/api/cardio", tags=["cardio"])
 
@@ -47,22 +48,23 @@ async def log_cardio(
 
 @router.get("/sessions", response_model=list[CardioSessionResponse])
 async def get_cardio_sessions(
-    days: int = Query(default=7, ge=1, le=90),
+    days: int = Query(default=7, ge=1, le=400),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
     start_date = await window_start_date(supabase_client, user_id, days)
-    res = await (
-        supabase_client.table("cardio_sessions")
-        .select("*")
-        .eq("user_id", user_id)
-        .gte("date", start_date)
-        .order("date", desc=True)
-        .order("created_at", desc=True)
-        .execute()
+    return await fetch_all_rows(
+        lambda: (
+            supabase_client.table("cardio_sessions")
+            .select("*")
+            .eq("user_id", user_id)
+            .gte("date", start_date)
+            .order("date", desc=True)
+            .order("created_at", desc=True)
+            .order("id", desc=True)
+        )
     )
-    return res.data or []
 
 
 @router.delete("/sessions/{id}")
@@ -100,18 +102,19 @@ async def log_steps(
 
 @router.get("/steps", response_model=list[StepLogResponse])
 async def get_steps(
-    days: int = Query(default=7, ge=1, le=90),
+    days: int = Query(default=7, ge=1, le=400),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
     start_date = await window_start_date(supabase_client, user_id, days)
-    res = await (
-        supabase_client.table("steps")
-        .select("*")
-        .eq("user_id", user_id)
-        .gte("date", start_date)
-        .order("date", desc=True)
-        .execute()
+    return await fetch_all_rows(
+        lambda: (
+            supabase_client.table("steps")
+            .select("*")
+            .eq("user_id", user_id)
+            .gte("date", start_date)
+            .order("date", desc=True)
+            .order("id", desc=True)
+        )
     )
-    return res.data or []

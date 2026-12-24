@@ -6,18 +6,17 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
-import '../core/widgets/kinetic_input.dart';
 import '../features/cardio/cardio_logic.dart';
 import '../features/cardio/cardio_models.dart';
 import '../features/cardio/cardio_providers.dart';
-import '../features/cardio/cardio_validation.dart';
+import '../features/profile/profile_repository.dart';
+import 'steps_sheet.dart';
 
 class CardioTrackingScreen extends ConsumerStatefulWidget {
   const CardioTrackingScreen({super.key});
@@ -79,16 +78,14 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
 
   Future<void> _openStepsSheet(DateTime day, {int? existingSteps}) async {
     final today = stripTime(ref.read(cardioClockProvider)());
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      enableDrag: false,
-      backgroundColor: AppColors.surfaceContainerHigh,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetCtx) =>
-          _StepsSheet(day: day, today: today, initialSteps: existingSteps),
+    await showStepsSheet(
+      context,
+      day: day,
+      today: today,
+      initialSteps: existingSteps,
+      onSave: (count) => ref
+          .read(cardioControllerProvider.notifier)
+          .saveSteps(stepCount: count, day: day),
     );
   }
 
@@ -107,27 +104,23 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(cardioControllerProvider);
+    final profileAsync = ref.watch(profileProvider);
+    final cardioAddsToBudget = (profileAsync.isLoading || profileAsync.hasError)
+        ? null
+        : profileAsync.value?.cardioAddsToBudget;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          'Cardio',
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.tertiary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text('Cardio', style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(
               child: RefreshIndicator(
-                color: AppColors.tertiary,
+                color: OrangeColors.accent,
+                backgroundColor: OrangeColors.card,
                 onRefresh: () =>
                     ref.read(cardioControllerProvider.notifier).refresh(),
                 child: SingleChildScrollView(
@@ -146,13 +139,14 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
                             .read(cardioControllerProvider.notifier)
                             .loadSteps(keepExisting: state.steps != null),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       _LastSevenDaysSection(
                         state: state,
+                        cardioAddsToBudget: cardioAddsToBudget,
                         onTapDaySteps: (day) =>
                             _openStepsSheet(day.date, existingSteps: day.steps),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       _RecentSessionsSection(
                         state: state,
                         onRetryLoad: () => ref
@@ -172,7 +166,6 @@ class _CardioTrackingScreenState extends ConsumerState<CardioTrackingScreen>
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: KineticButton(
                 text: 'Log a session',
-                variant: KineticButtonVariant.cardio,
                 onPressed: () => context.push('/cardio/session'),
               ),
             ),
@@ -211,7 +204,7 @@ class _StepsTodaySection extends StatelessWidget {
           const KineticCard(
             padding: EdgeInsets.all(20),
             child: Center(
-              child: CircularProgressIndicator(color: AppColors.tertiary),
+              child: CircularProgressIndicator(color: OrangeColors.accent),
             ),
           )
         else if (stepsList != null)
@@ -220,12 +213,7 @@ class _StepsTodaySection extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Steps today',
-                  style: AppTypography.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Text('Steps today', style: OrangeTypography.cardTitle),
                 const SizedBox(height: 10),
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
@@ -236,22 +224,20 @@ class _StepsTodaySection extends StatelessWidget {
                     if (todaySteps != null)
                       Text(
                         '${formatCommaInt(todaySteps)} ${todaySteps == 1 ? 'step' : 'steps'}',
-                        style: AppTypography.headlineMedium.copyWith(
-                          color: AppColors.onSurface,
-                          fontWeight: FontWeight.bold,
+                        style: OrangeTypography.screenTitle.copyWith(
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       )
                     else
                       Text(
                         'No steps typed in for today.',
-                        style: AppTypography.bodyLarge,
+                        style: OrangeTypography.body,
                       ),
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(48, 48),
-                        foregroundColor: AppColors.tertiary,
-                        side: const BorderSide(color: AppColors.outline),
+                        foregroundColor: OrangeColors.text,
+                        side: const BorderSide(color: OrangeColors.outline),
                       ),
                       onPressed: () => onOpenSheet(todaySteps),
                       child: Text(todaySteps != null ? 'Change' : 'Add steps'),
@@ -268,10 +254,12 @@ class _StepsTodaySection extends StatelessWidget {
 
 class _LastSevenDaysSection extends StatefulWidget {
   final CardioState state;
+  final bool? cardioAddsToBudget;
   final void Function(CardioDaySummary day) onTapDaySteps;
 
   const _LastSevenDaysSection({
     required this.state,
+    required this.cardioAddsToBudget,
     required this.onTapDaySteps,
   });
 
@@ -322,6 +310,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
         ? formatWeekCaloriesCopy(
             caloriesTotal: summary.caloriesBurnedTotal,
             sessionCount: summary.caloriesSessionCount,
+            cardioAddsToBudget: widget.cardioAddsToBudget,
           )
         : null;
 
@@ -330,12 +319,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Last 7 days',
-            style: AppTypography.titleMedium.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
+          Text('Last 7 days', style: OrangeTypography.cardTitle),
           const SizedBox(height: 14),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -373,7 +357,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
             },
           ),
           const SizedBox(height: 14),
-          const Divider(height: 1, color: AppColors.outlineVariant),
+          const Divider(height: 1, color: OrangeColors.divider),
           const SizedBox(height: 12),
           if (hasSessions)
             Text(
@@ -381,10 +365,7 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
                 summary.totalMinutes,
                 summary.totalSessions,
               ),
-              style: AppTypography.bodyLarge.copyWith(
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: OrangeTypography.rowValue,
             ),
           if (hasSteps) ...[
             if (hasSessions) const SizedBox(height: 4),
@@ -393,15 +374,14 @@ class _LastSevenDaysSectionState extends State<_LastSevenDaysSection> {
                 summary.totalSteps,
                 summary.stepsDaysEntered,
               ),
-              style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.onSurface,
+              style: OrangeTypography.body.copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
           if (caloriesCopy != null) ...[
             const SizedBox(height: 8),
-            Text(caloriesCopy, style: AppTypography.bodySmall),
+            Text(caloriesCopy, style: OrangeTypography.cardSubtitle),
           ],
         ],
       ),
@@ -450,27 +430,25 @@ class _WeekDayDisplay {
           : 'Not typed in',
       dayStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodyMedium.copyWith(
-          color: isToday ? AppColors.tertiary : AppColors.onSurface,
+        OrangeTypography.bodyMuted.copyWith(
+          color: isToday ? OrangeColors.accent : OrangeColors.text,
           fontWeight: isToday ? FontWeight.bold : FontWeight.w600,
         ),
       ),
       minutesStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodySmall.copyWith(
+        OrangeTypography.chartAxis.copyWith(
           color: day.cardioMinutes > 0
-              ? AppColors.onSurface
-              : AppColors.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
+              ? OrangeColors.text
+              : OrangeColors.textSecondary,
         ),
       ),
       stepsStyle: _resolveWeekTextStyle(
         context,
-        AppTypography.bodySmall.copyWith(
+        OrangeTypography.chartAxis.copyWith(
           color: day.steps != null
-              ? AppColors.tertiary
-              : AppColors.onSurfaceVariant,
-          fontFeatures: const [FontFeature.tabularFigures()],
+              ? OrangeColors.text
+              : OrangeColors.textSecondary,
         ),
       ),
     );
@@ -656,8 +634,8 @@ class _WeekDayRow extends StatelessWidget {
       child: LinearProgressIndicator(
         value: share,
         minHeight: 8,
-        backgroundColor: AppColors.surfaceContainerLow,
-        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.tertiary),
+        backgroundColor: OrangeColors.background,
+        valueColor: const AlwaysStoppedAnimation<Color>(OrangeColors.accent),
       ),
     );
     final barSlot = day.cardioMinutes > 0 ? barWidget : const SizedBox.shrink();
@@ -763,13 +741,11 @@ class _WeekDayRow extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: display.isToday
-            ? AppColors.surfaceContainerHighest
-            : AppColors.surfaceContainerHigh,
+        color: display.isToday ? OrangeColors.raised : OrangeColors.card,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: display.isToday
-              ? BorderSide(color: AppColors.tertiary.withValues(alpha: 0.7))
+              ? const BorderSide(color: OrangeColors.accent, width: 1.5)
               : BorderSide.none,
         ),
         child: InkWell(
@@ -808,18 +784,13 @@ class _RecentSessionsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Recent sessions',
-          style: AppTypography.titleMedium.copyWith(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        Text('Recent sessions', style: OrangeTypography.cardTitle),
         const SizedBox(height: 12),
         if (state.sessionsLoading && sessionsList == null)
           const KineticCard(
             padding: EdgeInsets.all(20),
             child: Center(
-              child: CircularProgressIndicator(color: AppColors.tertiary),
+              child: CircularProgressIndicator(color: OrangeColors.accent),
             ),
           )
         else if (state.sessionsLoadError != null && sessionsList == null)
@@ -845,7 +816,7 @@ class _RecentSessionsSection extends StatelessWidget {
                   padding: const EdgeInsets.all(20),
                   child: Text(
                     'No sessions in the last 30 days. Log your first one.',
-                    style: AppTypography.bodyLarge,
+                    style: OrangeTypography.body,
                   ),
                 );
               }
@@ -905,15 +876,14 @@ class _SessionRowCard extends StatelessWidget {
                 children: [
                   Text(
                     '$typeLabel, ${session.durationMinutes} min',
-                    style: AppTypography.bodyLarge.copyWith(
-                      fontWeight: FontWeight.w600,
+                    style: OrangeTypography.rowTitle.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     details.join(' · '),
-                    style: AppTypography.bodyMedium.copyWith(
+                    style: OrangeTypography.rowSubtitle.copyWith(
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -923,171 +893,11 @@ class _SessionRowCard extends StatelessWidget {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               tooltip: 'Delete $typeLabel session',
-              color: AppColors.onSurfaceVariant,
+              color: OrangeColors.textSecondary,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: onDelete,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StepsSheet extends ConsumerStatefulWidget {
-  final DateTime day;
-  final DateTime today;
-  final int? initialSteps;
-
-  const _StepsSheet({
-    required this.day,
-    required this.today,
-    this.initialSteps,
-  });
-
-  @override
-  ConsumerState<_StepsSheet> createState() => _StepsSheetState();
-}
-
-class _StepsSheetState extends ConsumerState<_StepsSheet> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.initialSteps?.toString() ?? '',
-  );
-  final _focusNode = FocusNode();
-  bool _submitted = false;
-  bool _touched = false;
-  bool _isSaving = false;
-  String? _saveError;
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  Future<void> _handleSave() async {
-    if (_isSaving) return;
-    setState(() {
-      _submitted = true;
-      _saveError = null;
-    });
-    final error = validateSteps(_controller.text);
-    if (error != null) {
-      _focusNode.requestFocus();
-      return;
-    }
-    final count = parseStepsInput(_controller.text);
-    if (count == null ||
-        count < CardioLimits.stepsMin ||
-        count > CardioLimits.stepsMax) {
-      _focusNode.requestFocus();
-      return;
-    }
-    // Capture controller before async boundary.
-    final controller = ref.read(cardioControllerProvider.notifier);
-
-    setState(() => _isSaving = true);
-    try {
-      await controller.saveSteps(stepCount: count, day: widget.day);
-      if (!mounted) return;
-      final route = ModalRoute.of(context);
-      if (route != null && route.isCurrent) {
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saveError = userMessageFor(e));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final stepsTitle = formatStepsForDayLabel(widget.day, widget.today);
-    final fieldError = (_touched || _submitted)
-        ? validateSteps(_controller.text)
-        : null;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-
-    return PopScope(
-      canPop: !_isSaving,
-      child: SafeArea(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: viewInsets.bottom),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.85,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          stepsTitle,
-                          style: AppTypography.titleLarge.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          "Type the number from your phone or watch. CutRoute doesn't read it for you.",
-                          style: AppTypography.bodyMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        KineticInput(
-                          label: 'Steps',
-                          hintText: '0 to 100,000',
-                          controller: _controller,
-                          focusNode: _focusNode,
-                          keyboardType: TextInputType.number,
-                          textInputAction: TextInputAction.done,
-                          errorText: fieldError,
-                          onFocusChange: (focused) {
-                            if (!focused) {
-                              setState(() => _touched = true);
-                            }
-                          },
-                          onChanged: (_) => setState(() {}),
-                          onSubmitted: (_) => _handleSave(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_saveError != null) ...[
-                        ErrorBanner(_saveError!, onRetry: _handleSave),
-                        const SizedBox(height: 12),
-                      ],
-                      KineticButton(
-                        text: 'Save',
-                        variant: KineticButtonVariant.cardio,
-                        isLoading: _isSaving,
-                        onPressed: _handleSave,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );

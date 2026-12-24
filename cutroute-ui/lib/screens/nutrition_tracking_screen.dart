@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_bottom_nav.dart';
@@ -14,6 +13,7 @@ import '../core/widgets/kinetic_card.dart';
 import '../features/nutrition/nutrition_logic.dart';
 import '../features/nutrition/nutrition_models.dart';
 import '../features/nutrition/nutrition_providers.dart';
+import '../features/workouts/workout_orange_widgets.dart';
 
 class NutritionTrackingScreen extends ConsumerStatefulWidget {
   const NutritionTrackingScreen({super.key});
@@ -151,7 +151,6 @@ class _NutritionTrackingScreenState
     final choice = await showMenu<String>(
       context: buttonContext,
       position: position,
-      color: AppColors.surfaceContainerHigh,
       items: const [
         PopupMenuItem(value: 'edit', height: 48, child: Text('Edit')),
         PopupMenuItem(value: 'repeat', height: 48, child: Text('Add again')),
@@ -177,18 +176,9 @@ class _NutritionTrackingScreenState
     final isToday = !selectedDay.isBefore(today);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          'Nutrition',
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.secondary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text('Nutrition', style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: Column(
@@ -207,7 +197,8 @@ class _NutritionTrackingScreenState
             ),
             Expanded(
               child: RefreshIndicator(
-                color: AppColors.secondary,
+                color: OrangeColors.accent,
+                backgroundColor: OrangeColors.card,
                 onRefresh: () =>
                     ref.read(nutritionDayControllerProvider.notifier).refresh(),
                 child: _buildScrollableBody(dayState, selectedDay, isToday),
@@ -217,7 +208,6 @@ class _NutritionTrackingScreenState
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
               child: KineticButton(
                 text: 'Add meal',
-                variant: KineticButtonVariant.nutrition,
                 onPressed: () => _openAdd(selectedDay),
               ),
             ),
@@ -234,12 +224,12 @@ class _NutritionTrackingScreenState
     bool isToday,
   ) {
     if (dayState.isLoading && !dayState.hasData) {
-      return SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: const SizedBox(
+      return const SingleChildScrollView(
+        physics: AlwaysScrollableScrollPhysics(),
+        child: SizedBox(
           height: 240,
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.secondary),
+            child: CircularProgressIndicator(color: OrangeColors.accent),
           ),
         ),
       );
@@ -288,19 +278,14 @@ class _NutritionTrackingScreenState
                 isToday
                     ? 'Nothing logged yet today. Add your first meal.'
                     : 'Nothing logged on this day.',
-                style: AppTypography.bodyLarge,
+                style: OrangeTypography.body,
               ),
             )
           else
             for (final group in groups) ...[
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: Text(
-                  group.heading,
-                  style: AppTypography.titleMedium.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                child: Text(group.heading, style: OrangeTypography.cardTitle),
               ),
               for (final meal in group.meals)
                 _MealRowCard(
@@ -334,13 +319,15 @@ class _DayNavigator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: AppColors.surfaceContainerLow,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.chevron_left),
+            icon: const Icon(
+              Icons.chevron_left,
+              color: OrangeColors.textSecondary,
+            ),
             tooltip: 'Previous day',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: onPrevious,
@@ -368,16 +355,14 @@ class _DayNavigator extends StatelessWidget {
                           child: Text(
                             label,
                             textAlign: TextAlign.center,
-                            style: AppTypography.titleMedium.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: OrangeTypography.cardTitle,
                           ),
                         ),
                         const SizedBox(width: 6),
                         const Icon(
                           Icons.calendar_today_outlined,
                           size: 16,
-                          color: AppColors.secondary,
+                          color: OrangeColors.accent,
                         ),
                       ],
                     ),
@@ -388,6 +373,7 @@ class _DayNavigator extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.chevron_right),
+            color: OrangeColors.textSecondary,
             tooltip: 'Next day',
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: canGoNext ? onNext : null,
@@ -407,22 +393,24 @@ class _TotalsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final targets = summary.targets;
     final consumed = summary.consumed;
-    final calorieTarget = targets?.dailyCalorieTarget;
+    final budget = computeDailyCalorieBudget(summary);
 
     final String mainLine;
     final String? subLine;
-    if (calorieTarget != null) {
-      final eaten = consumed.calories;
-      if (eaten > calorieTarget) {
-        mainLine = '${formatCommaInt(eaten - calorieTarget)} kcal over';
+    final String? cardioLine;
+    if (budget != null) {
+      if (budget.isOver) {
+        mainLine = '${formatCommaInt(budget.diff)} kcal over';
       } else {
-        mainLine = '${formatCommaInt(calorieTarget - eaten)} kcal left';
+        mainLine = '${formatCommaInt(budget.diff)} kcal left';
       }
       subLine =
-          '${formatCommaInt(eaten)} of ${formatCommaInt(calorieTarget)} kcal eaten';
+          '${formatCommaInt(budget.eaten)} of ${formatCommaInt(budget.budget)} kcal eaten';
+      cardioLine = budget.cardioNote;
     } else {
       mainLine = '${formatCommaInt(consumed.calories)} kcal eaten';
       subLine = null;
+      cardioLine = null;
     }
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
@@ -433,42 +421,44 @@ class _TotalsSection extends StatelessWidget {
         label: 'Protein',
         eatenG: consumed.proteinG,
         targetG: targets?.dailyProteinTargetG,
-        accent: AppColors.secondary,
       ),
       _MacroTile(
         label: 'Carbs',
         eatenG: consumed.carbsG,
         targetG: targets?.dailyCarbsTargetG,
-        accent: AppColors.primary,
       ),
       _MacroTile(
         label: 'Fat',
         eatenG: consumed.fatG,
         targetG: targets?.dailyFatTargetG,
-        accent: AppColors.tertiary,
       ),
     ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        KineticCard(
+        Container(
+          width: double.infinity,
           padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: OrangeColors.accent,
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: MergeSemantics(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  mainLine,
-                  style: AppTypography.headlineMedium.copyWith(
-                    color: AppColors.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                OrangeHeroNumber(
+                  text: mainLine,
+                  style: OrangeTypography.heroNumber,
                 ),
                 if (subLine != null) ...[
+                  const SizedBox(height: 6),
+                  Text(subLine, style: OrangeTypography.heroBody),
+                ],
+                if (cardioLine != null) ...[
                   const SizedBox(height: 4),
-                  Text(subLine, style: AppTypography.bodyMedium),
+                  Text(cardioLine, style: OrangeTypography.heroStatLabel),
                 ],
               ],
             ),
@@ -497,6 +487,18 @@ class _TotalsSection extends StatelessWidget {
               ],
             ),
           ),
+        if (formatFiberSummaryLine(consumed) case final fiberLine?) ...[
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              fiberLine,
+              style: OrangeTypography.bodyMuted.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -506,13 +508,11 @@ class _MacroTile extends StatelessWidget {
   final String label;
   final double eatenG;
   final int? targetG;
-  final Color accent;
 
   const _MacroTile({
     required this.label,
     required this.eatenG,
     required this.targetG,
-    required this.accent,
   });
 
   @override
@@ -523,30 +523,27 @@ class _MacroTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: AppTypography.labelSmall.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
+            Text(label, style: OrangeTypography.cardSubtitle),
             const SizedBox(height: 4),
             Text(
               '${formatMacroGrams(eatenG)} g',
-              style: AppTypography.metricSmall,
+              style: OrangeTypography.rowValue.copyWith(fontSize: 18),
             ),
             if (targetG != null) ...[
               const SizedBox(height: 2),
               Text(
                 'of ${formatCommaInt(targetG!)} g',
-                style: AppTypography.bodySmall,
+                style: OrangeTypography.cardSubtitle,
               ),
               const SizedBox(height: 8),
               LinearProgressIndicator(
                 value: macroProgressShare(eatenG, targetG!),
                 minHeight: 5,
                 borderRadius: BorderRadius.circular(3),
-                backgroundColor: accent.withValues(alpha: 0.15),
-                valueColor: AlwaysStoppedAnimation<Color>(accent),
+                backgroundColor: OrangeColors.raised,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  OrangeColors.accent,
+                ),
               ),
             ],
           ],
@@ -589,12 +586,7 @@ class _MealRowCard extends StatelessWidget {
                   runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      meal.name,
-                      style: AppTypography.bodyLarge.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                    Text(meal.name, style: OrangeTypography.rowTitle),
                     if (isEstimate)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -602,37 +594,34 @@ class _MealRowCard extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.secondaryContainer,
+                          color: OrangeColors.raised,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
                           'Estimate',
-                          style: AppTypography.labelSmall.copyWith(
-                            color: AppColors.secondary,
-                          ),
+                          style: OrangeTypography.badge.copyWith(fontSize: 12),
                         ),
                       ),
                   ],
                 ),
                 if (macros.isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(macros, style: AppTypography.bodySmall),
+                  Text(macros, style: OrangeTypography.rowSubtitle),
                 ],
                 const SizedBox(height: 4),
                 Text(
                   '${formatCommaInt(meal.calories)} kcal',
-                  style: AppTypography.bodyMedium.copyWith(
-                    color: AppColors.secondary,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: OrangeTypography.rowValue,
                 ),
               ],
             ),
           ),
           Builder(
             builder: (buttonContext) => IconButton(
-              icon: const Icon(Icons.more_vert),
+              icon: const Icon(
+                Icons.more_vert,
+                color: OrangeColors.textSecondary,
+              ),
               tooltip: 'Meal actions for ${meal.name}',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => onMenuTap(buttonContext),

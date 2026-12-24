@@ -4,11 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/features/profile/onboarding_widgets.dart';
-import 'package:cutroute/features/profile/profile_models.dart';
 import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/screens/app_purpose_screen.dart';
-import 'package:cutroute/screens/dashboard_screen.dart';
 import 'package:cutroute/screens/goal_details_screen.dart';
 import 'package:cutroute/screens/onboarding_screen.dart';
 import '../test_utils/fake_profile_repository.dart';
@@ -152,69 +150,6 @@ void main() {
         ),
         findsOneWidget,
       );
-    });
-  });
-
-  group('Dashboard (360x640)', () {
-    for (final scale in scales) {
-      testWidgets('with numbers and workouts holds at ${scale}x', (
-        tester,
-      ) async {
-        profileRepo.profile = const Profile(
-          weightKg: 82.0,
-          targetWeightKg: 75.0,
-        );
-        final now = DateTime.now();
-        when(
-          () => workoutRepo.calendar(any()),
-        ).thenAnswer((_) async => [DateTime(now.year, now.month, 1)]);
-        await pumpAtScale(
-          tester,
-          const DashboardScreen(),
-          textScale: scale,
-          overrides: overrides(),
-        );
-        await tester.pumpAndSettle();
-
-        expectNoOverflow(tester);
-        expect(find.text('82.0 kg'), findsOneWidget);
-        expectMinTapTarget(tester, tapAreaOf('Go to Workouts'), 56);
-      });
-
-      testWidgets('empty profile, no workouts holds at ${scale}x', (
-        tester,
-      ) async {
-        await pumpAtScale(
-          tester,
-          const DashboardScreen(),
-          textScale: scale,
-          overrides: overrides(),
-        );
-        await tester.pumpAndSettle();
-
-        expectNoOverflow(tester);
-        expectMinTapTarget(tester, tapAreaOf('Add details'));
-        expectMinTapTarget(tester, tapAreaOf('Go to Workouts'), 56);
-      });
-    }
-
-    testWidgets('both load errors at 2.0x hold, with 48 dp Try again', (
-      tester,
-    ) async {
-      profileRepo.getError = const ApiException.offline();
-      when(
-        () => workoutRepo.calendar(any()),
-      ).thenAnswer((_) async => throw const ApiException.offline());
-      await pumpAtScale(
-        tester,
-        const DashboardScreen(),
-        textScale: 2.0,
-        overrides: overrides(),
-      );
-      await tester.pumpAndSettle();
-
-      expectNoOverflow(tester);
-      expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Try again'));
     });
   });
 }

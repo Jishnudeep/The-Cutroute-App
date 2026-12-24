@@ -8,15 +8,22 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
+import 'package:cutroute/features/workouts/workout_detail_providers.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
+import 'package:cutroute/features/workouts/workout_start_flow.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
+import '../test_utils/layout_harness.dart';
 
 class MockRoutineRepository extends Mock implements RoutineRepository {}
 
@@ -87,6 +94,18 @@ void main() {
     late MockRoutineRepository mockRoutineRepo;
     late MockWorkoutRepository mockWorkoutRepo;
 
+    setUpAll(() {
+      registerFallbackValue(
+        const LoggedSet(
+          clientId: 'fallback',
+          exerciseId: 'fallback',
+          setNumber: 1,
+          reps: 1,
+          weightKg: 0,
+        ),
+      );
+    });
+
     setUp(() {
       mockRoutineRepo = MockRoutineRepository();
       mockWorkoutRepo = MockWorkoutRepository();
@@ -95,7 +114,7 @@ void main() {
 
     late GoRouter router;
 
-    Widget buildApp({String initialLocation = '/workouts'}) {
+    Widget buildApp({String initialLocation = '/workouts', DateTime? now}) {
       router = GoRouter(
         initialLocation: initialLocation,
         routes: [
@@ -120,6 +139,9 @@ void main() {
         overrides: [
           routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+          if (now != null) workoutsClockProvider.overrideWithValue(() => now),
         ],
         child: MaterialApp.router(routerConfig: router),
       );
@@ -249,7 +271,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         expect(find.textContaining('4 sets logged'), findsOneWidget);
       },
@@ -425,8 +447,8 @@ void main() {
 
         final textWidget = tester.widget<Text>(errorFinder);
         expect(
-          textWidget.style?.color == AppColors.error ||
-              textWidget.style?.color == AppColors.onSurface,
+          textWidget.style?.color == OrangeColors.error ||
+              textWidget.style?.color == OrangeColors.text,
           isTrue,
         );
 
@@ -751,7 +773,7 @@ void main() {
     );
 
     testWidgets(
-      'one previous() failure does not abort start, shows "No previous logs", and active/start happen once',
+      'one previous() failure does not abort start, shows "None" for previous sets, and active/start happen once',
       (tester) async {
         when(
           () => mockRoutineRepo.list(),
@@ -782,7 +804,7 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Bench Press'), findsOneWidget);
-        expect(find.text('No previous logs'), findsOneWidget);
+        expect(find.text('None'), findsWidgets);
         expect(
           find.widgetWithText(ElevatedButton, 'Log set 1'),
           findsOneWidget,
@@ -1084,7 +1106,7 @@ void main() {
         await tester.tap(find.text('Start workout'));
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Finish workout'));
@@ -1097,6 +1119,129 @@ void main() {
 
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
         expect(find.byType(ActiveWorkoutScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'finishing a workout marks today on the Workouts calendar after leaving feedback',
+      (tester) async {
+        final today = DateTime(2026, 12, 15, 18, 0);
+        const localDate = '2026-12-15';
+        final session = WorkoutSession(
+          id: 'sess-cal',
+          routineId: 'r-push',
+          startTime: today.subtract(const Duration(minutes: 5)),
+          status: 'in_progress',
+          localDate: localDate,
+          sets: const [],
+        );
+        final finishResult = FinishResult(
+          session: session,
+          setsLogged: 1,
+          durationMinutes: 5,
+          muscleGroups: const [MuscleGroup.chest],
+        );
+        var finished = false;
+        when(() => mockWorkoutRepo.calendar(any())).thenAnswer(
+          (_) async =>
+              finished ? [DateTime(today.year, today.month, today.day)] : [],
+        );
+        when(
+          () => mockRoutineRepo.list(),
+        ).thenAnswer((_) async => [pushRoutine]);
+        when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.start(
+            clientId: any(named: 'clientId'),
+            routineId: 'r-push',
+          ),
+        ).thenAnswer((_) async => session);
+        when(
+          () => mockWorkoutRepo.previous(any()),
+        ).thenAnswer((_) async => null);
+        when(
+          () => mockWorkoutRepo.logSet(any(), any()),
+        ).thenAnswer((inv) async => inv.positionalArguments[1] as LoggedSet);
+        when(() => mockWorkoutRepo.finish('sess-cal')).thenAnswer((_) async {
+          finished = true;
+          return finishResult;
+        });
+
+        await tester.pumpWidget(buildApp(now: today));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.bySemanticsLabel(RegExp('${today.day} .*, workout done')),
+          findsNothing,
+        );
+
+        await tapRoutineCard(tester, 'Push Day');
+        await tester.tap(find.text('Start workout'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Log set 1'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Finish workout'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutFeedbackScreen), findsOneWidget);
+        await tester.ensureVisible(find.text('Skip feedback'));
+        await tester.tap(find.text('Skip feedback'));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(
+          find.bySemanticsLabel(RegExp('${today.day} .*, workout done')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'conflict dialog wrapped Discard and start new label keeps >= 8 dp vertical room at 360x640 and 2x',
+      (tester) async {
+        await loadSdkFonts();
+        final session = makeSession(id: 'sess-other', routineId: 'r-pull');
+        await pumpAtScale(
+          tester,
+          Consumer(
+            builder: (context, ref, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => showUnfinishedWorkoutDialog(
+                  context,
+                  ref,
+                  pushRoutine,
+                  session,
+                  onPushActiveWorkout: () {},
+                  onDiscardedAndStarted: () {},
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+
+        final btn = find.widgetWithText(TextButton, 'Discard and start new');
+        final label = find.descendant(
+          of: btn,
+          matching: find.text('Discard and start new'),
+        );
+        final btnRect = tester.getRect(btn);
+        final labelRect = tester.getRect(label);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
       },
     );
   });

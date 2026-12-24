@@ -334,3 +334,53 @@ async def test_profile_plan_endpoints_require_auth_401():
             assert r_plan.status_code == 401
     finally:
         app.dependency_overrides.update(saved_overrides)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bad_goal", [0, -1, -5000, 100001])
+async def test_put_profile_step_goal_invalid_rejected_422(client, fake_db, bad_goal):
+    fake_db.table("profiles").insert({
+        "id": "user-a",
+        "email": "a@example.com",
+        "onboarding_completed": True,
+    })
+    res = await client.put("/api/profiles/me", json={"step_goal": bad_goal})
+    assert res.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_put_profile_step_goal_and_weight_leave_targets_unchanged(client, fake_db):
+    fake_db.table("profiles").insert({
+        "id": "user-a",
+        "email": "a@example.com",
+        "weight_kg": 80.0,
+        "step_goal": 8000,
+        "maintenance_calories": 2500,
+        "daily_calorie_target": 2000,
+        "daily_protein_target_g": 160,
+        "daily_carbs_target_g": 200,
+        "daily_fat_target_g": 62,
+        "onboarding_completed": True,
+    })
+
+    for valid_goal in (1, 100000, None):
+        res = await client.put("/api/profiles/me", json={"step_goal": valid_goal})
+        assert res.status_code == 200
+        body = res.json()
+        assert body["step_goal"] == valid_goal
+        assert body["maintenance_calories"] == 2500
+        assert body["daily_calorie_target"] == 2000
+        assert body["daily_protein_target_g"] == 160
+        assert body["daily_carbs_target_g"] == 200
+        assert body["daily_fat_target_g"] == 62
+
+    res_w = await client.put("/api/profiles/me", json={"weight_kg": 79.2})
+    assert res_w.status_code == 200
+    body_w = res_w.json()
+    assert body_w["weight_kg"] == 79.2
+    assert body_w["step_goal"] is None
+    assert body_w["maintenance_calories"] == 2500
+    assert body_w["daily_calorie_target"] == 2000
+    assert body_w["daily_protein_target_g"] == 160
+    assert body_w["daily_carbs_target_g"] == 200
+    assert body_w["daily_fat_target_g"] == 62

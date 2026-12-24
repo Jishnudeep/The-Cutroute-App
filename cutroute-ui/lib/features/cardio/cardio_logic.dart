@@ -223,9 +223,15 @@ String formatWeekStepsSummary(int totalSteps, int daysEntered) {
 String? formatWeekCaloriesCopy({
   required int caloriesTotal,
   required int sessionCount,
+  bool? cardioAddsToBudget,
 }) {
   if (sessionCount <= 0) return null;
-  return 'Calories burned: ${formatCommaInt(caloriesTotal)} kcal '
-      '(from the ${pluralize(sessionCount, 'session')} where you entered them). '
-      "This doesn't change your food allowance.";
+  final firstSentence =
+      'Calories burned: ${formatCommaInt(caloriesTotal)} kcal '
+      '(from the ${pluralize(sessionCount, 'session')} where you entered them).';
+  if (cardioAddsToBudget == null) return firstSentence;
+  final secondSentence = cardioAddsToBudget
+      ? "They raise that day's calorie budget."
+      : "This doesn't change your food allowance.";
+  return '$firstSentence $secondSentence';
 }

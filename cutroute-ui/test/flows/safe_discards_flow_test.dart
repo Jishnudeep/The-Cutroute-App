@@ -10,7 +10,11 @@ import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/core/widgets/kinetic_card.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -90,6 +94,9 @@ void main() {
           overrides: [
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
             routineRepositoryProvider.overrideWithValue(routineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
           child: MaterialApp(
             home: const WorkoutsRoutinesScreen(),
@@ -197,7 +204,10 @@ void main() {
         ),
       ).thenAnswer((_) async => _session('s1', sets: 0));
       final container = ProviderContainer(
-        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+        ],
       );
       addTearDown(container.dispose);
       await container
@@ -237,7 +247,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('FINISH'));
+      await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();
       return container;
     }
@@ -436,6 +446,9 @@ void main() {
           overrides: [
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
             routineRepositoryProvider.overrideWithValue(routineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
           child: const MaterialApp(home: WorkoutsRoutinesScreen()),
         ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
@@ -13,7 +14,8 @@ import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/workout_repository.dart';
 import 'package:cutroute/main.dart';
-import 'package:cutroute/screens/workouts_routines_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
+import '../test_utils/fake_backend.dart';
 import '../test_utils/fake_profile_repository.dart';
 
 class _FakeAuthRepository implements AuthRepository {
@@ -66,10 +68,22 @@ void main() {
           profileRepositoryProvider.overrideWithValue(profileRepo),
           routineRepositoryProvider.overrideWithValue(routineRepo),
           workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          tokenStoreProvider.overrideWithValue(
+            InMemoryTokenStore(
+              const Tokens(access: 'tok-new', refresh: 'ref-new'),
+            ),
+          ),
+          timezoneProvider.overrideWithValue(() async => 'UTC'),
         ],
         child: const CutRouteApp(),
       ),
     );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(CutRouteApp)),
+    );
+    container.read(apiClientProvider).dio.httpClientAdapter = FakeBackend([
+      FakeUser(email: 'new@example.com', accessToken: 'tok-new'),
+    ]);
     await tester.pumpAndSettle();
   }
 
@@ -85,11 +99,11 @@ void main() {
   /// Welcome -> Sign up -> submit, ending on onboarding step 1.
   Future<void> signUpToStepOne(WidgetTester tester) async {
     await pumpApp(tester);
-    await tapText(tester, 'Get Started');
+    await tapText(tester, 'Get started');
     await tester.enterText(find.byType(TextField).at(0), 'new@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'password123');
     await tester.enterText(find.byType(TextField).at(2), 'password123');
-    await tapText(tester, 'Sign Up');
+    await tapText(tester, 'Sign up');
     expect(find.text('Step 1 of 3'), findsOneWidget);
   }
 
@@ -160,7 +174,7 @@ void main() {
         ]);
         expect(find.text('Your daily targets'), findsOneWidget);
         await tapText(tester, 'Not now');
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
@@ -174,7 +188,7 @@ void main() {
         expect(profileRepo.updates, [
           {'goal': null, 'onboarding_completed': true},
         ]);
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+        expect(find.byType(TodayScreen), findsOneWidget);
       },
     );
 
@@ -196,7 +210,7 @@ void main() {
           expect(profileRepo.updates, [
             {'onboarding_completed': true},
           ]);
-          expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+          expect(find.byType(TodayScreen), findsOneWidget);
         },
       );
     }
@@ -335,7 +349,7 @@ void main() {
 
       await tapText(tester, 'Skip for now');
 
-      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.byType(TodayScreen), findsOneWidget);
     });
 
     testWidgets('a failed Tracking only save shows the banner and stays put', (
@@ -348,7 +362,7 @@ void main() {
 
       expect(find.byType(ErrorBanner), findsOneWidget);
       expect(find.text('Step 2 of 3'), findsOneWidget);
-      expect(find.byType(WorkoutsRoutinesScreen), findsNothing);
+      expect(find.byType(TodayScreen), findsNothing);
     });
 
     testWidgets('a failed Finish keeps the choices and the typed weight', (
@@ -365,7 +379,7 @@ void main() {
       expect(find.byType(ErrorBanner), findsOneWidget);
       expect(find.text('68'), findsOneWidget);
       expect(find.text('Step 3 of 3'), findsOneWidget);
-      expect(find.byType(WorkoutsRoutinesScreen), findsNothing);
+      expect(find.byType(TodayScreen), findsNothing);
     });
 
     testWidgets(
@@ -400,14 +414,14 @@ void main() {
     'signing in (a returning user) goes to Workouts and never shows onboarding',
     (tester) async {
       await pumpApp(tester);
-      await tapText(tester, 'Sign In');
+      await tapText(tester, 'Sign in');
       await tester.enterText(find.byType(TextField).at(0), 'me@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
       // The sign-in button and the footer link share the "Sign In" label.
-      await tester.tap(find.text('Sign In').first);
+      await tester.tap(find.text('Sign in').first);
       await tester.pumpAndSettle();
 
-      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.byType(TodayScreen), findsOneWidget);
       expect(find.textContaining('Step 1 of'), findsNothing);
       expect(profileRepo.updates, isEmpty);
     },

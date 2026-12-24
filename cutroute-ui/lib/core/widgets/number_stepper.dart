@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
-import '../theme/typography.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../theme/orange_theme.dart';
 import '../utils/number_parsing.dart';
 
 class NumberStepper extends StatelessWidget {
@@ -19,6 +19,17 @@ class NumberStepper extends StatelessWidget {
   /// "kg". Defaults to [unit].
   final String? spokenUnit;
 
+  /// When true, renders the dark-on-orange panel style used by the active
+  /// workout logging screen. Defaults to false for standard card steppers.
+  final bool onOrangePanel;
+
+  /// Tighter vertical padding for short screens while keeping >= 48 dp targets.
+  final bool compact;
+
+  /// When true, renders the standard stepper layout using orange-look dark
+  /// warm tokens (e.g. inside sheets opened from Progress).
+  final bool orangeCard;
+
   const NumberStepper({
     super.key,
     required this.label,
@@ -32,12 +43,24 @@ class NumberStepper extends StatelessWidget {
     this.plusKey,
     this.semanticsLabel,
     this.spokenUnit,
+    this.onOrangePanel = false,
+    this.compact = false,
+    this.orangeCard = false,
   });
 
   bool get _isDecimal => value is double || step is double;
 
   String _format(num v) {
     if (_isDecimal) {
+      if (onOrangePanel) {
+        final d = v.toDouble();
+        if (d == d.roundToDouble()) return d.round().toString();
+        var text = d.toStringAsFixed(2);
+        while (text.endsWith('0')) {
+          text = text.substring(0, text.length - 1);
+        }
+        return text;
+      }
       return v.toStringAsFixed(1);
     }
     return v.toString();
@@ -51,7 +74,7 @@ class NumberStepper extends StatelessWidget {
   }
 
   void _showEditDialog(BuildContext context) {
-    showDialog<void>(
+    showOrangeDialog<void>(
       context: context,
       builder: (ctx) => _EditNumberDialog(
         label: label,
@@ -92,93 +115,364 @@ class NumberStepper extends StatelessWidget {
           : null,
       onTap: () => _showEditDialog(context),
       excludeSemantics: true,
-      child: Column(
+      child: onOrangePanel
+          ? _buildOrangePanel(context, canDecrease, canIncrease)
+          : _buildStandard(context),
+    );
+  }
+
+  double _measureWidth({
+    required String text,
+    required TextStyle style,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required Locale? locale,
+  }) {
+    if (text.isEmpty) return 0;
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: textDirection,
+      textScaler: textScaler,
+      locale: locale,
+      maxLines: 1,
+    )..layout();
+    try {
+      return tp.width;
+    } finally {
+      tp.dispose();
+    }
+  }
+
+  double _fitNumberFontSize({
+    required String text,
+    required TextStyle style,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required Locale? locale,
+    required double maxWidth,
+    double minFontSize = 12.0,
+  }) {
+    final baseSize = style.fontSize ?? 46.0;
+    final baseLetterSpacing = style.letterSpacing;
+    if (maxWidth <= 0 || !maxWidth.isFinite || text.isEmpty) return baseSize;
+
+    TextStyle atSize(double size) {
+      final scaledSpacing = baseLetterSpacing == null || baseSize == 0
+          ? baseLetterSpacing
+          : baseLetterSpacing * (size / baseSize);
+      return style.copyWith(fontSize: size, letterSpacing: scaledSpacing);
+    }
+
+    bool fits(double size) {
+      final width = _measureWidth(
+        text: text,
+        style: atSize(size),
+        textScaler: textScaler,
+        textDirection: textDirection,
+        locale: locale,
+      );
+      return width <= maxWidth;
+    }
+
+    if (fits(baseSize)) return baseSize;
+    if (baseSize <= minFontSize || !fits(minFontSize)) return minFontSize;
+
+    var lo = minFontSize;
+    var hi = baseSize;
+    while (hi - lo > 0.25) {
+      final mid = (lo + hi) / 2;
+      if (fits(mid)) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  Widget _buildOrangePanel(
+    BuildContext context,
+    bool canDecrease,
+    bool canIncrease,
+  ) {
+    final buttonHeight = compact ? 48.0 : 56.0;
+    final verticalPad = compact ? 2.0 : 8.0;
+    final numberFontSize = compact ? 32.0 : 46.0;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final boldText = MediaQuery.boldTextOf(context);
+
+    final rawNumberStyle = GoogleFonts.bricolageGrotesque(
+      fontSize: numberFontSize,
+      fontWeight: FontWeight.w800,
+      height: 1.0,
+      letterSpacing: -0.92,
+      color: OrangeColors.onAccent,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final rawUnitStyle = GoogleFonts.inter(
+      fontSize: 16,
+      fontWeight: FontWeight.w500,
+      color: OrangeColors.onAccent,
+    );
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    final effectiveNumberStyle = defaultStyle.merge(rawNumberStyle);
+    final effectiveUnitStyle = defaultStyle.merge(rawUnitStyle);
+    final measuredNumberStyle = boldText
+        ? effectiveNumberStyle.copyWith(fontWeight: FontWeight.bold)
+        : effectiveNumberStyle;
+    final measuredUnitStyle = boldText
+        ? effectiveUnitStyle.copyWith(fontWeight: FontWeight.bold)
+        : effectiveUnitStyle;
+
+    const unitGap = 4.0;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: verticalPad),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          _OrangePanelStepButton(
+            key: minusKey,
+            icon: Icons.remove,
+            tooltip: 'Decrease $label',
+            height: buttonHeight,
+            onPressed: canDecrease
+                ? () => onChanged((value - step).clamp(min, max))
+                : null,
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: () => _showEditDialog(context),
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final maxWidth = constraints.maxWidth;
+                      final numberWidth = _measureWidth(
+                        text: _displayValue,
+                        style: measuredNumberStyle,
+                        textScaler: textScaler,
+                        textDirection: textDirection,
+                        locale: locale,
+                      );
+                      final unitWidth = unit.isEmpty
+                          ? 0.0
+                          : _measureWidth(
+                              text: unit,
+                              style: measuredUnitStyle,
+                              textScaler: textScaler,
+                              textDirection: textDirection,
+                              locale: locale,
+                            );
+                      final fitsSideBySide =
+                          unit.isNotEmpty &&
+                          numberWidth + unitGap + unitWidth <= maxWidth;
+                      final fittedNumberSize =
+                          fitsSideBySide || numberWidth <= maxWidth
+                          ? numberFontSize
+                          : _fitNumberFontSize(
+                              text: _displayValue,
+                              style: measuredNumberStyle,
+                              textScaler: textScaler,
+                              textDirection: textDirection,
+                              locale: locale,
+                              maxWidth: maxWidth,
+                            );
+                      final baseLetterSpacing = rawNumberStyle.letterSpacing;
+                      final scaledSpacing =
+                          baseLetterSpacing == null || numberFontSize == 0
+                          ? baseLetterSpacing
+                          : baseLetterSpacing *
+                                (fittedNumberSize / numberFontSize);
+
+                      final numberText = Text(
+                        _displayValue,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: rawNumberStyle.copyWith(
+                          fontSize: fittedNumberSize,
+                          letterSpacing: scaledSpacing,
+                        ),
+                      );
+
+                      final unitText = Text(
+                        unit,
+                        textAlign: TextAlign.center,
+                        maxLines: fitsSideBySide ? 1 : null,
+                        softWrap: !fitsSideBySide,
+                        style: rawUnitStyle,
+                      );
+
+                      return Center(
+                        child: unit.isEmpty
+                            ? numberText
+                            : fitsSideBySide
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.baseline,
+                                textBaseline: TextBaseline.alphabetic,
+                                children: [
+                                  numberText,
+                                  const SizedBox(width: unitGap),
+                                  unitText,
+                                ],
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [numberText, unitText],
+                              ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _OrangePanelStepButton(
+            key: plusKey,
+            icon: Icons.add,
+            tooltip: 'Increase $label',
+            height: buttonHeight,
+            onPressed: canIncrease
+                ? () => onChanged((value + step).clamp(min, max))
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStandard(BuildContext context) {
+    final valueStyle = OrangeTypography.screenTitle.copyWith(
+      fontSize: 28,
+      color: OrangeColors.text,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        if (!orangeCard) ...[
           Text(
             label.toUpperCase(),
-            style: AppTypography.overline.copyWith(
-              color: AppColors.onSurfaceVariant,
+            style: OrangeTypography.cardSubtitle.copyWith(
+              color: OrangeColors.textSecondary,
+              fontWeight: FontWeight.w600,
               letterSpacing: 1.2,
             ),
           ),
           const SizedBox(height: 6),
-          Container(
-            constraints: const BoxConstraints(maxWidth: 320),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: AppColors.outlineVariant.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Minus button (min 48dp)
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: minusKey,
-                    icon: const Icon(Icons.remove, size: 22),
-                    color: AppColors.onSurface,
-                    tooltip: 'Decrease $label',
-                    onPressed: value > min
-                        ? () => onChanged((value - step).clamp(min, max))
-                        : null,
-                  ),
+        ],
+        Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          decoration: BoxDecoration(
+            color: OrangeColors.raised,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: OrangeColors.outline),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Minus button (min 48dp)
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  key: minusKey,
+                  icon: const Icon(Icons.remove, size: 22),
+                  color: OrangeColors.text,
+                  tooltip: 'Decrease $label',
+                  onPressed: value > min
+                      ? () => onChanged((value - step).clamp(min, max))
+                      : null,
                 ),
-                // Tappable value
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _showEditDialog(context),
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _displayValue,
-                            style: AppTypography.metric.copyWith(
-                              fontSize: 26,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          if (unit.isNotEmpty)
-                            Text(
-                              unit,
-                              style: AppTypography.labelSmall.copyWith(
-                                color: AppColors.onSurfaceVariant,
-                                fontSize: 12,
-                              ),
-                            ),
-                        ],
-                      ),
+              ),
+              // Tappable value
+              Expanded(
+                child: InkWell(
+                  onTap: () => _showEditDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _displayValue,
+                          style: valueStyle,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (unit.isNotEmpty)
+                          Text(unit, style: OrangeTypography.cardSubtitle),
+                      ],
                     ),
                   ),
                 ),
-                // Plus button (min 48dp)
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: IconButton(
-                    key: plusKey,
-                    icon: const Icon(Icons.add, size: 22),
-                    color: AppColors.onSurface,
-                    tooltip: 'Increase $label',
-                    onPressed: value < max
-                        ? () => onChanged((value + step).clamp(min, max))
-                        : null,
-                  ),
+              ),
+              // Plus button (min 48dp)
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: IconButton(
+                  key: plusKey,
+                  icon: const Icon(Icons.add, size: 22),
+                  color: OrangeColors.text,
+                  tooltip: 'Increase $label',
+                  onPressed: value < max
+                      ? () => onChanged((value + step).clamp(min, max))
+                      : null,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+class _OrangePanelStepButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final double height;
+  final VoidCallback? onPressed;
+
+  const _OrangePanelStepButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.height,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onPressed != null;
+    final fg = enabled
+        ? OrangeColors.onAccent
+        : OrangeColors.onAccent.withValues(alpha: 0.4);
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: StadiumBorder(side: BorderSide(color: fg, width: 2)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: SizedBox(
+            width: 72,
+            height: height,
+            child: Center(child: Icon(icon, size: 28, color: fg)),
+          ),
+        ),
       ),
     );
   }
@@ -241,9 +535,12 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      backgroundColor: AppColors.surfaceContainer,
+      backgroundColor: OrangeColors.card,
       scrollable: true,
-      title: Text('Edit ${widget.label}', style: AppTypography.titleMedium),
+      title: Text(
+        'Edit ${widget.label}',
+        style: OrangeTypography.cardTitle.copyWith(fontSize: 18),
+      ),
       content: Semantics(
         label: widget.label,
         child: TextField(
@@ -252,7 +549,7 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
               ? const TextInputType.numberWithOptions(decimal: true)
               : TextInputType.number,
           autofocus: true,
-          style: AppTypography.headlineMedium,
+          style: OrangeTypography.screenTitle,
           onChanged: (_) {
             if (_error != null) {
               setState(() => _error = null);
@@ -262,16 +559,16 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
           decoration: InputDecoration(
             labelText: widget.label,
             suffixText: widget.unit.isNotEmpty ? widget.unit : null,
-            suffixStyle: AppTypography.titleMedium.copyWith(
-              color: AppColors.onSurfaceVariant,
-            ),
+            suffixStyle: OrangeTypography.bodyMuted,
             error: _error == null
                 ? null
                 : Semantics(
                     liveRegion: true,
                     child: Text(
                       _error!,
-                      style: Theme.of(context).inputDecorationTheme.errorStyle,
+                      style: OrangeTypography.cardSubtitle.copyWith(
+                        color: OrangeColors.error,
+                      ),
                     ),
                   ),
           ),
@@ -279,12 +576,19 @@ class _EditNumberDialogState extends State<_EditNumberDialog> {
       ),
       actions: [
         TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: OrangeColors.textSecondary,
+          ),
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
+          style: ElevatedButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            backgroundColor: OrangeColors.accent,
+            foregroundColor: OrangeColors.onAccent,
+          ),
           onPressed: _submit,
           child: const Text('Save'),
         ),

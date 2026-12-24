@@ -16,7 +16,10 @@ import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/cardio/cardio_models.dart';
 import 'package:cutroute/features/cardio/cardio_providers.dart';
 import 'package:cutroute/features/cardio/cardio_repository.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/nutrition/nutrition_models.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/features/profile/profile_models.dart';
@@ -47,7 +50,6 @@ import 'package:cutroute/screens/sign_up_screen.dart';
 import 'package:cutroute/screens/workout_feedback_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import 'package:cutroute/screens/your_details_screen.dart';
-import '../test_utils/fake_profile_repository.dart';
 import '../test_utils/layout_harness.dart';
 
 class _MockWorkoutRepository extends Mock implements WorkoutRepository {}
@@ -233,7 +235,7 @@ void main() {
       expect(fields, findsNWidgets(3));
       expect(_labelOf(tester, fields.at(0)), contains('Email'));
       expect(_labelOf(tester, fields.at(1)), contains('Password'));
-      expect(_labelOf(tester, fields.at(2)), contains('Confirm Password'));
+      expect(_labelOf(tester, fields.at(2)), contains('Confirm password'));
       handle.dispose();
     });
 
@@ -257,11 +259,11 @@ void main() {
       );
       expect(
         _labelOf(tester, find.byType(TextField).at(0)),
-        contains('Routine Name'),
+        contains('Routine name'),
       );
       expect(_labelOf(tester, find.byType(TextField).at(1)), contains('Notes'));
 
-      await tester.tap(find.text('Add Exercise'));
+      await tester.tap(find.text('Add exercise'));
       await tester.pumpAndSettle();
       expect(
         _labelOf(tester, find.byType(TextField).last),
@@ -346,7 +348,7 @@ void main() {
           authRepositoryProvider.overrideWithValue(_SilentAuthRepository()),
         ],
       );
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       // The error under the field is a live region, so a screen reader says
@@ -399,6 +401,7 @@ void main() {
       final overrides = [
         workoutRepositoryProvider.overrideWithValue(workoutRepo),
         routineRepositoryProvider.overrideWithValue(routineRepo),
+        profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
       ];
       final screens = <String, Widget>{
         'WorkoutsRoutinesScreen': const WorkoutsRoutinesScreen(),
@@ -432,6 +435,7 @@ void main() {
         overrides: [
           workoutRepositoryProvider.overrideWithValue(workoutRepo),
           routineRepositoryProvider.overrideWithValue(routineRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
         ],
       );
       addTearDown(container.dispose);
@@ -547,7 +551,10 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       final container = ProviderContainer(
-        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
+        ],
       );
       addTearDown(container.dispose);
       await container
@@ -574,11 +581,17 @@ void main() {
       expect(chip1.label, 'Exercise 1 of 6: Lift 0, 0 of 4 sets done');
       expect(chip1.flagsCollection.isSelected, isNot(Tristate.isTrue));
 
-      expect(find.bySemanticsLabel('Set 1 of 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Set 1, last time .*, current set')),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Log set 1'));
       await tester.pumpAndSettle();
-      expect(find.bySemanticsLabel('Set 2 of 3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel(RegExp('Set 2, last time .*, current set')),
+        findsOneWidget,
+      );
       expect(
         tester
             .getSemantics(find.byKey(const Key('exercise-chip-3')))
@@ -635,25 +648,32 @@ void main() {
             ),
         ],
       );
+      when(
+        () => workoutRepo.history(days: any(named: 'days')),
+      ).thenAnswer((_) async => []);
       await pumpAtScale(
         tester,
         const MuscleRecoveryScreen(),
         height: 1400,
-        overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(workoutRepo),
+          routineRepositoryProvider.overrideWithValue(routineRepo),
+        ],
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('recovery-tab-anatomy')));
       await tester.pumpAndSettle();
 
       expect(
         find.semantics.byLabel('Chest, 35 percent recovered'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
       expect(
         find.semantics.byLabel('Lats, 90 percent recovered'),
-        findsOneWidget,
+        findsNWidgets(2),
       );
-      expect(find.semantics.byLabel('Quads, no data yet'), findsOneWidget);
+      expect(
+        find.semantics.byLabel('Quads, no estimate yet'),
+        findsNWidgets(2),
+      );
       handle.dispose();
     });
 
@@ -762,6 +782,9 @@ void main() {
           height: 1200,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -800,6 +823,9 @@ void main() {
           height: 1400,
           overrides: [
             cardioRepositoryProvider.overrideWithValue(cardioRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
             cardioClockProvider.overrideWithValue(() => fixedNow),
           ],
         );
@@ -912,7 +938,7 @@ void main() {
     );
 
     testWidgets(
-      'AiReviewsHubScreen exposes row names, Last 7 days heading, and live notice',
+      'AiReviewsHubScreen exposes row names, Last 30 days heading, and live notice',
       (tester) async {
         final handle = tester.ensureSemantics();
         final reviewRepo = _MockReviewRepository();
@@ -927,8 +953,11 @@ void main() {
           updatedAt: DateTime.utc(2026, 12, 13, 18),
         );
         when(
-          () => reviewRepo.list(days: 7),
+          () => reviewRepo.list(days: 30),
         ).thenAnswer((_) async => [sampleReview]);
+        when(() => reviewRepo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
         when(
           () => reviewRepo.create(
             type: ReviewType.dailyWorkout,
@@ -995,7 +1024,7 @@ void main() {
         expect(
           find.semantics.byPredicate((n) {
             final d = n.getSemanticsData();
-            return d.flagsCollection.isHeader && d.label == 'Last 7 days';
+            return d.flagsCollection.isHeader && d.label == 'Last 30 days';
           }),
           findsOneWidget,
         );
@@ -1077,8 +1106,11 @@ void main() {
           updatedAt: DateTime.utc(2026, 12, 13, 18),
         );
         when(
-          () => reviewRepo.list(days: 7),
+          () => reviewRepo.list(days: 30),
         ).thenAnswer((_) async => [sampleReview]);
+        when(() => reviewRepo.quota()).thenAnswer(
+          (_) async => const ReviewQuota(dailyLimit: 10, remaining: 7),
+        );
 
         await pumpAtScale(
           tester,

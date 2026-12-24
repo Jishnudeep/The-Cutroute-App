@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/colors.dart';
-import '../../core/theme/typography.dart';
+import '../../core/theme/orange_theme.dart';
 import '../../core/utils/date_formatting.dart';
 import '../../core/widgets/kinetic_card.dart';
 import 'profile_models.dart';
@@ -23,21 +22,9 @@ class DailyTargetsSummaryBody extends StatelessWidget {
     final stackMacros = textScale > 1.35;
 
     final macroTiles = [
-      _MacroTargetTile(
-        label: 'Protein',
-        grams: profile.dailyProteinTargetG,
-        accent: AppColors.secondary,
-      ),
-      _MacroTargetTile(
-        label: 'Carbs',
-        grams: profile.dailyCarbsTargetG,
-        accent: AppColors.primary,
-      ),
-      _MacroTargetTile(
-        label: 'Fat',
-        grams: profile.dailyFatTargetG,
-        accent: AppColors.tertiary,
-      ),
+      _MacroTargetTile(label: 'Protein', grams: profile.dailyProteinTargetG),
+      _MacroTargetTile(label: 'Carbs', grams: profile.dailyCarbsTargetG),
+      _MacroTargetTile(label: 'Fat', grams: profile.dailyFatTargetG),
     ];
 
     return Column(
@@ -49,16 +36,13 @@ class DailyTargetsSummaryBody extends StatelessWidget {
             children: [
               Text(
                 '${formatCommaInt(calories)} kcal',
-                style: AppTypography.metric.copyWith(
-                  color: AppColors.secondary,
+                style: OrangeTypography.screenTitle.copyWith(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
-              Text(
-                'per day',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
+              Text('per day', style: OrangeTypography.bodyMuted),
             ],
           ),
         ),
@@ -87,8 +71,9 @@ class DailyTargetsSummaryBody extends StatelessWidget {
           Text(
             'Calories to stay at your weight: '
             '${formatCommaInt(profile.maintenanceCalories!)}',
-            style: AppTypography.bodyMedium.copyWith(
-              color: AppColors.onSurface,
+            style: OrangeTypography.bodyMuted.copyWith(
+              color: OrangeColors.text,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ],
@@ -96,15 +81,15 @@ class DailyTargetsSummaryBody extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'We kept this at ${formatCommaInt(calories)} kcal, the lowest we suggest.',
-            style: AppTypography.bodyMedium.copyWith(color: AppColors.primary),
+            style: OrangeTypography.bodyMuted.copyWith(
+              color: OrangeColors.text,
+            ),
           ),
         ],
         const SizedBox(height: 12),
         Text(
           'These are estimates, not medical advice.',
-          style: AppTypography.bodySmall.copyWith(
-            color: AppColors.onSurfaceVariant,
-          ),
+          style: OrangeTypography.cardSubtitle,
         ),
       ],
     );
@@ -128,13 +113,8 @@ class DailyTargetsCard extends StatelessWidget {
 class _MacroTargetTile extends StatelessWidget {
   final String label;
   final int? grams;
-  final Color accent;
 
-  const _MacroTargetTile({
-    required this.label,
-    required this.grams,
-    required this.accent,
-  });
+  const _MacroTargetTile({required this.label, required this.grams});
 
   @override
   Widget build(BuildContext context) {
@@ -142,25 +122,17 @@ class _MacroTargetTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.surfaceContainerHighest,
+          color: OrangeColors.raised,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              label,
-              style: AppTypography.labelSmall.copyWith(
-                color: AppColors.onSurfaceVariant,
-              ),
-            ),
+            Text(label, style: OrangeTypography.cardSubtitle),
             const SizedBox(height: 4),
             Text(
               grams == null ? '-' : '${formatCommaInt(grams!)} g',
-              style: AppTypography.titleMedium.copyWith(
-                color: accent,
-                fontWeight: FontWeight.bold,
-              ),
+              style: OrangeTypography.rowValue,
             ),
           ],
         ),

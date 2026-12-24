@@ -5,10 +5,14 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
-import 'package:cutroute/core/theme/theme.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/core/widgets/error_banner.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -84,7 +88,7 @@ void main() {
         ProviderScope(
           overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const SignInScreen(),
           ),
         ),
@@ -92,7 +96,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
-      await tester.tap(find.text('Sign In'));
+      await tester.tap(find.text('Sign in'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('XMLHttpRequest'), findsNothing);
@@ -111,7 +115,7 @@ void main() {
         ProviderScope(
           overrides: [authRepositoryProvider.overrideWithValue(authRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const SignUpScreen(),
           ),
         ),
@@ -120,8 +124,8 @@ void main() {
       await tester.enterText(find.byType(TextField).at(0), 'a@example.com');
       await tester.enterText(find.byType(TextField).at(1), 'password123');
       await tester.enterText(find.byType(TextField).at(2), 'password123');
-      await tester.ensureVisible(find.text('Sign Up'));
-      await tester.tap(find.text('Sign Up'));
+      await tester.ensureVisible(find.text('Sign up'));
+      await tester.tap(find.text('Sign up'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('connection errored'), findsNothing);
@@ -146,9 +150,12 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(routineRepo),
               workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const WorkoutsRoutinesScreen(),
             ),
           ),
@@ -191,26 +198,26 @@ void main() {
               routineRepositoryProvider.overrideWithValue(routineRepo),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const RoutineEditorScreen(),
             ),
           ),
         );
 
         await tester.enterText(find.byType(TextField).first, 'Push Day');
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add exercise'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Bench Press'));
         await tester.pumpAndSettle();
 
-        await tester.ensureVisible(find.text('Save Routine'));
-        await tester.tap(find.text('Save Routine'));
+        await tester.ensureVisible(find.text('Save routine'));
+        await tester.tap(find.text('Save routine'));
         await tester.pumpAndSettle();
 
         _expectBannerHasReadableContrast(tester, offlineMsg);
 
-        await tester.ensureVisible(find.text('Save Routine'));
-        await tester.tap(find.text('Save Routine'));
+        await tester.ensureVisible(find.text('Save routine'));
+        await tester.tap(find.text('Save routine'));
         await tester.pumpAndSettle();
 
         expect(find.textContaining('[{'), findsNothing);
@@ -233,13 +240,13 @@ void main() {
         ProviderScope(
           overrides: [routineRepositoryProvider.overrideWithValue(routineRepo)],
           child: MaterialApp(
-            theme: AppTheme.darkTheme,
+            theme: OrangeTheme.data,
             home: const RoutineEditorScreen(),
           ),
         ),
       );
 
-      await tester.tap(find.text('Add Exercise'));
+      await tester.tap(find.text('Add exercise'));
       await tester.pumpAndSettle();
 
       expect(find.text(offlineMsg), findsOneWidget);
@@ -270,7 +277,12 @@ void main() {
         );
 
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
 
@@ -282,7 +294,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
@@ -351,7 +363,12 @@ void main() {
         });
 
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
 
@@ -363,7 +380,7 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
@@ -483,7 +500,12 @@ void main() {
         ).thenThrow(const ApiException.offline());
 
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
 
@@ -495,14 +517,14 @@ void main() {
           UncontrolledProviderScope(
             container: container,
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const ActiveWorkoutScreen(),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Finish workout'));
         await tester.pumpAndSettle();
@@ -542,9 +564,12 @@ void main() {
           ProviderScope(
             overrides: [
               workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: WorkoutFeedbackScreen(finishResult: finishResult),
             ),
           ),
@@ -552,8 +577,8 @@ void main() {
         await tester.pumpAndSettle();
 
         final saveBtn = find.widgetWithText(
-          ElevatedButton,
-          'Save & Begin Recovery',
+          FilledButton,
+          'Save & begin recovery',
         );
         await tester.ensureVisible(saveBtn);
         await tester.tap(saveBtn);
@@ -575,9 +600,12 @@ void main() {
           ProviderScope(
             overrides: [
               workoutRepositoryProvider.overrideWithValue(workoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
             child: MaterialApp(
-              theme: AppTheme.darkTheme,
+              theme: OrangeTheme.data,
               home: const MuscleRecoveryScreen(),
             ),
           ),

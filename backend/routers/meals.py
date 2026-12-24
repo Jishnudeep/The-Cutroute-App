@@ -9,8 +9,8 @@ from supabase import AsyncClient
 from backend.config import settings
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.meals import (
-    MealConsumed,
     MealCreate,
+    MealDailyOut,
     MealEstimateResponse,
     MealResponse,
     MealSummaryResponse,
@@ -26,9 +26,11 @@ from backend.services.ai.meal_estimate import (
     validate_estimate_request,
 )
 from backend.services.ai.rate_limit import EstimateRateLimiter, RateLimitExceeded
-from backend.services.dates import get_user_timezone, today_in, utc_now
+from backend.services.dates import get_user_timezone, today_in, utc_now, window_start_date
 from backend.services.exercise_names import name_key
 from backend.services.idempotency import idempotent_insert_by_id
+from backend.services.meal_stats import aggregate_meals_daily, summarize_meals_day
+from backend.services.query import fetch_all_rows
 
 logger = logging.getLogger("cutroute.meals")
 
@@ -136,6 +138,27 @@ async def get_recent_meals(
     return recent
 
 
+@router.get("/daily", response_model=list[MealDailyOut])
+async def get_meals_daily(
+    days: int = Query(default=30, ge=1, le=400),
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    start_date = await window_start_date(supabase_client, user_id, days)
+    meals = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("meals")
+            .select("id, date, calories, protein_g, carbs_g, fat_g, fiber_g")
+            .eq("user_id", user_id)
+            .gte("date", start_date)
+            .order("date")
+            .order("id")
+        )
+    )
+    return aggregate_meals_daily(meals)
+
+
 @router.get("/summary", response_model=MealSummaryResponse)
 async def get_daily_summary(
     date: date_type | None = Query(default=None),
@@ -149,15 +172,17 @@ async def get_daily_summary(
 
     profile_res = await (
         supabase_client.table("profiles")
-        .select(", ".join(_TARGET_FIELDS))
+        .select("*")
         .eq("id", user_id)
         .execute()
     )
     targets: MealTargets | None = None
+    cardio_adds_to_budget = False
     if profile_res.data:
         profile_row = profile_res.data[0]
         if any(profile_row.get(k) is not None for k in _TARGET_FIELDS):
             targets = MealTargets(**{k: profile_row.get(k) for k in _TARGET_FIELDS})
+        cardio_adds_to_budget = bool(profile_row.get("cardio_adds_to_budget"))
 
     meals_res = await (
         supabase_client.table("meals")
@@ -166,15 +191,26 @@ async def get_daily_summary(
         .eq("date", str(date))
         .execute()
     )
-    meals = meals_res.data or []
-    consumed = MealConsumed(
-        calories=int(sum(m.get("calories") or 0 for m in meals)),
-        protein_g=round(sum(float(m.get("protein_g") or 0.0) for m in meals), 1),
-        carbs_g=round(sum(float(m.get("carbs_g") or 0.0) for m in meals), 1),
-        fat_g=round(sum(float(m.get("fat_g") or 0.0) for m in meals), 1),
-        fiber_g=round(sum(float(m.get("fiber_g") or 0.0) for m in meals), 1),
+    cardio_res = await (
+        supabase_client.table("cardio_sessions")
+        .select("id, calories_burned")
+        .eq("user_id", user_id)
+        .eq("date", str(date))
+        .execute()
     )
-    return MealSummaryResponse(date=date, targets=targets, consumed=consumed)
+    cardio_kcal = sum(
+        int(row["calories_burned"])
+        for row in (cardio_res.data or [])
+        if row.get("calories_burned") is not None
+    )
+    consumed = summarize_meals_day(meals_res.data or [])
+    return MealSummaryResponse(
+        date=date,
+        targets=targets,
+        consumed=consumed,
+        cardio_adds_to_budget=cardio_adds_to_budget,
+        cardio_kcal=cardio_kcal,
+    )
 
 
 @router.post("/estimate", response_model=MealEstimateResponse)

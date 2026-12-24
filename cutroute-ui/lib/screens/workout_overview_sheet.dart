@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
 import '../features/workouts/active_workout_controller.dart';
 
@@ -21,11 +20,12 @@ class WorkoutOverviewSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
+
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: Container(
         decoration: const BoxDecoration(
-          color: AppColors.surfaceContainer,
+          color: OrangeColors.card,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -41,7 +41,7 @@ class WorkoutOverviewSheet extends StatelessWidget {
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: AppColors.outlineVariant,
+                    color: OrangeColors.outline,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -54,11 +54,20 @@ class WorkoutOverviewSheet extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    Text('Workout Overview', style: AppTypography.titleLarge),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Workout overview',
+                        style: OrangeTypography.screenTitle.copyWith(
+                          fontSize: 22,
+                        ),
+                      ),
+                    ),
                     if (onAddExercise != null)
                       TextButton.icon(
                         style: TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
+                          foregroundColor: OrangeColors.accent,
                         ),
                         onPressed: () {
                           Navigator.of(context).pop();
@@ -79,10 +88,8 @@ class WorkoutOverviewSheet extends StatelessWidget {
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: exercises.length,
-                    separatorBuilder: (context, index) => const Divider(
-                      color: AppColors.outlineVariant,
-                      height: 1,
-                    ),
+                    separatorBuilder: (context, index) =>
+                        const Divider(color: OrangeColors.divider, height: 1),
                     itemBuilder: (context, index) {
                       final prog = exercises[index];
                       final isCurrent = index == currentIndex;
@@ -97,51 +104,45 @@ class WorkoutOverviewSheet extends StatelessWidget {
                         },
                         leading: CircleAvatar(
                           radius: 14,
-                          backgroundColor: isDone
-                              ? AppColors.primary
-                              : isCurrent
-                              ? AppColors.primary.withValues(alpha: 0.2)
-                              : AppColors.surfaceContainerHighest,
-                          child: isDone
+                          backgroundColor: isCurrent
+                              ? OrangeColors.text
+                              : OrangeColors.raised,
+                          child: isDone && !isCurrent
                               ? const Icon(
                                   Icons.check,
                                   size: 16,
-                                  color: AppColors.onPrimary,
+                                  color: OrangeColors.textSecondary,
                                 )
                               : Text(
                                   '${index + 1}',
-                                  style: AppTypography.labelSmall.copyWith(
+                                  style: OrangeTypography.chartAxis.copyWith(
                                     color: isCurrent
-                                        ? AppColors.primary
-                                        : AppColors.onSurfaceVariant,
+                                        ? OrangeColors.onAccent
+                                        : OrangeColors.textSecondary,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
                         ),
                         title: Text(
                           prog.exercise.name,
-                          style: AppTypography.bodyLarge.copyWith(
+                          style: OrangeTypography.body.copyWith(
                             fontWeight: isCurrent
-                                ? FontWeight.bold
+                                ? FontWeight.w600
                                 : FontWeight.normal,
-                            color: isCurrent
-                                ? AppColors.primary
-                                : AppColors.onSurface,
+                            color: OrangeColors.text,
                           ),
                         ),
                         subtitle: Text(
                           prog.exercise.muscleGroup.label,
-                          style: AppTypography.labelSmall.copyWith(
-                            color: AppColors.onSurfaceVariant,
-                          ),
+                          style: OrangeTypography.cardSubtitle,
                         ),
                         trailing: Text(
                           '${prog.logged.length}/${pluralize(prog.exercise.targetSets, 'set')}',
-                          style: AppTypography.metricSmall.copyWith(
+                          style: OrangeTypography.rowValue.copyWith(
                             fontSize: 14,
                             color: isDone
-                                ? AppColors.primary
-                                : AppColors.onSurfaceVariant,
+                                ? OrangeColors.accent
+                                : OrangeColors.textSecondary,
                           ),
                         ),
                       );

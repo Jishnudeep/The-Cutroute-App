@@ -13,35 +13,32 @@ from backend.schemas.workouts import (
     MuscleRecoveryStateOut,
     SetIn,
     SetOut,
+    WorkoutDetailOut,
     WorkoutSessionOut,
     WorkoutStart,
+    WorkoutStatsOut,
 )
-from backend.services.dates import get_user_timezone, local_date, month_bounds, window_start_date
+from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in, window_start_date
 from backend.services.idempotency import idempotent_insert
+from backend.services.query import fetch_all_rows
 from backend.services.recovery_service import (
     BASE_RECOVERY_HOURS,
     calculate_recovery,
     get_rpe_descriptor,
 )
+from backend.services.workout_service import (
+    compute_duration_minutes,
+    compute_workout_stats,
+    fetch_routine_names,
+    filter_counted_completed_sessions,
+    get_workout_detail,
+    parse_datetime,
+)
+from backend.services.workout_stats import filter_counted_sessions_and_sets
 
 logger = logging.getLogger("cutroute.workouts")
 
 router = APIRouter(prefix="/api/workouts", tags=["workouts"])
-
-
-def parse_datetime(dt_str: str) -> datetime:
-    """Parse datetime string to a timezone-aware UTC datetime."""
-    clean_str = dt_str.replace("Z", "+00:00")
-    try:
-        dt = datetime.fromisoformat(clean_str)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        else:
-            dt = dt.astimezone(timezone.utc)
-        return dt
-    except Exception as e:
-        logger.error("Failed to parse datetime '%s': %s", dt_str, str(e))
-        raise ValueError(f"Invalid datetime format: {dt_str}") from e
 
 
 @router.post("/start", response_model=WorkoutSessionOut)
@@ -279,9 +276,10 @@ async def finish_workout(
         .execute()
     )
     sets = sets_res.data or []
-    sets_logged = len(sets)
+    completed_sets = [s for s in sets if s.get("completed") is True]
+    sets_logged = len(completed_sets)
 
-    exercise_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
+    exercise_ids = list({s["exercise_id"] for s in completed_sets if s.get("exercise_id")})
     muscle_groups = []
     if exercise_ids:
         exs_res = await (
@@ -342,11 +340,24 @@ async def cancel_workout(
     if not sess_res.data:
         raise HTTPException(status_code=404, detail="Workout not found")
     session = sess_res.data[0]
-    if session.get("status") == "completed":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot cancel a completed workout session",
+    session_status = session.get("status")
+    if session_status == "cancelled":
+        return {"status": "cancelled"}
+    if session_status == "completed":
+        completed_sets_res = await (
+            supabase_client.table("workout_sets_logged")
+            .select("id, completed")
+            .eq("user_id", user_id)
+            .eq("session_id", id)
+            .eq("completed", True)
+            .limit(1)
+            .execute()
         )
+        if any(s.get("completed") is True for s in (completed_sets_res.data or [])):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot cancel a completed workout session",
+            )
 
     await (
         supabase_client.table("workout_sessions")
@@ -373,41 +384,86 @@ async def get_workout_calendar(
             detail=f"Invalid month format: {str(e)}",
         ) from e
 
-    res = await (
-        supabase_client.table("workout_sessions")
-        .select("local_date")
-        .eq("user_id", user_id)
-        .gte("local_date", first_date.isoformat())
-        .lte("local_date", last_date.isoformat())
-        .execute()
+    first_iso = first_date.isoformat()
+    last_iso = last_date.isoformat()
+    sessions = await fetch_all_rows(
+        lambda: (
+            supabase_client.table("workout_sessions")
+            .select("id, local_date, status")
+            .eq("user_id", user_id)
+            .eq("status", "completed")
+            .gte("local_date", first_iso)
+            .lte("local_date", last_iso)
+            .order("local_date")
+            .order("id")
+        )
     )
-    dates = sorted(list({r["local_date"] for r in (res.data or []) if r.get("local_date")}))
+    active_sessions = await filter_counted_completed_sessions(
+        supabase_client, user_id, sessions
+    )
+    dates = sorted({r["local_date"] for r in active_sessions if r.get("local_date")})
     return {"dates": dates}
 
 
 @router.get("/history", response_model=list[WorkoutSessionOut])
 async def get_workout_history(
     days: int = Query(default=30, ge=1, le=365),
+    month: str | None = Query(default=None),
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
-    start_date = await window_start_date(supabase_client, user_id, days)
-
-    res = await (
-        supabase_client.table("workout_sessions")
-        .select("*")
-        .eq("user_id", user_id)
-        .gte("local_date", start_date)
-        .order("start_time", desc=True)
-        .execute()
+    if month is not None:
+        try:
+            first_date, last_date = month_bounds(month)
+        except ValueError as e:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid month format: {str(e)}",
+            ) from e
+        first_iso = first_date.isoformat()
+        last_iso = last_date.isoformat()
+        data = await fetch_all_rows(
+            lambda: (
+                supabase_client.table("workout_sessions")
+                .select("*")
+                .eq("user_id", user_id)
+                .gte("local_date", first_iso)
+                .lte("local_date", last_iso)
+                .order("start_time", desc=True)
+                .order("id")
+            )
+        )
+    else:
+        start_date = await window_start_date(supabase_client, user_id, days)
+        data = await fetch_all_rows(
+            lambda: (
+                supabase_client.table("workout_sessions")
+                .select("*")
+                .eq("user_id", user_id)
+                .gte("local_date", start_date)
+                .order("start_time", desc=True)
+                .order("id")
+            )
+        )
+    active_completed = await filter_counted_completed_sessions(
+        supabase_client, user_id, data
     )
-    data = res.data or []
+    counted_ids = {str(s["id"]) for s in active_completed}
+    data = [
+        item
+        for item in data
+        if item.get("status") != "completed" or str(item["id"]) in counted_ids
+    ]
+    routine_names = await fetch_routine_names(
+        supabase_client, user_id, [item.get("routine_id") for item in data]
+    )
     for item in data:
-        st = parse_datetime(str(item["start_time"]))
-        if item.get("end_time"):
-            et = parse_datetime(str(item["end_time"]))
-            item["duration_minutes"] = max(0, round((et - st).total_seconds() / 60))
+        rid = item.get("routine_id")
+        item["routine_name"] = routine_names.get(str(rid)) if rid else None
+        item["duration_minutes"] = compute_duration_minutes(
+            item["start_time"], item.get("end_time")
+        )
         item["sets"] = []
     return data
 
@@ -446,15 +502,19 @@ async def submit_workout_feedback(
             detail="Feedback already exists for this workout session",
         )
 
-    # Derive affected muscle groups from logged sets via catalog
+    # Derive affected muscle groups from completed sets via catalog
     sets_res = await (
         supabase_client.table("workout_sets_logged")
-        .select("exercise_id")
+        .select("session_id, exercise_id, completed")
         .eq("user_id", user_id)
         .eq("session_id", id)
+        .eq("completed", True)
         .execute()
     )
-    sets = sets_res.data or []
+    _, counted_by_session = filter_counted_sessions_and_sets(
+        [session], sets_res.data or []
+    )
+    sets = counted_by_session.get(str(session["id"]), [])
     ex_ids = list({s["exercise_id"] for s in sets if s.get("exercise_id")})
     affected_muscles = []
     if ex_ids:
@@ -576,3 +636,31 @@ async def get_muscle_recovery(
             ))
 
     return response_list
+
+
+@router.get("/stats", response_model=WorkoutStatsOut)
+async def get_workout_stats(
+    weeks: int = Query(default=12, ge=1, le=53),
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    user_id = current_user["user_id"]
+    tz = await get_user_timezone(supabase_client, user_id)
+    return await compute_workout_stats(
+        supabase_client,
+        user_id,
+        today=today_in(tz),
+        weeks=weeks,
+    )
+
+
+@router.get("/{id}", response_model=WorkoutDetailOut)
+async def get_workout(
+    id: str,
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    detail = await get_workout_detail(supabase_client, current_user["user_id"], id)
+    if detail is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workout not found")
+    return detail

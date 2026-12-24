@@ -73,12 +73,27 @@ class MealConsumed(BaseModel):
     carbs_g: float
     fat_g: float
     fiber_g: float
+    meal_count: int
+    fiber_meal_count: int
+
+
+class MealDailyOut(BaseModel):
+    date: date_type
+    calories: int
+    protein_g: float
+    carbs_g: float
+    fat_g: float
+    fiber_g: float | None = None
+    meal_count: int
+    fiber_meal_count: int
 
 
 class MealSummaryResponse(BaseModel):
     date: date_type
     targets: MealTargets | None = None
     consumed: MealConsumed
+    cardio_adds_to_budget: bool = False
+    cardio_kcal: int = 0
 
 
 class EstimatedDish(BaseModel):

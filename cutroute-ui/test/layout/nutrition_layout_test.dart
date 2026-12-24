@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/features/nutrition/meal_image_picker.dart';
@@ -556,10 +557,189 @@ void main() {
         expectMinTapTarget(tester, find.widgetWithText(TextButton, 'Not now'));
         expectMinTapTarget(
           tester,
-          find.widgetWithText(ElevatedButton, 'Continue'),
+          find.widgetWithText(FilledButton, 'Continue'),
         );
         expectNoOverflow(tester);
       });
     }
+
+    testWidgets(
+      'recent meal chip wraps without cutting off calories at 360 wide and 2x text',
+      (tester) async {
+        await loadSdkFonts();
+        when(() => repo.recent(limit: any(named: 'limit'))).thenAnswer(
+          (_) async => [
+            Meal(
+              id: 'm-rec',
+              userId: 'u1',
+              name: 'Skyr, almonds',
+              calories: 300,
+              proteinG: 22,
+              carbsG: 14,
+              fatG: 16,
+              mealType: MealType.snack,
+              date: '2026-12-14',
+              source: MealSource.manual,
+              createdAt: DateTime.utc(2026, 12, 14, 8),
+              updatedAt: DateTime.utc(2026, 12, 14, 8),
+            ),
+          ],
+        );
+
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final chipFinder = find.byType(ActionChip).first;
+        await tester.ensureVisible(chipFinder);
+        await tester.pumpAndSettle();
+
+        final labelFinder = find.descendant(
+          of: chipFinder,
+          matching: find.text('Skyr, almonds (300 kcal)'),
+        );
+        expect(labelFinder, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(labelFinder);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
+        expect(paragraph.overflow, isNot(TextOverflow.fade));
+      },
+    );
+
+    testWidgets(
+      'wrapped outlined button label keeps vertical room inside its border at 2x and matches 1x',
+      (tester) async {
+        await loadSdkFonts();
+
+        // At 1x the button keeps its normal 48 dp height.
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          width: 360,
+          height: 640,
+          textScale: 1.0,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+        final btn1x = find.widgetWithText(
+          OutlinedButton,
+          'Estimate from this description',
+        );
+        await tester.ensureVisible(btn1x);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(btn1x).height, 48.0);
+
+        // At 2x the wrapped label must have >= 8 dp room top and bottom.
+        await pumpAtScale(
+          tester,
+          MealFormScreen(
+            args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+          ),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            mealRepositoryProvider.overrideWithValue(repo),
+            nutritionClockProvider.overrideWithValue(() => fixedNow),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final btn2x = find.widgetWithText(
+          OutlinedButton,
+          'Estimate from this description',
+        );
+        await tester.ensureVisible(btn2x);
+        await tester.pumpAndSettle();
+
+        final labelFinder = find.descendant(
+          of: btn2x,
+          matching: find.text('Estimate from this description'),
+        );
+        final btnRect = tester.getRect(btn2x);
+        final labelRect = tester.getRect(labelFinder);
+        expect(
+          labelRect.top - btnRect.top,
+          greaterThanOrEqualTo(8.0),
+          reason:
+              'Wrapped outlined button label is too close to the top border',
+        );
+        expect(
+          btnRect.bottom - labelRect.bottom,
+          greaterThanOrEqualTo(8.0),
+          reason:
+              'Wrapped outlined button label is too close to the bottom border',
+        );
+      },
+    );
+
+    testWidgets('photo buttons stay on the same row at 390 wide and 1x text', (
+      tester,
+    ) async {
+      await loadSdkFonts();
+      await pumpAtScale(
+        tester,
+        MealFormScreen(
+          args: MealFormArgs(mode: MealFormMode.add, date: fixedNow),
+        ),
+        width: 390,
+        height: 844,
+        textScale: 1.0,
+        overrides: [
+          mealRepositoryProvider.overrideWithValue(repo),
+          nutritionClockProvider.overrideWithValue(() => fixedNow),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
+
+      final takeBtn = find.widgetWithText(OutlinedButton, 'Take a photo');
+      final chooseBtn = find.widgetWithText(OutlinedButton, 'Choose a photo');
+      await tester.ensureVisible(takeBtn);
+      await tester.pumpAndSettle();
+
+      final takeRect = tester.getRect(takeBtn);
+      final chooseRect = tester.getRect(chooseBtn);
+      expect(
+        takeRect.top,
+        chooseRect.top,
+        reason: 'Take a photo and Choose a photo must sit on the same row',
+      );
+      expect(takeRect.bottom, chooseRect.bottom);
+      expect(takeRect.right, lessThanOrEqualTo(chooseRect.left));
+
+      // Themed padding must not replace OutlinedButton.icon's own horizontal
+      // padding (16 leading, 24 trailing at 1x); with 24/24 forced, the pair
+      // is 16 dp wider (349.4 dp of 350 under Roboto, wrapping under Inter).
+      for (final finder in [takeBtn, chooseBtn]) {
+        final buttonPadding = tester
+            .widget<Padding>(
+              find.descendant(of: finder, matching: find.byType(Padding)).first,
+            )
+            .padding;
+        expect(
+          buttonPadding,
+          const EdgeInsetsDirectional.fromSTEB(16, 0, 24, 0),
+        );
+      }
+    });
   });
 }

@@ -14,6 +14,7 @@ import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/profile_screen.dart';
+import 'package:cutroute/screens/today_screen.dart';
 import 'package:cutroute/screens/welcome_screen.dart';
 import 'package:cutroute/screens/workouts_routines_screen.dart';
 import '../test_utils/fake_backend.dart';
@@ -106,7 +107,12 @@ void main() {
   }
 
   Future<void> openProfile(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Profile and settings'));
+    final todayAvatar = find.byTooltip('Profile');
+    if (todayAvatar.evaluate().isNotEmpty) {
+      await tester.tap(todayAvatar);
+    } else {
+      await tester.tap(find.byTooltip('Profile and settings'));
+    }
     await tester.pumpAndSettle();
   }
 
@@ -115,6 +121,9 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, signedInAsA: true);
+      expect(find.byType(TodayScreen), findsOneWidget);
+      await tester.tap(find.text('Workouts'));
+      await tester.pumpAndSettle();
       expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
 
       await openProfile(tester);
@@ -174,6 +183,8 @@ void main() {
       'after signing out and signing in as a second user nothing of the first user remains',
       (tester) async {
         await pumpApp(tester, signedInAsA: true);
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
 
         // User A has a routine, an open workout and a half-built routine.
         expect(find.text('Push A'), findsOneWidget);
@@ -213,14 +224,17 @@ void main() {
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // User B signs in through the real screens.
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
+        expect(find.byType(TodayScreen), findsOneWidget);
+        await tester.tap(find.text('Workouts'));
+        await tester.pumpAndSettle();
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
         expect(find.text('Legs B'), findsOneWidget);
         expect(find.text('Push A'), findsNothing);

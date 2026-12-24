@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/confirm_destructive.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
@@ -114,18 +113,9 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
     final parsed = parseReviewText(activeReview.reviewText);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.surfaceContainerLow,
         scrolledUnderElevation: 0,
-        elevation: 0,
-        title: Text(
-          title,
-          style: AppTypography.titleLarge.copyWith(
-            color: AppColors.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        title: Text(title, style: OrangeTypography.screenTitle),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -133,12 +123,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                dayLabel,
-                style: AppTypography.headlineMedium.copyWith(
-                  color: AppColors.onSurface,
-                ),
-              ),
+              Text(dayLabel, style: OrangeTypography.screenTitle),
               const SizedBox(height: 10),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -147,27 +132,23 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                     child: Icon(
                       Icons.auto_awesome,
                       size: 18,
-                      color: AppColors.primary,
+                      color: OrangeColors.accent,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       'Written by AI',
-                      style: AppTypography.labelLarge.copyWith(
-                        color: AppColors.primary,
+                      style: OrangeTypography.chip.copyWith(
+                        color: OrangeColors.accent,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 4),
-              Text(
-                writtenAt,
-                style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
-              ),
+              Text(writtenAt, style: OrangeTypography.cardSubtitle),
               if (_redoFailure != null) ...[
                 const SizedBox(height: 16),
                 ReviewActionFailureBox(
@@ -186,21 +167,14 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (parsed.summary.isNotEmpty)
-                      Text(
-                        parsed.summary,
-                        style: AppTypography.bodyLarge.copyWith(
-                          color: AppColors.onSurface,
-                        ),
-                      ),
+                      Text(parsed.summary, style: OrangeTypography.body),
                     if (parsed.wentWell.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       Semantics(
                         header: true,
                         child: Text(
                           'What went well',
-                          style: AppTypography.titleMedium.copyWith(
-                            color: AppColors.onSurface,
-                          ),
+                          style: OrangeTypography.cardTitle,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -213,9 +187,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
                         header: true,
                         child: Text(
                           'Try next',
-                          style: AppTypography.titleMedium.copyWith(
-                            color: AppColors.onSurface,
-                          ),
+                          style: OrangeTypography.cardTitle,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -228,9 +200,7 @@ class _ReviewDetailScreenState extends ConsumerState<ReviewDetailScreen> {
               const SizedBox(height: 16),
               Text(
                 'This review can be wrong. It is not medical advice.',
-                style: AppTypography.bodySmall.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
+                style: OrangeTypography.cardSubtitle,
               ),
               const SizedBox(height: 24),
               KineticButton(
@@ -263,16 +233,9 @@ class _BulletItem extends StatelessWidget {
         children: [
           Text(
             '• ',
-            style: AppTypography.bodyLarge.copyWith(color: AppColors.primary),
+            style: OrangeTypography.body.copyWith(color: OrangeColors.accent),
           ),
-          Expanded(
-            child: Text(
-              text,
-              style: AppTypography.bodyLarge.copyWith(
-                color: AppColors.onSurface,
-              ),
-            ),
-          ),
+          Expanded(child: Text(text, style: OrangeTypography.body)),
         ],
       ),
     );

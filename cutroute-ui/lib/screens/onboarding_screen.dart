@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
-import '../core/theme/colors.dart';
-import '../core/theme/typography.dart';
+import '../core/theme/orange_theme.dart';
 import '../core/widgets/kinetic_input.dart';
 import '../features/profile/onboarding_widgets.dart';
 import '../features/profile/profile_models.dart';
@@ -88,7 +87,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Gender', style: AppTypography.labelLarge),
+              Text('Gender', style: OrangeTypography.rowTitle),
               const SizedBox(height: 8),
               for (final gender in Gender.values) ...[
                 ChoiceTile(
@@ -130,9 +129,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               const SizedBox(height: 16),
               Text(
                 'Everything here is optional. You can add it later.',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.onSurfaceVariant,
-                ),
+                style: OrangeTypography.bodyMuted,
               ),
             ],
           ),

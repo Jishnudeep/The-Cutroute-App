@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
-import '../theme/typography.dart';
+import '../theme/orange_theme.dart';
 
 /// Asks the person to confirm an action. Resolves to true only when they tap
 /// the confirm button; Cancel (focused by default), the back button and tapping
@@ -15,19 +14,16 @@ Future<bool> confirmDestructive(
   String cancelLabel = 'Cancel',
   bool isDestructive = true,
 }) async {
-  final confirmed = await showDialog<bool>(
+  final confirmed = await showOrangeDialog<bool>(
     context: context,
     builder: (dialogContext) {
       return AlertDialog(
-        backgroundColor: AppColors.surfaceContainer,
+        backgroundColor: OrangeColors.card,
         // A long title (a routine name) or 200% text scrolls; the buttons below
         // stay on screen.
         scrollable: true,
-        title: Text(title, style: AppTypography.titleLarge),
-        content: Text(
-          message,
-          style: AppTypography.bodyMedium.copyWith(color: AppColors.onSurface),
-        ),
+        title: Text(title, style: OrangeTypography.screenTitle),
+        content: Text(message, style: OrangeTypography.body),
         actionsOverflowDirection: VerticalDirection.down,
         actionsOverflowButtonSpacing: 8,
         actions: [
@@ -35,7 +31,7 @@ Future<bool> confirmDestructive(
             autofocus: true,
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
-              foregroundColor: AppColors.primary,
+              foregroundColor: OrangeColors.textSecondary,
             ),
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(cancelLabel),
@@ -44,15 +40,17 @@ Future<bool> confirmDestructive(
             style: isDestructive
                 ? ElevatedButton.styleFrom(
                     minimumSize: const Size(48, 48),
-                    backgroundColor: AppColors.errorContainer,
-                    foregroundColor: AppColors.error,
-                    side: const BorderSide(color: AppColors.error),
+                    backgroundColor: OrangeColors.errorContainer,
+                    foregroundColor: OrangeColors.error,
+                    foregroundBuilder: roomForWrappedLabel,
+                    side: const BorderSide(color: OrangeColors.error),
                     elevation: 0,
                   )
                 : ElevatedButton.styleFrom(
                     minimumSize: const Size(48, 48),
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
+                    backgroundColor: OrangeColors.accent,
+                    foregroundColor: OrangeColors.onAccent,
+                    foregroundBuilder: roomForWrappedLabel,
                     elevation: 0,
                   ),
             onPressed: () => Navigator.of(dialogContext).pop(true),

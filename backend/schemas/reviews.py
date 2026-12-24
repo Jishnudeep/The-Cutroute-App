@@ -18,3 +18,8 @@ class ReviewOut(BaseModel):
     review_text: str
     created_at: datetime
     updated_at: datetime
+
+
+class ReviewQuotaOut(BaseModel):
+    daily_limit: int
+    remaining: int

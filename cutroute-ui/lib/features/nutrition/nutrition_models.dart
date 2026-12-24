@@ -1,3 +1,4 @@
+import '../../core/utils/date_formatting.dart';
 import 'meal_image_picker.dart';
 import 'meal_photo_draft_store.dart';
 
@@ -240,6 +241,41 @@ class MealDraft {
   }
 }
 
+class DailyMealTotal {
+  final DateTime date;
+  final int calories;
+  final double proteinG;
+  final double carbsG;
+  final double fatG;
+  final double? fiberG;
+  final int mealCount;
+  final int fiberMealCount;
+
+  const DailyMealTotal({
+    required this.date,
+    required this.calories,
+    required this.proteinG,
+    required this.carbsG,
+    required this.fatG,
+    this.fiberG,
+    required this.mealCount,
+    required this.fiberMealCount,
+  });
+
+  factory DailyMealTotal.fromJson(Map<String, dynamic> json) {
+    return DailyMealTotal(
+      date: parseWireDate(json['date'] as String),
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      proteinG: (json['protein_g'] as num?)?.toDouble() ?? 0.0,
+      carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0.0,
+      fatG: (json['fat_g'] as num?)?.toDouble() ?? 0.0,
+      fiberG: (json['fiber_g'] as num?)?.toDouble(),
+      mealCount: (json['meal_count'] as num?)?.toInt() ?? 0,
+      fiberMealCount: (json['fiber_meal_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class MealTargets {
   final int? dailyCalorieTarget;
   final int? dailyProteinTargetG;
@@ -269,6 +305,8 @@ class MealConsumed {
   final double carbsG;
   final double fatG;
   final double fiberG;
+  final int? mealCount;
+  final int? fiberMealCount;
 
   const MealConsumed({
     required this.calories,
@@ -276,6 +314,8 @@ class MealConsumed {
     required this.carbsG,
     required this.fatG,
     required this.fiberG,
+    this.mealCount,
+    this.fiberMealCount,
   });
 
   factory MealConsumed.fromJson(Map<String, dynamic> json) {
@@ -285,6 +325,8 @@ class MealConsumed {
       carbsG: (json['carbs_g'] as num?)?.toDouble() ?? 0.0,
       fatG: (json['fat_g'] as num?)?.toDouble() ?? 0.0,
       fiberG: (json['fiber_g'] as num?)?.toDouble() ?? 0.0,
+      mealCount: (json['meal_count'] as num?)?.toInt(),
+      fiberMealCount: (json['fiber_meal_count'] as num?)?.toInt(),
     );
   }
 }
@@ -293,11 +335,15 @@ class DailySummary {
   final String date;
   final MealTargets? targets;
   final MealConsumed consumed;
+  final bool cardioAddsToBudget;
+  final int cardioKcal;
 
   const DailySummary({
     required this.date,
     required this.targets,
     required this.consumed,
+    this.cardioAddsToBudget = false,
+    this.cardioKcal = 0,
   });
 
   factory DailySummary.fromJson(Map<String, dynamic> json) {
@@ -312,6 +358,8 @@ class DailySummary {
       consumed: MealConsumed.fromJson(
         Map<String, dynamic>.from(json['consumed'] as Map? ?? const {}),
       ),
+      cardioAddsToBudget: json['cardio_adds_to_budget'] == true,
+      cardioKcal: (json['cardio_kcal'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -324,6 +372,7 @@ class MealFormArgs {
   final Meal? meal;
   final MealPhotoDraft? draft;
   final PickedMealImage? lostPhoto;
+  final MealType? presetMealType;
 
   const MealFormArgs({
     required this.mode,
@@ -331,6 +380,7 @@ class MealFormArgs {
     this.meal,
     this.draft,
     this.lostPhoto,
+    this.presetMealType,
   });
 }
 

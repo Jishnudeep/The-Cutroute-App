@@ -25,6 +25,7 @@ CUTROUTE_TABLE_COLUMNS: dict[str, frozenset[str]] = {
         "daily_carbs_target_g",
         "daily_fat_target_g",
         "step_goal",
+        "cardio_adds_to_budget",
         "onboarding_completed",
         "created_at",
         "updated_at",
@@ -202,6 +203,7 @@ class FakeQuery:
         self._filters: list[tuple[str, str, Any]] = []
         self._orders: list[tuple[str, bool]] = []
         self._limit_n: int | None = None
+        self._range_bounds: tuple[int, int] | None = None
         self._result_data: list[dict] | None = None
 
     def select(self, cols: str = "*") -> "FakeQuery":
@@ -302,6 +304,10 @@ class FakeQuery:
         self._limit_n = n
         return self
 
+    def range(self, start: int, end: int) -> "FakeQuery":
+        self._range_bounds = (start, end)
+        return self
+
     def _matches_filters(self, row: dict) -> bool:
         for op, col, val in self._filters:
             row_val = row.get(col)
@@ -353,6 +359,12 @@ class FakeQuery:
                 key=lambda r, c=col: (r.get(c) is None, r.get(c)),
                 reverse=desc,
             )
+        if self._range_bounds is not None:
+            start, end = self._range_bounds
+            if end < start:
+                res = []
+            else:
+                res = res[start : end + 1]
         effective_limit = (
             min(self._limit_n, MAX_FAKE_SELECT_ROWS)
             if self._limit_n is not None
@@ -362,7 +374,20 @@ class FakeQuery:
 
         if self._select_cols != "*":
             cols = [c.strip() for c in self._select_cols.split(",")]
+            missing = self.fake_db.missing_columns.get(self.table_name, ())
+            for col in cols:
+                if col in missing:
+                    raise APIError({
+                        "message": f"column {self.table_name}.{col} does not exist",
+                        "code": "42703",
+                        "hint": None,
+                        "details": None,
+                    })
             res = [{col: r.get(col) for col in cols} for r in res]
+        else:
+            missing = self.fake_db.missing_columns.get(self.table_name, ())
+            if missing:
+                res = [{k: v for k, v in r.items() if k not in missing} for r in res]
 
         return FakeResponse(data=copy.deepcopy(res))
 
@@ -372,6 +397,7 @@ class FakeSupabase:
         self,
         tables: dict[str, list[dict]] | None = None,
         unique_constraints: dict[str, list[tuple[str, ...]]] | None = None,
+        missing_columns: dict[str, set[str] | frozenset[str]] | None = None,
     ):
         self.tables: dict[str, list[dict]] = (
             {k: [copy.deepcopy(r) for r in v] for k, v in tables.items()}
@@ -379,6 +405,11 @@ class FakeSupabase:
             else {}
         )
         self.unique_constraints: dict[str, list[tuple[str, ...]]] = unique_constraints or {}
+        self.missing_columns: dict[str, set[str]] = (
+            {k: set(v) for k, v in missing_columns.items()}
+            if missing_columns is not None
+            else {}
+        )
         self.select_history: list[tuple[str, str]] = []
 
     def table(self, name: str) -> FakeQuery:
@@ -387,12 +418,16 @@ class FakeSupabase:
     def add_unique_constraint(self, table_name: str, cols: tuple[str, ...]) -> None:
         self.unique_constraints.setdefault(table_name, []).append(cols)
 
+    def drop_column(self, table_name: str, column: str) -> None:
+        self.missing_columns.setdefault(table_name, set()).add(column)
+
     def _validate_columns(self, table_name: str, row: dict[str, Any]) -> None:
         allowed = CUTROUTE_TABLE_COLUMNS.get(table_name)
         if allowed is None:
             return
+        missing = self.missing_columns.get(table_name, ())
         for col in row:
-            if col not in allowed:
+            if col not in allowed or col in missing:
                 raise APIError({
                     "message": f"Could not find the '{col}' column of '{table_name}' in the schema cache",
                     "code": "PGRST204",

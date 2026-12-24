@@ -50,6 +50,7 @@ class WorkoutSessionOut(BaseModel):
     id: str
     user_id: str | None = None
     routine_id: str | None = None
+    routine_name: str | None = None
     client_id: str | None = None
     start_time: datetime | str
     end_time: datetime | str | None = None
@@ -59,6 +60,13 @@ class WorkoutSessionOut(BaseModel):
     sets: list[SetOut] = []
     created_at: datetime | str | None = None
     updated_at: datetime | str | None = None
+
+
+class WorkoutDetailOut(WorkoutSessionOut):
+    effort: int | None = None
+    effort_label: str | None = None
+    private_note: str | None = None
+    record_exercise_ids: list[str] = []
 
 
 WorkoutSessionResponse = WorkoutSessionOut
@@ -123,3 +131,31 @@ class MuscleRecoveryStateOut(BaseModel):
 
 
 MuscleRecoveryStateResponse = MuscleRecoveryStateOut
+
+
+class WorkoutWeekStatsOut(BaseModel):
+    week_start: str
+    volume_kg: float
+    sets: int
+    minutes: int
+    sessions: int
+
+
+class WorkoutWindowTotalsOut(BaseModel):
+    volume_kg: float
+    sets: int
+    minutes: int
+    sessions: int
+
+
+class MuscleVolumeOut(BaseModel):
+    muscle_group: str
+    sets_7d: int
+    avg_sets_4w: float | None = None
+
+
+class WorkoutStatsOut(BaseModel):
+    weeks: list[WorkoutWeekStatsOut]
+    last_7_days: WorkoutWindowTotalsOut
+    muscles: list[MuscleVolumeOut]
+    first_workout_date: str | None = None

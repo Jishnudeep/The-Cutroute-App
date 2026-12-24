@@ -8,7 +8,11 @@ import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/auth/auth_repository.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
@@ -181,12 +185,12 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final signUpButton = find.widgetWithText(TextButton, 'Sign Up');
+        final signUpButton = find.widgetWithText(TextButton, 'Sign up');
         expect(signUpButton, findsOneWidget);
         expectMinTapTarget(tester, signUpButton, 48);
 
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.text('Sign Up'),
+          find.text('Sign up'),
         );
         expect(paragraph.textScaler.scale(14.0), 28.0);
       },
@@ -209,12 +213,12 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final signInButton = find.widgetWithText(TextButton, 'Sign In');
+        final signInButton = find.widgetWithText(TextButton, 'Sign in');
         expect(signInButton, findsOneWidget);
         expectMinTapTarget(tester, signInButton, 48);
 
         final paragraph = tester.renderObject<RenderParagraph>(
-          find.text('Sign In'),
+          find.text('Sign in'),
         );
         expect(paragraph.textScaler.scale(14.0), 28.0);
       },
@@ -266,6 +270,9 @@ void main() {
           overrides: [
             routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -304,6 +311,68 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
+            ],
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+        },
+      );
+
+      testWidgets(
+        'long routine name + 100 logged sets on resume card render without overflow at ${scale}x',
+        (tester) async {
+          when(() => mockRoutineRepo.list()).thenAnswer(
+            (_) async => [
+              const Routine(
+                id: 'r-long',
+                name:
+                    'Heavy Upper Body Hypertrophy & Progressive Overload Day A',
+                exercises: [
+                  RoutineExercise(
+                    id: 're-long',
+                    exerciseId: 'ex-1',
+                    name: 'Incline Barbell Bench Press',
+                    muscleGroup: MuscleGroup.chest,
+                    sortOrder: 0,
+                    targetSets: 12,
+                  ),
+                ],
+              ),
+            ],
+          );
+          when(() => mockWorkoutRepo.active()).thenAnswer(
+            (_) async => WorkoutSession(
+              id: 'sess-big',
+              routineId: 'r-long',
+              startTime: DateTime.now().subtract(const Duration(minutes: 95)),
+              status: 'in_progress',
+              localDate: '2026-12-12',
+              sets: List.generate(
+                100,
+                (i) => LoggedSet(
+                  clientId: 'c-$i',
+                  exerciseId: 'ex-1',
+                  setNumber: i + 1,
+                  weightKg: 100,
+                  reps: 10,
+                ),
+              ),
+            ),
+          );
+
+          await pumpAtScale(
+            tester,
+            const WorkoutsRoutinesScreen(),
+            textScale: scale,
+            overrides: [
+              routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+              workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
           );
           await tester.pumpAndSettle();
@@ -325,6 +394,9 @@ void main() {
             overrides: [
               routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
               workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+              profileRepositoryProvider.overrideWithValue(
+                FakeProfileRepository(),
+              ),
             ],
           );
           await tester.pumpAndSettle();
@@ -424,7 +496,7 @@ void main() {
           }
 
           // Labels not clipped
-          for (final label in ['Sets', 'Min Reps', 'Max Reps', 'Start (kg)']) {
+          for (final label in ['Sets', 'Min reps', 'Max reps', 'Start (kg)']) {
             final labelFinder = find.text(label).first;
             final paragraph = tester.renderObject<RenderParagraph>(labelFinder);
             expect(paragraph.didExceedMaxLines, isFalse);
@@ -446,9 +518,9 @@ void main() {
           await tester.pumpAndSettle();
 
           // At large text the empty-state button sits below the fold.
-          await tester.ensureVisible(find.text('Add Exercise').first);
+          await tester.ensureVisible(find.text('Add exercise').first);
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Add Exercise').first);
+          await tester.tap(find.text('Add exercise').first);
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
 
@@ -472,7 +544,7 @@ void main() {
           );
           expectFullyInViewport(
             tester,
-            find.widgetWithText(ElevatedButton, 'Confirm'),
+            find.widgetWithText(FilledButton, 'Confirm'),
           );
         },
       );
@@ -545,6 +617,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          liftRepositoryProvider.overrideWithValue(const EmptyLiftRepository()),
         ],
       );
       await container
@@ -594,7 +667,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('FINISH'));
+        await tester.tap(find.text('Finish'));
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
@@ -651,7 +724,7 @@ void main() {
           await tester.pumpAndSettle();
           expectNoOverflow(tester);
 
-          expect(find.text('Workout Overview'), findsOneWidget);
+          expect(find.text('Workout overview'), findsOneWidget);
           expect(
             tester.getSize(find.byType(BottomSheet)).height,
             lessThanOrEqualTo(640 * 0.9),
@@ -677,7 +750,7 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        expect(find.text('Last time: 3 x 8 at 62.5 kg'), findsOneWidget);
+        expect(find.textContaining('62.5 × 8'), findsNWidgets(3));
         expectFullyInViewport(tester, find.text('Bench Press 1'));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(0));
         expectFullyInViewport(tester, find.byType(NumberStepper).at(1));
@@ -779,9 +852,9 @@ void main() {
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
 
-        final minus15 = find.widgetWithText(TextButton, '-15s');
-        final plus15 = find.widgetWithText(TextButton, '+15s');
-        final skipBtn = find.byTooltip('Skip rest');
+        final minus15 = find.widgetWithText(TextButton, '-15 s');
+        final plus15 = find.widgetWithText(TextButton, '+15 s');
+        final skipBtn = find.widgetWithText(TextButton, 'Skip');
         expectMinTapTarget(tester, minus15, 48);
         expectMinTapTarget(tester, plus15, 48);
         expectMinTapTarget(tester, skipBtn, 48);
@@ -838,6 +911,82 @@ void main() {
         expectNoOverflow(tester);
       });
     }
+
+    for (final scale in const [1.0, 2.0]) {
+      testWidgets('large numbers and primary action reachable at ${scale}x', (
+        tester,
+      ) async {
+        final bigResult = FinishResult(
+          session: WorkoutSession(
+            id: 'sess-big',
+            startTime: DateTime.now().subtract(const Duration(minutes: 999)),
+            status: 'completed',
+            localDate: '2026-12-12',
+          ),
+          setsLogged: 99,
+          durationMinutes: 999,
+          muscleGroups: MuscleGroup.values.take(6).toList(),
+        );
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: bigResult),
+          textScale: scale,
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+        final saveBtn = find.widgetWithText(
+          FilledButton,
+          'Save & begin recovery',
+        );
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+        expectMinTapTarget(tester, saveBtn, 48);
+      });
+    }
+
+    testWidgets(
+      'save button label wraps without truncation at 360 wide and 2x text',
+      (tester) async {
+        await loadSdkFonts();
+        await pumpAtScale(
+          tester,
+          WorkoutFeedbackScreen(finishResult: finishResult),
+          width: 360,
+          height: 640,
+          textScale: 2.0,
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          ],
+        );
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final saveBtn = find.widgetWithText(
+          FilledButton,
+          'Save & begin recovery',
+        );
+        await tester.ensureVisible(saveBtn);
+        await tester.pumpAndSettle();
+
+        final labelFinder = find.descendant(
+          of: saveBtn,
+          matching: find.text('Save & begin recovery'),
+        );
+        expect(labelFinder, findsOneWidget);
+        final paragraph = tester.renderObject<RenderParagraph>(labelFinder);
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.overflow, isNot(TextOverflow.ellipsis));
+        expect(paragraph.overflow, isNot(TextOverflow.fade));
+
+        final btnRect = tester.getRect(saveBtn);
+        final labelRect = tester.getRect(labelFinder);
+        expect(labelRect.top - btnRect.top, greaterThanOrEqualTo(8.0));
+        expect(btnRect.bottom - labelRect.bottom, greaterThanOrEqualTo(8.0));
+      },
+    );
 
     testWidgets(
       'headline scales with system text; ladder >= 48 dp supports tap and horizontal drag',
@@ -957,17 +1106,22 @@ void main() {
             ),
           ],
         );
+        final routineRepo = _MockRoutineRepository();
+        when(() => routineRepo.list()).thenAnswer((_) async => []);
+        when(() => repo.active()).thenAnswer((_) async => null);
+        when(
+          () => repo.history(days: any(named: 'days')),
+        ).thenAnswer((_) async => []);
         await pumpAtScale(
           tester,
           const MuscleRecoveryScreen(),
-          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(repo),
+            routineRepositoryProvider.overrideWithValue(routineRepo),
+          ],
         );
         await tester.pumpAndSettle();
-        for (final f in [
-          find.byKey(const Key('recovery-tab-anatomy')),
-          find.byKey(const Key('recovery-tab-breakdown')),
-          find.byTooltip('Back'),
-        ]) {
+        for (final f in [find.byTooltip('Back')]) {
           final data = tester.getSemantics(f).getSemanticsData();
           expect(
             data.hasAction(SemanticsAction.tap),
@@ -1010,7 +1164,12 @@ void main() {
           ),
         );
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(repo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(repo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
         await container
@@ -1053,8 +1212,8 @@ void main() {
 
         await tester.tap(find.text('Log set 1'));
         await tester.pumpAndSettle();
-        expectTap(find.widgetWithText(TextButton, '-15s'));
-        expectTap(find.widgetWithText(TextButton, '+15s'));
+        expectTap(find.widgetWithText(TextButton, '-15 s'));
+        expectTap(find.widgetWithText(TextButton, '+15 s'));
         expectTap(find.byTooltip('Skip rest'));
         container.read(activeWorkoutControllerProvider.notifier).skipRest();
         await tester.pumpWidget(const SizedBox());
@@ -1065,6 +1224,7 @@ void main() {
 
   group('MuscleRecoveryScreen layout & targets (360x640)', () {
     late _MockWorkoutRepository mockWorkoutRepo;
+    late _MockRoutineRepository mockRoutineRepo;
 
     final recovery16 = MuscleGroup.values.map((mg) {
       return MuscleRecovery(
@@ -1079,9 +1239,15 @@ void main() {
 
     setUp(() {
       mockWorkoutRepo = _MockWorkoutRepository();
+      mockRoutineRepo = _MockRoutineRepository();
       when(
         () => mockWorkoutRepo.recovery(),
       ).thenAnswer((_) async => recovery16);
+      when(() => mockWorkoutRepo.active()).thenAnswer((_) async => null);
+      when(
+        () => mockWorkoutRepo.history(days: any(named: 'days')),
+      ).thenAnswer((_) async => []);
+      when(() => mockRoutineRepo.list()).thenAnswer((_) async => []);
     });
 
     for (final scale in scales) {
@@ -1092,6 +1258,10 @@ void main() {
           textScale: scale,
           overrides: [
             workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+            routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -1099,42 +1269,40 @@ void main() {
       });
     }
 
-    testWidgets(
-      'Breakdown tab is default, headline scales with system text, back and tabs >= 48 dp',
-      (tester) async {
-        await pumpAtScale(
-          tester,
-          const MuscleRecoveryScreen(),
-          textScale: 2.0,
-          overrides: [
-            workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
-          ],
-        );
-        await tester.pumpAndSettle();
-        expectNoOverflow(tester);
+    testWidgets('headline scales with system text, back and button >= 48 dp', (
+      tester,
+    ) async {
+      await pumpAtScale(
+        tester,
+        const MuscleRecoveryScreen(),
+        textScale: 2.0,
+        overrides: [
+          workoutRepositoryProvider.overrideWithValue(mockWorkoutRepo),
+          routineRepositoryProvider.overrideWithValue(mockRoutineRepo),
+          profileRepositoryProvider.overrideWithValue(FakeProfileRepository()),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expectNoOverflow(tester);
 
-        // Breakdown is default
-        expect(find.text('ALL MUSCLE GROUPS'), findsOneWidget);
+      final headline = tester.renderObject<RenderParagraph>(
+        find.textContaining('Train '),
+      );
+      expect(headline.textScaler.scale(14.0), 28.0);
 
-        // Headline scales with system text (Text.rich, not RichText)
-        final headline = tester.renderObject<RenderParagraph>(
-          find.textContaining('Where you '),
-        );
-        expect(headline.textScaler.scale(14.0), 28.0);
+      expectMinTapTarget(tester, find.byTooltip('Back'), 48);
+      expectMinTapTarget(
+        tester,
+        find.widgetWithText(ElevatedButton, 'Build a routine'),
+        48,
+      );
 
-        // Back button and tabs >= 48 dp
-        expectMinTapTarget(tester, find.byTooltip('Back'), 48);
-        expectMinTapTarget(
-          tester,
-          find.byKey(const Key('recovery-tab-anatomy')),
-          48,
-        );
-        expectMinTapTarget(
-          tester,
-          find.byKey(const Key('recovery-tab-breakdown')),
-          48,
-        );
-      },
-    );
+      await tester.scrollUntilVisible(
+        find.text('Still recovering'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Still recovering'), findsOneWidget);
+    });
   });
 }

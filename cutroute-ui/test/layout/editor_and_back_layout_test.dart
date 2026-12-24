@@ -5,7 +5,11 @@ import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/widgets/kinetic_button.dart';
+import 'package:cutroute/features/lifts/lift_repository.dart';
+import 'package:cutroute/features/profile/profile_repository.dart';
 import 'package:cutroute/features/routines/routine_editor_controller.dart';
+import '../test_utils/fake_lift_repository.dart';
+import '../test_utils/fake_profile_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/routines/routine_repository.dart';
 import 'package:cutroute/features/routines/routine_validation.dart';
@@ -66,6 +70,9 @@ void main() {
           overrides: [
             routineRepositoryProvider.overrideWithValue(routineRepo),
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            profileRepositoryProvider.overrideWithValue(
+              FakeProfileRepository(),
+            ),
           ],
         );
         await tester.pumpAndSettle();
@@ -182,7 +189,12 @@ void main() {
           ),
         );
         final container = ProviderContainer(
-          overrides: [workoutRepositoryProvider.overrideWithValue(workoutRepo)],
+          overrides: [
+            workoutRepositoryProvider.overrideWithValue(workoutRepo),
+            liftRepositoryProvider.overrideWithValue(
+              const EmptyLiftRepository(),
+            ),
+          ],
         );
         addTearDown(container.dispose);
         await container

@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
-import 'package:cutroute/core/theme/colors.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/nutrition/nutrition_providers.dart';
 import 'package:cutroute/main.dart';
 import 'package:cutroute/screens/meal_form_screen.dart';
@@ -43,6 +43,13 @@ Map<String, dynamic> _mealJson({
   'created_at': loggedAt,
   'updated_at': loggedAt,
 };
+
+Finder _nutritionTodayLabel() => find.descendant(
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == 'Choose day: Today',
+  ),
+  matching: find.text('Today'),
+);
 
 void main() {
   late FakeBackend backend;
@@ -102,6 +109,7 @@ void main() {
     await tester.pumpAndSettle();
 
     if (initialRoute != '/workouts') {
+      backend.mealsGetDates.clear();
       container.read(routerProvider).go(initialRoute);
       await tester.pumpAndSettle();
     }
@@ -273,7 +281,7 @@ void main() {
       );
 
       final overText = tester.widget<Text>(find.text('120 kcal over'));
-      expect(overText.style?.color, isNot(equals(AppColors.error)));
+      expect(overText.style?.color, isNot(equals(OrangeColors.error)));
       expect(find.text('2,120 of 2,000 kcal eaten'), findsOneWidget);
     });
 
@@ -373,7 +381,7 @@ void main() {
           ],
         );
 
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Dec 14 Meal'), findsOneWidget);
         final nextBtn = tester.widget<IconButton>(
           find.widgetWithIcon(IconButton, Icons.chevron_right),
@@ -387,7 +395,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Dec 15 Meal'), findsOneWidget);
         expect(find.text('Dec 14 Meal'), findsNothing);
 
@@ -405,7 +413,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Dec 13 Meal'), findsOneWidget);
-        expect(find.text('Today'), findsNothing);
+        expect(_nutritionTodayLabel(), findsNothing);
 
         // Picking Today again via date picker (or stepping to Today) re-enables following Today
         await tester.tap(find.byTooltip('Next day'));
@@ -414,7 +422,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Next day'));
         await tester.pumpAndSettle();
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Dec 16 Meal'), findsOneWidget);
 
         // Switch to Workouts tab, cross midnight to 2026-12-17, return to Nutrition -> shows new Today
@@ -423,7 +431,7 @@ void main() {
         fakeNow = DateTime(2026, 12, 17, 8, 0);
         await tester.tap(find.text('Nutrition'));
         await tester.pumpAndSettle();
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Dec 16 Meal'), findsNothing);
       },
     );
@@ -849,7 +857,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Day view is now Today and shows Meal 6 with source repeat
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Meal 6'), findsOneWidget);
         expect(backend.mealCreateBodies.last['date'], '2026-12-14');
         expect(backend.mealCreateBodies.last['source'], 'repeat');
@@ -879,7 +887,7 @@ void main() {
         await pumpNutritionApp(tester);
 
         // Open date picker and verify future day (Dec 15) cannot be picked
-        await tester.tap(find.text('Today'));
+        await tester.tap(_nutritionTodayLabel());
         await tester.pumpAndSettle();
         expect(find.byType(DatePickerDialog), findsOneWidget);
         final picker = tester.widget<DatePickerDialog>(
@@ -941,7 +949,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Day view must show Today with the saved meal (no disposed-ref crash)
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('Repeated Oats'), findsOneWidget);
 
         // Save again and verify form pops as soon as save succeeds, before day reload finishes
@@ -1185,18 +1193,18 @@ void main() {
         expect(find.byType(WelcomeScreen), findsOneWidget);
 
         // Sign in as User B
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Nutrition'));
         await tester.pumpAndSettle();
 
-        expect(find.text('Today'), findsOneWidget);
+        expect(_nutritionTodayLabel(), findsOneWidget);
         expect(find.text('User A Steak'), findsNothing);
         expect(
           find.text('Nothing logged yet today. Add your first meal.'),
@@ -1262,12 +1270,12 @@ void main() {
         // and complete slowA AFTER B has loaded!
         backend.holdMealsByDate.remove('2026-12-14');
 
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         await tester.tap(find.text('Nutrition'));
@@ -1315,12 +1323,12 @@ void main() {
         await tester.pumpAndSettle();
 
         // Sign in B and hold Nutrition load for Today before opening Nutrition tab
-        await tester.tap(find.text('Sign In'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
         await tester.enterText(find.byType(TextField).at(0), 'b@example.com');
         await tester.enterText(find.byType(TextField).at(1), 'password123');
-        await tester.ensureVisible(find.text('Sign In'));
-        await tester.tap(find.text('Sign In'));
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.tap(find.text('Sign in'));
         await tester.pumpAndSettle();
 
         final holdB = Completer<void>();

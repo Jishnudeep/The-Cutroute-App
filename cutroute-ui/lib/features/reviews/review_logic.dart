@@ -172,6 +172,13 @@ ReviewActionFailure classifyReviewActionError(Object error) {
   );
 }
 
+String formatReviewQuotaLine(ReviewQuota quota) {
+  if (quota.remaining <= 0) {
+    return 'No reviews left today. You can ask for more tomorrow.';
+  }
+  return '${quota.remaining} of ${quota.dailyLimit} left today';
+}
+
 List<Review> upsertReviewInList(List<Review> existing, Review review) {
   final next = [
     review,

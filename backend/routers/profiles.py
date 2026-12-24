@@ -1,4 +1,6 @@
+import logging
 from fastapi import APIRouter, Depends, Header, HTTPException, status
+from postgrest.exceptions import APIError
 from supabase import AsyncClient
 from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.profiles import ProfileResponse, ProfileUpdate
@@ -6,7 +8,18 @@ from backend.services.calorie_calculator import PlanRefusedError, calculate_targ
 from backend.services.dates import validate_timezone
 from backend.services.exercise_names import seed_starter_exercises
 
+logger = logging.getLogger("cutroute.profiles")
+
 router = APIRouter(prefix="/api/profiles", tags=["profiles"])
+
+_CARDIO_BUDGET_COL = "cardio_adds_to_budget"
+_CARDIO_BUDGET_UNAVAILABLE_DETAIL = (
+    "Counting cardio calories isn't available yet. The database needs an update."
+)
+
+
+def _is_missing_column_error(exc: APIError, column: str) -> bool:
+    return exc.code in ("PGRST204", "42703") and column in (exc.message or "")
 
 _TARGET_COLUMNS = (
     "maintenance_calories",
@@ -84,7 +97,20 @@ async def update_profile(
         for col in _TARGET_COLUMNS:
             update_data[col] = None
 
-    res = await supabase_client.table("profiles").update(update_data).eq("id", user_id).execute()
+    try:
+        res = await supabase_client.table("profiles").update(update_data).eq("id", user_id).execute()
+    except APIError as exc:
+        if _CARDIO_BUDGET_COL in update_data and _is_missing_column_error(exc, _CARDIO_BUDGET_COL):
+            logger.warning(
+                "Profile update rejected because column %s is missing (%s)",
+                _CARDIO_BUDGET_COL,
+                exc.code,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=_CARDIO_BUDGET_UNAVAILABLE_DETAIL,
+            ) from exc
+        raise
     if not res.data:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
     return res.data[0]
