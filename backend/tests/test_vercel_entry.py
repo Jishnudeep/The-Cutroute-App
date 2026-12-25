@@ -20,9 +20,9 @@ def test_vercel_runs_the_entry_point_next_to_the_database():
     assert all((ROOT / path).is_file() for path in config["functions"])
 
 
-def test_root_requirements_use_the_server_list():
-    lines = (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
+def test_root_requirements_match_the_server_list():
+    # Vercel only reads the root file and cannot follow a `-r` line, so it is a copy.
+    root = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    backend = (ROOT / "backend" / "requirements.txt").read_text(encoding="utf-8")
 
-    assert [line for line in lines if line and not line.startswith("#")] == [
-        "-r backend/requirements.txt"
-    ]
+    assert root == backend, "Run: cp backend/requirements.txt requirements.txt"

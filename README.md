@@ -64,7 +64,7 @@ The backend runs on Vercel, in Seoul (`icn1`) next to the Supabase database.
 
 - `index.py`: the entry point Vercel loads.
 - `vercel.json`: the region and time limit.
-- `requirements.txt`: points at `backend/requirements.txt`.
+- `requirements.txt`: a copy of `backend/requirements.txt`. Copy it again whenever that file changes.
 - `.vercelignore`: leaves out the Flutter app, docs and tests.
 
 Set the variables from `backend/.env.example` in the Vercel project settings. Never commit them. Build the app with the server's address: `flutter build apk --release --dart-define=API_BASE_URL=https://<address>`.
