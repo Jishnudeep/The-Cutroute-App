@@ -60,7 +60,7 @@ uv run --project backend uvicorn backend.main:app --reload
 
 ### Hosting the Backend
 
-The backend runs on Vercel, in Seoul (`icn1`) next to the Supabase database.
+The backend runs on Vercel in Mumbai (`bom1`), close to its users. The Supabase database is in Seoul (`ap-northeast-2`).
 
 - `index.py`: the entry point Vercel loads.
 - `vercel.json`: the region and time limit.

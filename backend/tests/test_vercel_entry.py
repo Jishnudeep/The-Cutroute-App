@@ -13,10 +13,10 @@ def test_entry_point_is_the_real_app():
     assert index.app is app
 
 
-def test_vercel_runs_the_entry_point_next_to_the_database():
+def test_vercel_runs_the_entry_point_in_mumbai():
     config = json.loads((ROOT / "vercel.json").read_text(encoding="utf-8"))
 
-    assert config["regions"] == ["icn1"]
+    assert config["regions"] == ["bom1"]
     assert all((ROOT / path).is_file() for path in config["functions"])
 
 
