@@ -108,7 +108,7 @@ Required settings:
 
 - `SUPABASE_URL`: Your Supabase project URL.
 - `SUPABASE_KEY`: Your Supabase anon key.
-- At least one token verifier: `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`. The example file already fills in `SUPABASE_JWKS_URL`, so replace it with your own project URL in the form `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`.
+- At least one token verifier: `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`. The URL has the form `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`, and the example file holds a placeholder for your project reference.
 
 Optional settings in `backend/.env` (defaults from `backend/config.py`):
 
