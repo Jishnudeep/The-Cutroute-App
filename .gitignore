@@ -33,22 +33,10 @@
 Thumbs.db
 desktop.ini
 
-# Project Specific
-# (Selective adding handled by setup_github.ps1)
-
 # Logs
 logs/
 *.log
 
-
-.graphify_analyze.py
-.mcp.json
-BACKEND_IMPLEMENTATION.md
-download_stitch_assets.py
-stitch_assets
-.agents
+# Local tool settings
 .claude
-.repowise
-graphify-out
-PRD
-setup_github.ps1
+.mcp.json

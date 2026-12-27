@@ -1,5 +1,5 @@
 name: cutroute
-description: "A new Flutter project."
+description: "CutRoute, a fitness and nutrition tracker."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -31,12 +31,8 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # The following adds the Cupertino Icons font to your application.
-  # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^1.0.8
   google_fonts: ^8.0.2
   fl_chart: ^1.2.0
-  material_symbols_icons: ^4.2906.0
   go_router: ^17.1.0
   dio: ^5.11.1
   flutter_secure_storage: ^11.2.0

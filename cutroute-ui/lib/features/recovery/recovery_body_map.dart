@@ -7,15 +7,14 @@ import '../../core/theme/orange_theme.dart';
 import '../workouts/workout_models.dart';
 import 'recovery_logic.dart';
 
-/// Base viewBox dimensions from `.impeccable/mocks/progress/recovery.html`.
+/// Size of the coordinate space the body paths below are drawn in.
 const double kBodyMapViewWidth = 318.0;
 const double kBodyMapViewHeight = 330.0;
 const double _halfScale = 1.32;
 const double _frontCenterX = 78.0;
 const double _backCenterX = 240.0;
 
-/// Non-tappable silhouette shapes (head, hand, foot) copied verbatim from
-/// `.impeccable/mocks/progress/recovery.html`.
+/// Non-tappable silhouette shapes (head, hand, foot).
 const List<String> _silhouettePaths = [
   'M0 3C8 3 11 9 10 17C9 24 5 29 0 29z',
   'M41 135L45 135C48 141 47 148 43 149C40 146 39 141 41 135z',
@@ -29,8 +28,7 @@ class _MusclePathDef {
   const _MusclePathDef(this.group, this.svgPath);
 }
 
-/// Front muscles (one half, mirrored in painting/hit-testing), verbatim from
-/// `.impeccable/mocks/progress/recovery.html`.
+/// Front muscles (one half, mirrored in painting/hit-testing).
 const List<_MusclePathDef> _frontMuscleDefs = [
   _MusclePathDef(MuscleGroup.traps, 'M6 31L17 39L6 40z'),
   _MusclePathDef(
@@ -64,8 +62,7 @@ const List<_MusclePathDef> _frontMuscleDefs = [
   ),
 ];
 
-/// Back muscles (one half, mirrored in painting/hit-testing), verbatim from
-/// `.impeccable/mocks/progress/recovery.html`.
+/// Back muscles (one half, mirrored in painting/hit-testing).
 const List<_MusclePathDef> _backMuscleDefs = [
   _MusclePathDef(MuscleGroup.traps, 'M1 30L6 31L19 40C12 48 7 62 1 78z'),
   _MusclePathDef(

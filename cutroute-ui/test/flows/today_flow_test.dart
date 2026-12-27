@@ -934,7 +934,7 @@ void main() {
     });
   });
 
-  group('Batch 5: past-day status card wording', () {
+  group('Past-day status card wording', () {
     testWidgets(
       'past day below target says under your, exact says on target, today keeps left',
       (tester) async {

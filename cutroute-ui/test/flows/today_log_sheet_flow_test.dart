@@ -815,7 +815,7 @@ void main() {
     );
   }
 
-  group('Batch 4: Workout row always listed on today + sheet', () {
+  group('Workout row always listed on today + sheet', () {
     testWidgets(
       'after a finished workout today shows Next routine after it and starts it',
       (tester) async {
@@ -1210,7 +1210,7 @@ void main() {
     );
   });
 
-  group('Batch 4: screen reader tap actions on buttons', () {
+  group('Screen reader tap actions on buttons', () {
     SemanticsNode rootSemanticsOf(WidgetTester tester) {
       var node = tester.getSemantics(find.byType(MaterialApp));
       while (node.parent != null) {

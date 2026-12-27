@@ -1,17 +1,25 @@
-# cutroute
+# CutRoute app
 
-A new Flutter project.
+This folder contains the CutRoute Flutter app.
 
-## Getting Started
+## Run
 
-This project is a starting point for a Flutter application.
+From this folder:
 
-A few resources to get you started if this is your first Flutter project:
+```bash
+flutter pub get
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+By default, the app calls `http://10.0.2.2:8000` (the host computer from an Android emulator); pass `--dart-define=API_BASE_URL=<url>` to use a different backend address.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Test
+
+From this folder:
+
+```bash
+flutter analyze
+flutter test
+```
+
+See the root [README.md](../README.md) for backend setup, environment variables, database migrations, privacy details, and release builds.
