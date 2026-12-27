@@ -1,0 +1,13 @@
+# Vercel only runs the server, so leave everything else out.
+/.claude
+/.impeccable
+/cutroute-ui
+/docs
+/reviews
+/backend/migrations
+/backend/scripts
+/backend/tests
+/backend/Dockerfile
+**/.env
+**/.venv
+**/__pycache__

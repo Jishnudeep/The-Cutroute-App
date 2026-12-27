@@ -58,6 +58,17 @@ From the repository root:
 uv run --project backend uvicorn backend.main:app --reload
 ```
 
+### Hosting the Backend
+
+The backend runs on Vercel in Mumbai (`bom1`), next to the Supabase database (`ap-south-1`) and close to its users.
+
+- `index.py`: the entry point Vercel loads.
+- `vercel.json`: the region and time limit.
+- `requirements.txt`: a copy of `backend/requirements.txt`. Copy it again whenever that file changes.
+- `.vercelignore`: leaves out the Flutter app, docs and tests.
+
+Set the variables from `backend/.env.example` in the Vercel project settings. Never commit them. Build the app with the server's address: `flutter build apk --release --dart-define=API_BASE_URL=https://<address>`.
+
 ### Running the Flutter App
 
 From `cutroute-ui/`:

@@ -21,9 +21,9 @@ docker build -f backend/Dockerfile -t cutroute-backend .
 ```bash
 docker run -p 8000:8000 \
   -e PORT=8000 \
-  -e SUPABASE_URL="https://ryycjqqfralolbshuaru.supabase.co" \
+  -e SUPABASE_URL="https://hvgfmtosdusmsmngiizn.supabase.co" \
   -e SUPABASE_KEY="<anon_or_service_key>" \
-  -e SUPABASE_JWKS_URL="https://ryycjqqfralolbshuaru.supabase.co/auth/v1/.well-known/jwks.json" \
+  -e SUPABASE_JWKS_URL="https://hvgfmtosdusmsmngiizn.supabase.co/auth/v1/.well-known/jwks.json" \
   -e CORS_ALLOW_ORIGINS="http://localhost:8000,http://10.0.2.2:8000" \
   cutroute-backend
 ```
@@ -32,10 +32,10 @@ docker run -p 8000:8000 \
 
 Configure the following variables in the hosting provider dashboard:
 - `PORT`: Provided automatically by the host (defaults to `8000`).
-- `SUPABASE_URL`: `https://ryycjqqfralolbshuaru.supabase.co` (required).
+- `SUPABASE_URL`: `https://hvgfmtosdusmsmngiizn.supabase.co` (required).
 - `SUPABASE_KEY`: Supabase anon public key (required).
 - Token verifier (required — set at least one of `SUPABASE_JWKS_URL` or `SUPABASE_JWT_SECRET`):
-  - `SUPABASE_JWKS_URL`: `https://ryycjqqfralolbshuaru.supabase.co/auth/v1/.well-known/jwks.json` (must be `https`; for ES256/RS256 JWT verification).
+  - `SUPABASE_JWKS_URL`: `https://hvgfmtosdusmsmngiizn.supabase.co/auth/v1/.well-known/jwks.json` (must be `https`; for ES256/RS256 JWT verification).
   - `SUPABASE_JWT_SECRET`: Supabase HS256 JWT secret (if HS256).
 - `GEMINI_API_KEY`: Google Gemini API key (for Plan 2 AI features).
 - `CORS_ALLOW_ORIGINS`: Comma-separated list of allowed origins.
