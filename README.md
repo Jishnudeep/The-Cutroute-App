@@ -1,56 +1,125 @@
-# CutRoute
+<div align="center">
+  <img src="docs/images/icon.png" width="112" height="112" alt="CutRoute app icon">
+  <h1>CutRoute</h1>
+  <p>A fitness and nutrition tracking app built with Flutter, FastAPI, and Supabase.</p>
+</div>
 
-CutRoute is a fitness and nutrition tracking app built with Flutter and FastAPI.
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/today.png" alt="Today tab with calories and protein left, and the next workout, snack and steps" width="240"><br><sub>Today</sub></td>
+    <td align="center" width="33%"><img src="docs/images/workout-logging.png" alt="Logging set 3 of bench press with the rest timer and last week's sets" width="240"><br><sub>Workout logging</sub></td>
+    <td align="center" width="33%"><img src="docs/images/recovery.png" alt="Recovery screen with a front and back body map of which muscles are ready" width="240"><br><sub>Recovery</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/progress-workouts.png" alt="Progress tab, Workouts view, with weekly volume totals and chart" width="240"><br><sub>Progress, Workouts view</sub></td>
+    <td align="center" width="33%"><img src="docs/images/progress-lifts.png" alt="Progress tab, Lifts view, listing each lift with its trend" width="240"><br><sub>Progress, Lifts view</sub></td>
+    <td align="center" width="33%"><img src="docs/images/nutrition.png" alt="Nutrition tab with calories left, macros and the day's meals" width="240"><br><sub>Nutrition</sub></td>
+  </tr>
+</table>
 
-## What the app does
+These pictures show sample data.
 
-- **Home**: Shows your saved current weight and target weight (or a link to add your details) and how many days you trained this month.
-- **Workouts**: Build and edit routines from the exercise catalog or add custom exercises, start or resume a workout, log sets with a rest timer and past-session comparison, view lift graphs (heaviest weight, volume, and recent sets), open past workouts from the monthly calendar (private notes are shown only to their owner), rate workout effort (1 to 10) with optional private notes, and open **Recovery** to see a recovery estimate across 16 muscle groups on an interactive front-and-back body map, which muscles are ready or still recovering, and a button to start the next routine or resume an open workout.
-- **Nutrition**: Log meals by day (with optional fiber), track daily calories, protein, carbs, and fat against your daily targets (when set), see the day's fiber total when entered on at least one meal, repeat recent meals, and optionally estimate calories and macros from a photo or short description.
-- **Cardio**: Log cardio sessions (walking, running, cycling, swimming, or other; intensity, duration, optional distance and calories burned), type daily steps by hand, and view a 7-day summary alongside recent sessions.
-- **Progress**: See your weight trend and log weigh-ins, food averages against your targets, weekly workout volume/sets/time and muscle sets alongside a monthly calendar and steps/cardio charts, and lift graphs. Open **AI Reviews** from Progress's app bar or the **Review my week** button on the Weight view.
-- **AI Reviews**: Reached from Progress (not a tab). Ask by hand for a written review of today's workout, today's meals, or the last 7 days (see how many reviews remain today before asking; up to 10 per day by default with no automatic schedule), read reviews from the last 30 days, and redo a review if needed.
-- **Profile, Your details, and Daily targets**: View your signed-in email, open **Your details** to edit body details, goal, target weight, and activity level, view or recalculate daily calorie and macro targets under **Daily targets**, edit or remove your daily step goal, and sign out.
+## What it does
+
+Dark theme only. Weights are in kg.
+
+- **Today**
+  - Switch between days using the header arrows or the week strip.
+  - See daily calories and macros left or eaten against your targets, or a prompt to set targets.
+  - View suggested next actions for today (resume or start a workout, weigh in, log a meal, add steps, or open a daily review) alongside items already logged that day.
+  - Open the log button to add a meal, weigh-in, workout, cardio session, or step count.
+
+- **Workouts**
+  - Create and edit routines from the exercise catalog or add custom exercises.
+  - Start or resume a workout, log sets with a rest timer, and see values from the last time you did each exercise.
+  - The Graphs button during a workout opens that exercise's graphs.
+  - Tap a marked day on the calendar to show that workout. Rate effort from 1 to 10 and keep optional private workout notes visible only to you.
+
+- **Nutrition**
+  - Log meals by day with calories, protein, carbs, fat, and optional fiber (breakfast, lunch, snack, dinner, and drinks).
+  - Track daily calories and macros against your targets. Cardio calories are added to the calorie budget if that is switched on in Profile (it is off by default).
+  - See the daily fiber total when fiber is entered on at least one meal.
+  - Repeat recent meals, or estimate calories and macros from a photo or short description.
+
+- **Cardio**
+  - Log walking, running, cycling, swimming, or other sessions with intensity, duration, and optional distance in km and calories burned.
+  - Enter daily step counts by hand.
+  - Review a 7-day summary alongside recent sessions.
+
+- **Progress**
+  - Weight view: track weigh-ins over time, see the 7-day average and weekly rate, log new weigh-ins, and jump to AI reviews with the Review my week button.
+  - Food view: compare daily averages against your targets, with logged gaps left out of averages.
+  - Workouts view: inspect weekly volume, sets, or time, weekly sets per muscle group, a monthly workout calendar, and weekly steps and cardio charts.
+  - Lifts view: open any logged exercise to view heaviest weight, volume (or total reps for bodyweight exercises), and recent sets.
+
+- **Profile, recovery, and AI reviews**
+  - Profile (opens from the avatar on Today or Workouts): view your signed-in email, edit body details, goal, target weight, and activity level under Change my details, recalculate daily targets, set or remove your daily step goal, toggle whether cardio calories add to your daily budget, and sign out.
+  - Recovery (opened from the Recovery card on Workouts): view a recovery estimate across 16 muscle groups on an interactive front-and-back body map, see which muscles are ready, almost ready, or still resting, and start the next routine or resume an active workout.
+  - AI reviews (opened from the Progress app bar, the Review my week button on Weight, or Today): request a written review of today's workout, today's meals, or the last 7 days, check how many reviews remain today, read reviews from the last 30 days, and redo a review if needed.
 
 ## AI features and privacy
 
-- Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. Leaving `GEMINI_API_KEY` blank disables both cleanly.
-- When you ask for a photo meal estimate or an AI review, CutRoute sends the meal photo or your logged data for that day or week (workouts, meals, cardio, steps, weight, goal, and daily targets) to Google's Gemini service after you confirm a one-time notice. Those notices come back after signing out.
-- A typed meal description has no notice to confirm: the meal form only says "Your description is sent to Google for the estimate."
-- Private workout notes (`private_note`) are never sent to Google.
+- Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. When it is blank, neither feature calls an external service and both return a plain message. You can still enter meal numbers by hand.
+- Meal photos must be JPEG or PNG, up to 1.5 MB. The backend strips metadata (EXIF, text, comment, and time fields) in memory, sends the image to Google's Gemini service, and does not save it.
+- AI reviews send a JSON snapshot of the relevant logs to Google's Gemini service:
+  - Daily workout review: date, weekday, routine name, duration, effort rating and label, exercises and completed sets, comparisons to the previous session, totals, and cardio logged that day.
+  - Daily meal review: date, weekday, meal names, types, calories, macros, fiber, whether each meal was estimated, totals, goal, and daily targets.
+  - Weekly review: 7 days of workout, set, volume, effort, meal, calorie, protein, cardio minute, step, and weight entries, plus totals, day counts, averages, weight change, goal, calorie target, and protein target.
+- There are two separate confirmation notices: one before your first photo estimate and one before your first AI review. Each explains that the data goes to Google's Gemini service and that Google may keep it, use it to improve its products, and have people review it. Acceptance is stored securely on the device and cleared on sign out, so both notices show again after signing out.
+- A typed meal description has no confirmation dialog. The meal form shows "Your description is sent to Google for the estimate." before you submit.
+- Private workout notes are never selected or sent to Google. AI review snapshots also leave out your email address, user ID, auth tokens, age, height, and gender.
+- Per-user rate limits are counted in server memory per worker process and reset when the server restarts. Defaults are 30 meal estimates per local day, 6 per minute, and 10 AI reviews per local day.
 
-## Tech Stack
+## Tech stack
 
-- **Frontend**: Flutter / Dart
-- **Backend**: Python 3.12+ / FastAPI / Supabase (managed with `uv`)
+- Frontend: Flutter and Dart (Riverpod, GoRouter, Dio, fl_chart, flutter_secure_storage, image_picker)
+- Backend: Python 3.12+, FastAPI, Pydantic Settings, httpx, and python-jose, managed with `uv`
+- Database and auth: Supabase (Postgres with Row Level Security and Supabase Auth)
+- AI: Google Gemini (optional, for meal estimates and AI reviews)
 
-## Project Structure
+## Project structure
 
-- `cutroute-ui/`: Flutter mobile application.
-- `backend/`: FastAPI and Supabase backend API.
-- `docs/`: Specifications, plans, deployment notes, and progress log.
+- `cutroute-ui/`: Flutter app.
+- `backend/`: FastAPI backend.
+  - `backend/migrations/`: Numbered SQL migrations (`001` to `007`).
+  - `backend/tests/`: Pytest suite.
+- `index.py`, `vercel.json`, `requirements.txt`, `.vercelignore`: Root Vercel deployment files.
 
-## Getting Started
+## Getting started
 
 ### Prerequisites
 
-- [Flutter SDK](https://docs.flutter.dev/get-started/install) and [Dart SDK](https://dart.dev/get-started) (3.11+)
-- [Python 3.12+](https://www.python.org/downloads/) and [`uv`](https://docs.astral.sh/uv/)
+- Flutter SDK (Dart comes with it; `cutroute-ui/pubspec.yaml` requires Dart 3.11.4 or newer)
+- Python 3.12+
+- `uv`
+- A Supabase project
 
-### Backend Environment
+### Database
 
-Copy `backend/.env.example` to `backend/.env` and set your Supabase credentials (`SUPABASE_URL`, `SUPABASE_KEY`, and at least one of `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`).
+For a new Supabase database, run every file in `backend/migrations/` once, in number order, for example in the Supabase SQL editor. The Supabase CLI `db push` command does not pick up `backend/migrations/`.
 
-Optional backend settings in `backend/.env`:
+The backend gives each new user 60 starter exercises, so there is nothing to seed.
 
-- `GEMINI_API_KEY`: Enables meal estimates and AI reviews (sent to Google Gemini).
-- `GEMINI_MODEL`: Gemini model name (default `gemini-3.5-flash-lite`).
-- `ESTIMATE_DAILY_CAP`: Per-user meal estimate limit per local day (default `30`).
-- `ESTIMATE_PER_MINUTE`: Per-user meal estimate limit per minute (default `6`).
-- `REVIEW_DAILY_CAP`: Per-user AI review limit per local day (default `10`).
-- `CORS_ALLOW_ORIGINS`: Comma-separated list of extra allowed origins.
+### Backend environment
 
-### Running the Backend
+Copy `backend/.env.example` to `backend/.env`.
+
+Required settings:
+
+- `SUPABASE_URL`: Your Supabase project URL.
+- `SUPABASE_KEY`: Your Supabase anon key.
+- At least one token verifier: `SUPABASE_JWT_SECRET` or `SUPABASE_JWKS_URL`. The example file already fills in `SUPABASE_JWKS_URL`, so replace it with your own project URL in the form `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json`.
+
+Optional settings in `backend/.env` (defaults from `backend/config.py`):
+
+- `GEMINI_API_KEY`: Blank by default. Enables meal estimates and AI reviews when set.
+- `GEMINI_MODEL`: Default `gemini-3.5-flash-lite`.
+- `ESTIMATE_DAILY_CAP`: Default `30` (minimum `1`). Per-user meal estimates per local day.
+- `ESTIMATE_PER_MINUTE`: Default `6` (minimum `1`). Per-user meal estimates per minute.
+- `REVIEW_DAILY_CAP`: Default `10` (minimum `1`). Per-user AI reviews per local day.
+- `CORS_ALLOW_ORIGINS`: Blank by default. Comma-separated list of extra allowed origins.
+
+### Run the backend
 
 From the repository root:
 
@@ -58,18 +127,7 @@ From the repository root:
 uv run --project backend uvicorn backend.main:app --reload
 ```
 
-### Hosting the Backend
-
-The backend runs on Vercel in Mumbai (`bom1`), next to the Supabase database (`ap-south-1`) and close to its users.
-
-- `index.py`: the entry point Vercel loads.
-- `vercel.json`: the region and time limit.
-- `requirements.txt`: a copy of `backend/requirements.txt`. Copy it again whenever that file changes.
-- `.vercelignore`: leaves out the Flutter app, docs and tests.
-
-Set the variables from `backend/.env.example` in the Vercel project settings. Never commit them. Build the app with the server's address: `flutter build apk --release --dart-define=API_BASE_URL=https://<address>`.
-
-### Running the Flutter App
+### Run the app
 
 From `cutroute-ui/`:
 
@@ -78,15 +136,42 @@ flutter pub get
 flutter run
 ```
 
-### Running Tests
+By default, the app calls `http://10.0.2.2:8000`, which points to the host machine from an Android emulator. For any other target, pass `--dart-define=API_BASE_URL=http://<address>:8000`.
 
-From the repository root (backend tests):
+For a physical phone on your local network, pass your computer's network address to `API_BASE_URL` and start the backend with `--host 0.0.0.0`:
+
+```bash
+uv run --project backend uvicorn backend.main:app --reload --host 0.0.0.0
+```
+
+Use an `https` address for release builds.
+
+### Build the app
+
+From `cutroute-ui/`:
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://<address>
+```
+
+## Hosting on Vercel
+
+- `index.py` is the entry point Vercel loads.
+- `vercel.json` sets the framework to `fastapi`, the region to `bom1` (Mumbai; change it to one near your Supabase database), and a 60 second function time limit.
+- The root `requirements.txt` is a copy of `backend/requirements.txt`. Copy it again whenever `backend/requirements.txt` changes.
+- `.vercelignore` excludes files the server does not need.
+
+Set the environment variables in Vercel and never commit them. Then build the app with your server's address (see "Build the app").
+
+## Running tests
+
+From the repository root:
 
 ```bash
 uv run --project backend pytest backend/tests -q
 ```
 
-From `cutroute-ui/` (static analysis and Flutter tests):
+From `cutroute-ui/`:
 
 ```bash
 flutter analyze
