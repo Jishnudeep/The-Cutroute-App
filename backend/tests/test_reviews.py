@@ -1373,7 +1373,7 @@ def test_fake_ai_reviews_rejects_unknown_column(fake_db):
     assert exc.value.code == "PGRST204"
 
 
-# --- Batch 4 review: friendly ordinary sentences, sentence dropping, >1000 history ---
+# --- Friendly ordinary sentences, sentence dropping, >1000 history ---
 
 
 @pytest.mark.asyncio

@@ -1524,7 +1524,7 @@ void main() {
     }
   });
 
-  group('Batch 1 orange look specifics', () {
+  group('Orange look: shared parts and tabs', () {
     testWidgets('Nutrition over-budget day shows no red anywhere', (
       tester,
     ) async {
@@ -1713,7 +1713,7 @@ void main() {
     );
   });
 
-  group('Batch 2 orange look specifics', () {
+  group('Orange look: profile, reviews and forms', () {
     testWidgets(
       'Meal form shows a check mark only on the selected meal type chip',
       (tester) async {
@@ -1837,7 +1837,7 @@ void main() {
     );
   });
 
-  group('Batch 3 orange look specifics', () {
+  group('Orange look: sign-in and setup', () {
     List<String> findGradients(WidgetTester tester) {
       final found = <String>[];
       for (final element in tester.allElements) {
