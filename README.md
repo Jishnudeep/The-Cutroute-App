@@ -1,7 +1,8 @@
 <div align="center">
   <img src="docs/images/icon.png" width="112" height="112" alt="CutRoute app icon">
   <h1>CutRoute</h1>
-  <p>A fitness and nutrition tracking app built with Flutter, FastAPI, and Supabase.</p>
+  <p><strong>Your workouts, food, cardio and weight in one app.</strong></p>
+  <p>Built with Flutter, FastAPI, and Supabase.</p>
 </div>
 
 <table>
@@ -180,4 +181,4 @@ flutter test
 
 ## License
 
-This project is licensed under the MIT License.
+This project is licensed under the [MIT License](LICENSE).
