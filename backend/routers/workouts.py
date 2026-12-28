@@ -13,6 +13,7 @@ from backend.schemas.workouts import (
     MuscleRecoveryStateOut,
     SetIn,
     SetOut,
+    SetPatch,
     WorkoutDetailOut,
     WorkoutSessionOut,
     WorkoutStart,
@@ -29,10 +30,12 @@ from backend.services.recovery_service import (
 from backend.services.workout_service import (
     compute_duration_minutes,
     compute_workout_stats,
+    delete_logged_set,
     fetch_routine_names,
     filter_counted_completed_sessions,
     get_workout_detail,
     parse_datetime,
+    update_logged_set,
 )
 from backend.services.workout_stats import filter_counted_sessions_and_sets
 
@@ -250,6 +253,39 @@ async def log_set(
 
     response.status_code = status.HTTP_200_OK
     return row
+
+
+@router.patch("/{id}/sets/{set_id}", response_model=SetOut)
+async def edit_set(
+    id: str,
+    set_id: str,
+    payload: SetPatch,
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    return await update_logged_set(
+        supabase_client,
+        current_user["user_id"],
+        id,
+        set_id,
+        reps=payload.reps,
+        weight_kg=payload.weight_kg,
+    )
+
+
+@router.delete("/{id}/sets/{set_id}", response_model=list[SetOut])
+async def remove_set(
+    id: str,
+    set_id: str,
+    current_user: dict = Depends(get_current_user),
+    supabase_client: AsyncClient = Depends(get_supabase_client),
+):
+    return await delete_logged_set(
+        supabase_client,
+        current_user["user_id"],
+        id,
+        set_id,
+    )
 
 
 @router.put("/{id}/finish", response_model=FinishOut)
