@@ -37,6 +37,8 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   /// until it is gone instead of flashing an empty form.
   bool _closing = false;
   RoutineDraft _shown = const RoutineDraft(name: '');
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>?
+  _changeSnackBarController;
 
   @override
   void initState() {
@@ -87,6 +89,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     try {
       await ref.read(routineEditorControllerProvider.notifier).save();
       if (mounted) {
+        _closeChangeSnackBar();
         setState(() => _closing = true);
         context.pop();
       }
@@ -120,9 +123,13 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     }
   }
 
-  Future<void> _showChangeExercisePicker(RoutineExerciseDraft item) async {
-    final cardId = item.cardId;
-    if (cardId == null) return;
+  void _closeChangeSnackBar() {
+    final controller = _changeSnackBarController;
+    _changeSnackBarController = null;
+    controller?.close();
+  }
+
+  Future<void> _showChangeExercisePicker(int cardId) async {
     final existingIds = ref
         .read(routineEditorControllerProvider)
         .exercises
@@ -142,6 +149,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final messenger = ScaffoldMessenger.of(context);
     final result = notifier.replaceExercise(cardId, selectedExercise);
     if (result.status == ReplaceExerciseStatus.duplicate) {
+      _changeSnackBarController = null;
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
@@ -155,10 +163,11 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     if (result.status != ReplaceExerciseStatus.replaced || change == null) {
       return;
     }
+    _changeSnackBarController = null;
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    final controller = messenger.showSnackBar(
       SnackBar(
-        content: Text('Changed to ${change.newName}'),
+        content: Text('Changed to ${selectedExercise.name}'),
         duration: const Duration(seconds: 6),
         persist: false,
         action: SnackBarAction(
@@ -167,11 +176,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
             if (!mounted) return;
             final undoStatus = notifier.undoExerciseChange(change);
             if (undoStatus == UndoExerciseChangeStatus.duplicate) {
+              _changeSnackBarController = null;
               messenger.hideCurrentSnackBar();
               messenger.showSnackBar(
                 SnackBar(
                   content: Text(
-                    '${change.previousName ?? 'That exercise'} is already in this routine',
+                    '${change.previous.name ?? 'That exercise'} is already in this routine',
                   ),
                   duration: const Duration(seconds: 6),
                 ),
@@ -181,6 +191,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
         ),
       ),
     );
+    _changeSnackBarController = controller;
+    controller.closed.then((_) {
+      if (identical(_changeSnackBarController, controller)) {
+        _changeSnackBarController = null;
+      }
+    });
   }
 
   /// Removes at once, then offers Undo, which puts the exercise back in the
@@ -190,6 +206,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
     final removed = notifier.removeAt(index);
     if (removed == null) return;
     final messenger = ScaffoldMessenger.of(context);
+    _changeSnackBarController = null;
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
       SnackBar(
@@ -225,7 +242,11 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 
   /// Back (system or on screen) with unsaved changes asks before leaving.
   Future<void> _onPopInvoked(bool didPop) async {
-    if (didPop || _isSaving) return;
+    if (didPop) {
+      _closeChangeSnackBar();
+      return;
+    }
+    if (_isSaving) return;
     final discard = await confirmDestructive(
       context,
       title: 'Discard changes?',
@@ -234,6 +255,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
       cancelLabel: 'Keep editing',
     );
     if (!discard || !mounted) return;
+    _closeChangeSnackBar();
     setState(() => _closing = true);
     ref.read(routineEditorControllerProvider.notifier).reset();
     context.pop();
@@ -384,13 +406,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                   },
                   itemBuilder: (context, index) {
                     final item = draft.exercises[index];
+                    final cardId = item.cardId!;
                     return _RoutineExerciseItemCard(
-                      key: item.cardId != null
-                          ? ValueKey(item.cardId!)
-                          : ValueKey('${item.exerciseId}-$index'),
+                      key: ValueKey(cardId),
                       index: index,
                       exercise: item,
-                      onChange: () => _showChangeExercisePicker(item),
+                      onChange: () => _showChangeExercisePicker(cardId),
                       onDelete: () => _removeExercise(index),
                       onFieldChanged: (field, text) => ref
                           .read(routineEditorControllerProvider.notifier)
@@ -944,6 +965,9 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                               ..._results.map((exercise) {
                                 final isDisabled = widget.disabledExerciseIds
                                     .contains(exercise.id);
+                                const disabledStyle = TextStyle(
+                                  color: OrangeColors.textSecondary,
+                                );
                                 return ListTile(
                                   enabled: !isDisabled,
                                   leading: Container(
@@ -962,35 +986,21 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                   ),
                                   title: Text(
                                     exercise.name,
-                                    style: isDisabled
-                                        ? OrangeTypography.body.copyWith(
-                                            color: OrangeColors.textSecondary,
-                                          )
-                                        : null,
+                                    style: isDisabled ? disabledStyle : null,
                                   ),
                                   subtitle: isDisabled
-                                      ? Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              exercise.muscleGroup.label,
-                                              style: OrangeTypography
-                                                  .cardSubtitle
-                                                  .copyWith(
-                                                    color: OrangeColors
-                                                        .textSecondary,
-                                                  ),
-                                            ),
-                                            Text(
-                                              'Already in this routine',
-                                              style: OrangeTypography.chartAxis
-                                                  .copyWith(
-                                                    color: OrangeColors
-                                                        .textSecondary,
-                                                  ),
-                                            ),
-                                          ],
+                                      ? DefaultTextStyle.merge(
+                                          style: disabledStyle,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(exercise.muscleGroup.label),
+                                              const Text(
+                                                'Already in this routine',
+                                              ),
+                                            ],
+                                          ),
                                         )
                                       : Text(exercise.muscleGroup.label),
                                   onTap: isDisabled

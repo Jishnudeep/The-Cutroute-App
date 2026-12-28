@@ -287,6 +287,31 @@ void main() {
       );
 
       test(
+        'draft inserted without a cardId receives one so it can be replaced',
+        () {
+          final controller = container.read(
+            routineEditorControllerProvider.notifier,
+          );
+          controller.insertAt(
+            0,
+            const RoutineExerciseDraft(
+              exerciseId: 'ex-bench',
+              name: 'Bench Press',
+              muscleGroup: MuscleGroup.chest,
+              sortOrder: 1,
+              targetSets: 3,
+            ),
+          );
+
+          final cardId = controller.state.exercises.single.cardId;
+          expect(cardId, isNotNull);
+          final result = controller.replaceExercise(cardId!, incline);
+          expect(result.status, ReplaceExerciseStatus.replaced);
+          expect(controller.state.exercises.single.exerciseId, 'ex-incline');
+        },
+      );
+
+      test(
         'replaceExercise swaps only exercise identity and keeps targets/invalidInput',
         () {
           final controller = container.read(
@@ -407,6 +432,24 @@ void main() {
           );
           expect(controller.state.exercises.single.exerciseId, 'ex-squat');
 
+          // Card changed again (A -> B, then B -> C) -> stale Undo(A -> B) does nothing.
+          controller.loadForEdit(savedRoutine());
+          final replacedTwiceCardId = controller.state.exercises[0].cardId!;
+          final firstSwap = controller.replaceExercise(
+            replacedTwiceCardId,
+            incline,
+          );
+          final secondSwap = controller.replaceExercise(
+            replacedTwiceCardId,
+            row,
+          );
+          expect(secondSwap.status, ReplaceExerciseStatus.replaced);
+          expect(
+            controller.undoExerciseChange(firstSwap.change!),
+            UndoExerciseChangeStatus.missing,
+          );
+          expect(controller.state.exercises[0].exerciseId, 'ex-row');
+
           // Old exercise added again -> Undo refuses duplicate.
           controller.loadForEdit(savedRoutine());
           final freshCardId = controller.state.exercises[0].cardId!;
@@ -418,7 +461,7 @@ void main() {
           );
           expect(controller.state.exercises[0].exerciseId, 'ex-incline');
 
-          // Draft reset / reload same routine -> wrongDraft, never mutates new draft.
+          // Draft reset / reload same routine -> missing, never mutates new draft.
           controller.loadForEdit(savedRoutine());
           final epochCardId = controller.state.exercises[0].cardId!;
           final swapOldDraft = controller.replaceExercise(epochCardId, incline);
@@ -426,7 +469,7 @@ void main() {
           controller.reset();
           expect(
             controller.undoExerciseChange(swapOldDraft.change!),
-            UndoExerciseChangeStatus.wrongDraft,
+            UndoExerciseChangeStatus.missing,
           );
           expect(controller.state.exercises, isEmpty);
 
@@ -437,7 +480,7 @@ void main() {
           );
           expect(
             controller.undoExerciseChange(swapOldDraft.change!),
-            UndoExerciseChangeStatus.wrongDraft,
+            UndoExerciseChangeStatus.missing,
           );
           expect(controller.state.exercises[0].exerciseId, 'ex-row');
         },

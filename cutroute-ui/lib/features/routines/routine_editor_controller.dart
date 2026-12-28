@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../core/models/muscle_group.dart';
 import 'routine_list_controller.dart';
 import 'routine_models.dart';
 import 'routine_repository.dart';
@@ -9,62 +8,61 @@ const RoutineDraft _emptyDraft = RoutineDraft(name: '', exercises: []);
 
 enum ReplaceExerciseStatus { replaced, duplicate, missing }
 
-enum UndoExerciseChangeStatus { undone, duplicate, missing, wrongDraft }
+enum UndoExerciseChangeStatus { undone, duplicate, missing }
 
 /// Records one exercise replacement so Undo can restore only the exercise on
-/// the right card and only within the same draft.
+/// the right card. Card ids are never reused across drafts, so the card lookup
+/// rejects a lingering Undo after the draft changes.
 class ExerciseChange {
-  final int draftEpoch;
-  final int cardId;
-  final String previousExerciseId;
-  final String? previousName;
-  final MuscleGroup? previousMuscleGroup;
+  final RoutineExerciseDraft previous;
   final String newExerciseId;
-  final String newName;
 
-  const ExerciseChange({
-    required this.draftEpoch,
-    required this.cardId,
-    required this.previousExerciseId,
-    required this.previousName,
-    required this.previousMuscleGroup,
-    required this.newExerciseId,
-    required this.newName,
-  });
-}
-
-class ReplaceExerciseResult {
-  final ReplaceExerciseStatus status;
-  final ExerciseChange? change;
-
-  const ReplaceExerciseResult._(this.status, {this.change});
-
-  const ReplaceExerciseResult.replaced(ExerciseChange change)
-    : this._(ReplaceExerciseStatus.replaced, change: change);
-
-  const ReplaceExerciseResult.duplicate()
-    : this._(ReplaceExerciseStatus.duplicate);
-
-  const ReplaceExerciseResult.missing() : this._(ReplaceExerciseStatus.missing);
+  const ExerciseChange({required this.previous, required this.newExerciseId});
 }
 
 class RoutineEditorController extends Notifier<RoutineDraft> {
   /// The id of the routine being edited, or null while making a new one.
   String? _editingId;
 
-  /// Incremented whenever a new draft starts or a routine is loaded for edit,
-  /// so a lingering Undo action can never modify a different draft.
-  int _draftEpoch = 0;
-
   /// What the draft looked like when the editor opened; the draft is "dirty"
   /// (has unsaved changes) when it differs.
   RoutineDraft _baseline = _emptyDraft;
   bool _saving = false;
 
+  /// Returns [draft] with a fresh client-only card id on any card lacking one.
+  static RoutineDraft withCardIds(RoutineDraft draft) {
+    if (draft.exercises.every((e) => e.cardId != null)) return draft;
+    return RoutineDraft(
+      name: draft.name,
+      notes: draft.notes,
+      exercises: [
+        for (final e in draft.exercises)
+          e.cardId != null
+              ? e
+              : RoutineExerciseDraft(
+                  cardId: RoutineExerciseDraft.nextCardId(),
+                  exerciseId: e.exerciseId,
+                  name: e.name,
+                  muscleGroup: e.muscleGroup,
+                  sortOrder: e.sortOrder,
+                  targetSets: e.targetSets,
+                  targetRepsMin: e.targetRepsMin,
+                  targetRepsMax: e.targetRepsMax,
+                  startWeightKg: e.startWeightKg,
+                  invalidInput: e.invalidInput,
+                ),
+      ],
+    );
+  }
+
+  @override
+  set state(RoutineDraft value) {
+    super.state = withCardIds(value);
+  }
+
   @override
   RoutineDraft build() {
     _editingId = null;
-    _draftEpoch++;
     _baseline = _emptyDraft;
     _saving = false;
     return _emptyDraft;
@@ -78,7 +76,6 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   /// Starts an empty draft for a new routine.
   void startNew() {
     _editingId = null;
-    _draftEpoch++;
     _baseline = _emptyDraft;
     state = _emptyDraft;
   }
@@ -87,7 +84,6 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   void loadForEdit(Routine routine) {
     final draft = routine.toDraft();
     _editingId = routine.id;
-    _draftEpoch++;
     _baseline = draft;
     state = draft;
   }
@@ -114,7 +110,6 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   void addExercise(Exercise exercise) {
     final nextOrder = state.exercises.length + 1;
     final newExercise = RoutineExerciseDraft(
-      cardId: RoutineExerciseDraft.nextCardId(),
       exerciseId: exercise.id,
       name: exercise.name,
       muscleGroup: exercise.muscleGroup,
@@ -134,23 +129,23 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   /// Replaces only the exercise identity on the card with [cardId], keeping
   /// position, targets, and any invalid typed text. Refuses any replacement
   /// that is already in the routine (including the card's current exercise).
-  ReplaceExerciseResult replaceExercise(int cardId, Exercise replacement) {
+  ({ReplaceExerciseStatus status, ExerciseChange? change}) replaceExercise(
+    int cardId,
+    Exercise replacement,
+  ) {
     final index = state.exercises.indexWhere((e) => e.cardId == cardId);
-    if (index < 0) return const ReplaceExerciseResult.missing();
+    if (index < 0) {
+      return (status: ReplaceExerciseStatus.missing, change: null);
+    }
 
     if (state.exercises.any((e) => e.exerciseId == replacement.id)) {
-      return const ReplaceExerciseResult.duplicate();
+      return (status: ReplaceExerciseStatus.duplicate, change: null);
     }
 
     final current = state.exercises[index];
     final change = ExerciseChange(
-      draftEpoch: _draftEpoch,
-      cardId: cardId,
-      previousExerciseId: current.exerciseId,
-      previousName: current.name,
-      previousMuscleGroup: current.muscleGroup,
+      previous: current,
       newExerciseId: replacement.id,
-      newName: replacement.name,
     );
     final list = List<RoutineExerciseDraft>.from(state.exercises);
     list[index] = current.withExercise(
@@ -159,31 +154,34 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
       muscleGroup: replacement.muscleGroup,
     );
     state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
-    return ReplaceExerciseResult.replaced(change);
+    return (status: ReplaceExerciseStatus.replaced, change: change);
   }
 
   /// Undoes a previous [ExerciseChange], keeping any target edits made since.
-  /// Returns without changing state if the draft changed, the card was removed,
-  /// or the previous exercise is now elsewhere in the routine.
+  /// Returns without changing state if the card was removed, no longer holds
+  /// the exercise it was changed to, or the previous exercise is now elsewhere
+  /// in the routine.
   UndoExerciseChangeStatus undoExerciseChange(ExerciseChange change) {
-    if (change.draftEpoch != _draftEpoch) {
-      return UndoExerciseChangeStatus.wrongDraft;
-    }
-    final index = state.exercises.indexWhere((e) => e.cardId == change.cardId);
+    final cardId = change.previous.cardId;
+    if (cardId == null) return UndoExerciseChangeStatus.missing;
+    final index = state.exercises.indexWhere((e) => e.cardId == cardId);
     if (index < 0) return UndoExerciseChangeStatus.missing;
+    if (state.exercises[index].exerciseId != change.newExerciseId) {
+      return UndoExerciseChangeStatus.missing;
+    }
 
     for (var i = 0; i < state.exercises.length; i++) {
       if (i != index &&
-          state.exercises[i].exerciseId == change.previousExerciseId) {
+          state.exercises[i].exerciseId == change.previous.exerciseId) {
         return UndoExerciseChangeStatus.duplicate;
       }
     }
 
     final list = List<RoutineExerciseDraft>.from(state.exercises);
     list[index] = list[index].withExercise(
-      exerciseId: change.previousExerciseId,
-      name: change.previousName,
-      muscleGroup: change.previousMuscleGroup,
+      exerciseId: change.previous.exerciseId,
+      name: change.previous.name,
+      muscleGroup: change.previous.muscleGroup,
     );
     state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
     return UndoExerciseChangeStatus.undone;

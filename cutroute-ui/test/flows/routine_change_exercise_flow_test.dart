@@ -481,8 +481,84 @@ void main() {
       },
     );
 
+    testWidgets('leaving editor via Discard closes the change snack bar', (
+      tester,
+    ) async {
+      await pumpRealApp(
+        tester,
+        extraExercises: [
+          {
+            'id': 'ex-incline',
+            'name': 'Incline Dumbbell Press',
+            'muscle_group': 'chest',
+          },
+        ],
+      );
+      await openEditRoutine(tester, 'Push A');
+
+      await tester.tap(changeButtonFor('Bench Press'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incline Dumbbell Press'));
+      await tester.pumpAndSettle();
+      final discardUndo = tester
+          .widget<SnackBar>(find.byType(SnackBar))
+          .action!
+          .onPressed;
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+
+      discardUndo();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await openEditRoutine(tester, 'Push A');
+      expect(find.text('Bench Press'), findsOneWidget);
+    });
+
+    testWidgets('leaving editor via Save closes the change snack bar', (
+      tester,
+    ) async {
+      await pumpRealApp(
+        tester,
+        extraExercises: [
+          {
+            'id': 'ex-incline',
+            'name': 'Incline Dumbbell Press',
+            'muscle_group': 'chest',
+          },
+        ],
+      );
+      await openEditRoutine(tester, 'Push A');
+
+      await tester.tap(changeButtonFor('Bench Press'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Incline Dumbbell Press'));
+      await tester.pumpAndSettle();
+      final saveUndo = tester
+          .widget<SnackBar>(find.byType(SnackBar))
+          .action!
+          .onPressed;
+
+      await tester.tap(find.text('Save routine'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+
+      saveUndo();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await openEditRoutine(tester, 'Push A');
+      expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+    });
+
     testWidgets(
-      'Undo after leaving editor (Discard and Save) changes nothing and throws nothing',
+      'leaving editor via plain Back on a clean draft closes the change snack bar',
       (tester) async {
         await pumpRealApp(
           tester,
@@ -501,44 +577,19 @@ void main() {
         await tester.tap(find.text('Incline Dumbbell Press'));
         await tester.pumpAndSettle();
 
-        // Leave via Discard while the snack bar is still visible.
+        // Change back through the sheet so the draft is clean again.
+        await tester.tap(changeButtonFor('Incline Dumbbell Press'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bench Press'));
+        await tester.pumpAndSettle();
+        expect(find.text('Changed to Bench Press'), findsOneWidget);
+        expect(find.text('Undo'), findsOneWidget);
+
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(ElevatedButton, 'Discard'));
-        await tester.pumpAndSettle();
+        expect(find.text('Discard changes?'), findsNothing);
         expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
-
-        if (find.text('Undo').evaluate().isNotEmpty) {
-          await tester.tap(find.text('Undo'));
-          await tester.pumpAndSettle();
-        }
-        expect(tester.takeException(), isNull);
-
-        // Reopen the same routine: Bench Press should still be there untouched.
-        await openEditRoutine(tester, 'Push A');
-        expect(find.text('Bench Press'), findsOneWidget);
-
-        // Change again, then Save while snack bar is visible, then tap Undo.
-        await tester.tap(changeButtonFor('Bench Press'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Incline Dumbbell Press'));
-        await tester.pumpAndSettle();
-        final saveUndo = tester
-            .widget<SnackBar>(find.byType(SnackBar))
-            .action!
-            .onPressed;
-
-        await tester.tap(find.text('Save routine'));
-        await tester.pumpAndSettle();
-        expect(find.byType(WorkoutsRoutinesScreen), findsOneWidget);
-
-        saveUndo();
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-
-        // Open same routine again: saved exercise is still Incline Dumbbell Press.
-        await openEditRoutine(tester, 'Push A');
-        expect(find.text('Incline Dumbbell Press'), findsOneWidget);
+        expect(find.text('Undo'), findsNothing);
       },
     );
 
@@ -576,22 +627,37 @@ void main() {
         final benchSemantics = tester.getSemantics(benchTile);
         expect(benchSemantics.flagsCollection.isEnabled, Tristate.isFalse);
 
-        final benchTextStyle = tester
-            .widget<Text>(
-              find.descendant(
-                of: benchTile,
-                matching: find.text('Bench Press'),
-              ),
-            )
-            .style!;
-        final reasonTextStyle = tester
-            .widget<Text>(
-              find.descendant(
-                of: benchTile,
-                matching: find.text('Already in this routine'),
-              ),
-            )
-            .style!;
+        TextStyle resolvedStyleOf(Finder textFinder) {
+          final element = tester.element(textFinder);
+          final text = tester.widget<Text>(textFinder);
+          return DefaultTextStyle.of(element).style.merge(text.style);
+        }
+
+        final benchTextStyle = resolvedStyleOf(
+          find.descendant(of: benchTile, matching: find.text('Bench Press')),
+        );
+        final reasonTextStyle = resolvedStyleOf(
+          find.descendant(
+            of: benchTile,
+            matching: find.text('Already in this routine'),
+          ),
+        );
+        final enabledTile = find.ancestor(
+          of: find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.text('Incline Dumbbell Press'),
+          ),
+          matching: find.byType(ListTile),
+        );
+        final enabledTitleStyle = resolvedStyleOf(
+          find.descendant(
+            of: enabledTile,
+            matching: find.text('Incline Dumbbell Press'),
+          ),
+        );
+        expect(benchTextStyle.fontSize, enabledTitleStyle.fontSize);
+        expect(benchTextStyle.fontWeight, enabledTitleStyle.fontWeight);
+        expect(benchTextStyle.color, OrangeColors.textSecondary);
         expect(
           contrastRatio(benchTextStyle.color!, OrangeColors.card),
           greaterThanOrEqualTo(4.5),

@@ -83,7 +83,7 @@ class _SeededRoutineEditorController extends RoutineEditorController {
   _SeededRoutineEditorController(this._initial);
 
   @override
-  RoutineDraft build() => _initial;
+  RoutineDraft build() => RoutineEditorController.withCardIds(_initial);
 }
 
 class _SignedOutAuthRepo implements AuthRepository {
