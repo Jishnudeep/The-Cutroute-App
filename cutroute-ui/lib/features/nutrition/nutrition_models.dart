@@ -7,7 +7,6 @@ import 'meal_photo_draft_store.dart';
 /// checks them first so people get a plain message instead of a server error.
 class MealLimits {
   static const int nameMaxLength = 100;
-  static const int estimateTextMaxLength = 300;
   static const int caloriesMin = 0;
   static const int caloriesMax = 5000;
   static const double macroGramsMin = 0.0;
@@ -452,39 +451,17 @@ class EstimatedTotals {
   }
 }
 
-class EstimateSource {
-  final String title;
-  final String url;
-
-  const EstimateSource({required this.title, required this.url});
-
-  static EstimateSource? tryFromJson(Object? raw) {
-    if (raw is! Map) return null;
-    final rawUrl = raw['url'];
-    if (rawUrl is! String || rawUrl.trim().isEmpty) return null;
-    final rawTitle = raw['title'];
-    final title = rawTitle is String && rawTitle.trim().isNotEmpty
-        ? rawTitle.trim()
-        : rawUrl.trim();
-    return EstimateSource(title: title, url: rawUrl);
-  }
-}
-
 class MealEstimate {
   final List<EstimatedDish> dishes;
   final EstimatedTotals total;
   final EstimateConfidence confidence;
   final MealSource source;
-  final List<EstimateSource> sources;
-  final String? searchSuggestionsHtml;
 
   const MealEstimate({
     required this.dishes,
     required this.total,
     required this.confidence,
     required this.source,
-    this.sources = const [],
-    this.searchSuggestionsHtml,
   });
 
   factory MealEstimate.fromJson(Map<String, dynamic> json) {
@@ -499,25 +476,11 @@ class MealEstimate {
       Map<String, dynamic>.from(json['total'] as Map? ?? const {}),
     );
     final source = MealSource.fromWire(json['source']) ?? MealSource.text;
-    final rawSources = json['sources'];
-    final sources = rawSources is List
-        ? rawSources
-              .map(EstimateSource.tryFromJson)
-              .whereType<EstimateSource>()
-              .toList(growable: false)
-        : const <EstimateSource>[];
-    final rawSuggestionsHtml = json['search_suggestions_html'];
-    final searchSuggestionsHtml =
-        rawSuggestionsHtml is String && rawSuggestionsHtml.trim().isNotEmpty
-        ? rawSuggestionsHtml
-        : null;
     return MealEstimate(
       dishes: dishes,
       total: total,
       confidence: EstimateConfidence.fromWire(json['confidence']),
       source: source,
-      sources: sources,
-      searchSuggestionsHtml: searchSuggestionsHtml,
     );
   }
 }

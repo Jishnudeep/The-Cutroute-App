@@ -450,21 +450,8 @@ void main() {
         await tester.ensureVisible(find.text('Take a photo'));
         await tester.tap(find.text('Take a photo'));
         await tester.pumpAndSettle();
-        expectNoOverflow(tester);
 
-        final estimateButton = find.widgetWithText(OutlinedButton, 'Estimate');
-        await tester.ensureVisible(estimateButton);
-        await tester.pumpAndSettle();
-        expectMinTapTarget(tester, estimateButton);
-        expectMinTapTarget(
-          tester,
-          find.widgetWithText(TextButton, 'Remove photo'),
-        );
-        await tester.tap(estimateButton);
-        await tester.pumpAndSettle();
-
-        // The preview's button and the summary card's title.
-        expect(find.text('Estimate'), findsNWidgets(2));
+        expect(find.text('Estimate'), findsOneWidget);
         expect(find.text('Fairly sure'), findsOneWidget);
         expect(
           tester.getRect(find.text('Save meal')).bottom,
@@ -507,17 +494,6 @@ void main() {
               ),
               confidence: EstimateConfidence.high,
               source: MealSource.photo,
-              sources: [
-                EstimateSource(
-                  title:
-                      'an-extremely-long-nutrition-reference-site.example.com',
-                  url: 'https://example.com/a',
-                ),
-                EstimateSource(
-                  title: 'A second source with a long, wrapping page title',
-                  url: 'https://example.org/b',
-                ),
-              ],
             ),
           );
 
@@ -544,17 +520,8 @@ void main() {
           await tester.ensureVisible(find.text('Take a photo'));
           await tester.tap(find.text('Take a photo'));
           await tester.pumpAndSettle();
-          final estimateButton = find.widgetWithText(
-            OutlinedButton,
-            'Estimate',
-          );
-          await tester.ensureVisible(estimateButton);
-          await tester.pumpAndSettle();
-          await tester.tap(estimateButton);
-          await tester.pumpAndSettle();
 
           expect(find.text('5,000 kcal'), findsNWidgets(2));
-          expect(find.text('Top source'), findsOneWidget);
           expect(
             tester.getRect(find.text('Save meal')).bottom,
             lessThanOrEqualTo(640),

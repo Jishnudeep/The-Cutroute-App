@@ -187,7 +187,6 @@ void main() {
         carbs: '58',
         fat: '8',
         fiber: '9',
-        details: 'cooked in milk, ate half',
         source: MealSource.repeat,
         savedAt: DateTime(2026, 12, 13, 23, 55),
       );
@@ -204,51 +203,9 @@ void main() {
       expect(decoded.carbs, '58');
       expect(decoded.fat, '8');
       expect(decoded.fiber, '9');
-      expect(decoded.details, 'cooked in milk, ate half');
       expect(decoded.source, MealSource.repeat);
       expect(decoded.savedAt, DateTime(2026, 12, 13, 23, 55));
       expect(decoded.hasTypedContent, isTrue);
-    });
-
-    test('reads older stored drafts without details field', () {
-      final oldJson = {
-        'date': '2026-12-13',
-        'meal_type': 'lunch',
-        'name': 'Soup',
-        'calories': '250',
-        'protein': '12',
-        'carbs': '30',
-        'fat': '8',
-        'fiber': '4',
-        'source': 'manual',
-        'saved_at_ms': DateTime(2026, 12, 13, 12, 0).millisecondsSinceEpoch,
-      };
-      final decoded = MealPhotoDraft.fromJson(oldJson);
-      expect(decoded, isNotNull);
-      expect(decoded!.details, '');
-      expect(decoded.name, 'Soup');
-      expect(decoded.hasTypedContent, isTrue);
-
-      final wrongTypeDetails = Map<String, dynamic>.from(oldJson)
-        ..['details'] = 42;
-      expect(MealPhotoDraft.fromJson(wrongTypeDetails)?.details, '');
-    });
-
-    test('details alone counts as typed content', () {
-      final draft = MealPhotoDraft(
-        date: DateTime(2026, 12, 13),
-        mealType: MealType.dinner,
-        name: '',
-        calories: '',
-        protein: '',
-        carbs: '',
-        fat: '',
-        fiber: '',
-        details: 'ate half',
-        source: MealSource.manual,
-        savedAt: freshSavedAt,
-      );
-      expect(draft.hasTypedContent, isTrue);
     });
 
     test('returns null on malformed json', () {
