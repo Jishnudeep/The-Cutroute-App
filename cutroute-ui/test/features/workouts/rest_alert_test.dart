@@ -333,6 +333,49 @@ void main() {
       },
     );
 
+    test(
+      'cancel called while zonedSchedule is in flight leaves nothing pending',
+      () async {
+        final now = DateTime.now().toUtc();
+        final scheduleGate = Completer<void>();
+        final scheduleStarted = Completer<void>();
+        final pending = <int, String>{};
+
+        handler = (call) async {
+          if (call.method == 'initialize') return true;
+          if (call.method == 'cancel') {
+            final id = (call.arguments as Map)['id'] as int;
+            pending.remove(id);
+            return null;
+          }
+          if (call.method == 'zonedSchedule') {
+            if (!scheduleStarted.isCompleted) {
+              scheduleStarted.complete();
+            }
+            await scheduleGate.future;
+            final args = call.arguments as Map;
+            pending[args['id'] as int] =
+                args['scheduledDateTimeISO8601'] as String;
+            return null;
+          }
+          return null;
+        };
+
+        final alert = LocalNotificationRestAlert(now: () => now);
+        alert.schedule(now.add(const Duration(seconds: 60)));
+        await scheduleStarted.future;
+
+        alert.cancel();
+        await _flushAsync();
+
+        scheduleGate.complete();
+        await _flushAsync();
+
+        expect(pending, isEmpty);
+        expect(recorded.last.method, 'cancel');
+      },
+    );
+
     test('failed initialize is caught and retried on the next call', () async {
       final now = DateTime.now().toUtc();
       var initAttempts = 0;
@@ -435,10 +478,16 @@ void main() {
 
   group('LocalNotificationRestAlert (iOS)', () {
     test(
-      'initializes with all permission prompts off and presents alert/banner/sound',
+      'initializes with all permission prompts off and still schedules when initialize returns false',
       () async {
         debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
         IOSFlutterLocalNotificationsPlugin.registerWith();
+        // On iOS, requestPermissionsImpl returns NO when no permission is
+        // requested, so initialize returns false even when setup succeeded.
+        handler = (call) async {
+          if (call.method == 'initialize') return false;
+          return null;
+        };
 
         final now = DateTime.now().toUtc();
         final alert = LocalNotificationRestAlert(now: () => now);

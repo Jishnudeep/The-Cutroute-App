@@ -11,6 +11,7 @@ class RestTimer {
   DateTime? _targetTime;
   int _totalSeconds = 60;
   bool _finished = false;
+  bool _disposed = false;
   Timer? _periodicTimer;
   final StreamController<int> _controller = StreamController<int>.broadcast();
 
@@ -31,6 +32,7 @@ class RestTimer {
   bool get isActive => _targetTime != null && remainingSeconds > 0;
 
   void start([int seconds = 60]) {
+    if (_disposed) return;
     _totalSeconds = seconds > 0 ? seconds : 60;
     final end = _now().add(Duration(seconds: _totalSeconds));
     _targetTime = end;
@@ -41,11 +43,13 @@ class RestTimer {
   }
 
   void add(int seconds) {
+    if (_disposed) return;
     final currentTarget = _targetTime;
     if (currentTarget == null) {
       start(seconds > 0 ? seconds : 60);
       return;
     }
+    final wasRunning = currentTarget.isAfter(_now());
     final newEnd = currentTarget.add(Duration(seconds: seconds));
     _targetTime = newEnd;
     final rem = remainingSeconds;
@@ -56,7 +60,10 @@ class RestTimer {
     if (rem <= 0) {
       if (!_finished) {
         _finished = true;
-        _safeAlert(_alert.alertNow);
+        // Only alert if this adjustment cut short a countdown still running.
+        if (wasRunning) {
+          _safeAlert(_alert.alertNow);
+        }
       }
       _stopPeriodic();
     } else {
@@ -70,6 +77,7 @@ class RestTimer {
   }
 
   void tick() {
+    if (_disposed) return;
     final end = _targetTime;
     if (end == null) {
       _stopPeriodic();
@@ -87,6 +95,7 @@ class RestTimer {
   }
 
   void stop() {
+    if (_disposed) return;
     _stopPeriodic();
     _targetTime = null;
     _finished = false;
@@ -95,7 +104,9 @@ class RestTimer {
   }
 
   void dispose() {
+    if (_disposed) return;
     stop();
+    _disposed = true;
     _controller.close();
   }
 

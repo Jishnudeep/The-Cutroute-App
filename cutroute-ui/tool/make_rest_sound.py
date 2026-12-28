@@ -1,6 +1,6 @@
 """Generate the short Android rest-done notification sound (res/raw/rest_done.wav).
 
-Stdlib-only. Produces ~1.05s of three crisp rising beeps with slight harmonics
+Stdlib-only. Produces ~0.94s of three crisp rising beeps with slight harmonics
 so they cut through gym background noise without clipping or clicking.
 """
 

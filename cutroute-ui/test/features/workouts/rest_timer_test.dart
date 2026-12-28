@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/features/workouts/rest_timer.dart';
 import '../../test_utils/fake_rest_alert.dart';
@@ -65,6 +67,105 @@ void main() {
         expect(alert.finished, isEmpty);
 
         timer.dispose();
+      },
+    );
+
+    test(
+      'add leaving an already-passed countdown at zero before tick does not alert',
+      () {
+        var simulatedTime = DateTime(2026, 10, 23, 12, 0, 0);
+        final alert = FakeRestAlert();
+        final timer = RestTimer(now: () => simulatedTime, alert: alert);
+
+        timer.start(15);
+        // End time has already passed (alarm fired), Dart timer has not ticked.
+        simulatedTime = simulatedTime.add(const Duration(seconds: 16));
+        timer.add(-15);
+
+        expect(timer.remainingSeconds, 0);
+        expect(timer.isActive, isFalse);
+        expect(alert.alertNowCount, 0);
+        expect(alert.finished, isEmpty);
+
+        timer.dispose();
+      },
+    );
+
+    test('add at exact end time before tick does not alert', () {
+      var simulatedTime = DateTime(2026, 10, 23, 12, 0, 0);
+      final alert = FakeRestAlert();
+      final timer = RestTimer(now: () => simulatedTime, alert: alert);
+
+      timer.start(15);
+      simulatedTime = simulatedTime.add(const Duration(seconds: 15));
+      timer.add(-15);
+
+      expect(timer.remainingSeconds, 0);
+      expect(alert.alertNowCount, 0);
+      expect(alert.finished, isEmpty);
+
+      timer.dispose();
+    });
+
+    test(
+      'add to zero while end is still a few hundred ms ahead still alerts',
+      () {
+        var simulatedTime = DateTime(2026, 10, 23, 12, 0, 0);
+        final alert = FakeRestAlert();
+        final timer = RestTimer(now: () => simulatedTime, alert: alert);
+
+        timer.start(15);
+        // remainingSeconds truncates to 0, but the countdown is still running.
+        simulatedTime = simulatedTime.add(
+          const Duration(seconds: 14, milliseconds: 600),
+        );
+        expect(timer.remainingSeconds, 0);
+        timer.add(-15);
+
+        expect(alert.alertNowCount, 1);
+        expect(alert.finished, isEmpty);
+
+        timer.dispose();
+      },
+    );
+
+    test(
+      'stop, start, add, tick and dispose after dispose are safe no-ops',
+      () {
+        final simulatedTime = DateTime(2026, 10, 23, 12, 0, 0);
+        final alert = FakeRestAlert();
+        final timer = RestTimer(now: () => simulatedTime, alert: alert);
+
+        timer.start(60);
+        timer.dispose();
+
+        final scheduledBefore = alert.scheduled.length;
+        final cancelBefore = alert.cancelCount;
+        var periodicTimersCreated = 0;
+
+        runZoned(
+          () {
+            expect(timer.stop, returnsNormally);
+            expect(() => timer.start(30), returnsNormally);
+            expect(() => timer.add(30), returnsNormally);
+            expect(timer.tick, returnsNormally);
+            expect(timer.dispose, returnsNormally);
+          },
+          zoneSpecification: ZoneSpecification(
+            createPeriodicTimer: (self, parent, zone, period, callback) {
+              periodicTimersCreated++;
+              return parent.createPeriodicTimer(zone, period, callback);
+            },
+          ),
+        );
+
+        expect(periodicTimersCreated, 0);
+        expect(alert.scheduled.length, scheduledBefore);
+        expect(alert.cancelCount, cancelBefore);
+        expect(alert.alertNowCount, 0);
+        expect(alert.finished, isEmpty);
+        expect(timer.isActive, isFalse);
+        expect(timer.remainingSeconds, 0);
       },
     );
 

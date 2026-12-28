@@ -137,7 +137,8 @@ class LocalNotificationRestAlert implements RestAlert {
           ),
         ),
       );
-      if (ok == false) {
+      // On iOS, initialize returns false when no permission prompts are requested.
+      if (ok == false && defaultTargetPlatform == TargetPlatform.android) {
         debugPrint('RestAlert initialize returned false');
         return false;
       }
