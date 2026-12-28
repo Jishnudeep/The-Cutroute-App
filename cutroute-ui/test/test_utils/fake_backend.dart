@@ -238,6 +238,10 @@ class FakeBackend implements HttpClientAdapter {
   int liftsListCallCount = 0;
   final List<int> workoutHistoryDaysQueries = [];
   final List<int> liftHistoryLimitQueries = [];
+  final List<String> workoutFinishCalls = [];
+
+  /// What `finish` answers as `sets_logged`; null counts the main sets.
+  int? finishSetsLogged;
 
   /// Weight & trend test hooks.
   bool failWeightTrend = false;
@@ -581,6 +585,12 @@ class FakeBackend implements HttpClientAdapter {
         return _logWorkoutSet(user, parts[0], options);
       }
     }
+    if (path.startsWith('/api/workouts/') && options.method == 'PUT') {
+      final parts = path.substring('/api/workouts/'.length).split('/');
+      if (parts.length == 2 && parts[1] == 'finish') {
+        return _finishWorkout(user, parts[0]);
+      }
+    }
     if (path.startsWith('/api/workouts/') && options.method == 'DELETE') {
       final rest = path.substring('/api/workouts/'.length);
       final parts = rest.split('/');
@@ -897,6 +907,25 @@ class FakeBackend implements HttpClientAdapter {
     sets.removeWhere((s) => idsToRemove.contains(s['id']));
     session['sets'] = sets;
     return _json(remainingForEx);
+  }
+
+  /// Like the server: only main sets are counted.
+  ResponseBody _finishWorkout(FakeUser user, String sessionId) {
+    workoutFinishCalls.add(sessionId);
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
+    session['status'] = 'completed';
+    if (user.activeSession?['id'] == sessionId) user.activeSession = null;
+    final mains = [
+      for (final s in (session['sets'] as List? ?? const []))
+        if (((s as Map)['drop_index'] as num? ?? 0) == 0) s,
+    ];
+    return _json({
+      'session': session,
+      'sets_logged': finishSetsLogged ?? mains.length,
+      'duration_minutes': 60,
+      'muscle_groups': const ['chest'],
+    });
   }
 
   Future<ResponseBody> _patchWorkoutSet(

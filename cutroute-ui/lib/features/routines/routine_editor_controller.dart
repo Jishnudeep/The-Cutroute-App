@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'routine_list_controller.dart';
 import 'routine_models.dart';
@@ -79,14 +80,7 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   static RoutineDraft withNormalizedSupersets(RoutineDraft draft) {
     final current = [for (final e in draft.exercises) e.supersetGroup];
     final normalized = normalizeSupersetGroups(current);
-    var changed = false;
-    for (var i = 0; i < current.length; i++) {
-      if (current[i] != normalized[i]) {
-        changed = true;
-        break;
-      }
-    }
-    if (!changed) return draft;
+    if (listEquals(current, normalized)) return draft;
     return RoutineDraft(
       name: draft.name,
       notes: draft.notes,
@@ -196,14 +190,7 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   }
 
   bool _applyGroupsIfChanged(List<int?> current, List<int?> next) {
-    var changed = false;
-    for (var i = 0; i < current.length; i++) {
-      if (current[i] != next[i]) {
-        changed = true;
-        break;
-      }
-    }
-    if (!changed) return false;
+    if (listEquals(current, next)) return false;
     state = RoutineDraft(
       name: state.name,
       notes: state.notes,

@@ -441,6 +441,10 @@ class _RecentSessionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final setsText = formatSetGroups(point.sets, isBodyweight: isBodyweight);
+    final spokenSets = formatSetGroupsSpoken(
+      point.sets,
+      isBodyweight: isBodyweight,
+    );
     final dateText = formatDayMonth(point.localDate, today);
     final totalText = isBodyweight
         ? '${pluralize(sessionTotalReps(point.sets), 'rep')} in total'
@@ -457,7 +461,11 @@ class _RecentSessionRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(setsText, style: OrangeTypography.rowTitle),
+                  Text(
+                    setsText,
+                    semanticsLabel: spokenSets,
+                    style: OrangeTypography.rowTitle,
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     '$dateText, $totalText',

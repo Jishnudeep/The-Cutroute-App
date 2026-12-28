@@ -20,6 +20,7 @@ import '../features/routines/superset_logic.dart';
 import '../features/today/today_logic.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
+import '../features/workouts/dropset_logic.dart';
 import '../features/workouts/workout_day_picker.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
@@ -860,7 +861,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
 
   Future<void> _confirmAndDiscard() async {
     if (_isDiscarding) return;
-    final setCount = widget.session.sets.length;
+    final setCount = countMainSets(widget.session.sets);
     final logged = setCount == 0
         ? "You haven't logged any sets."
         : 'You have logged ${pluralize(setCount, 'set')}.';
@@ -948,7 +949,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
   @override
   Widget build(BuildContext context) {
     final routinesAsync = ref.watch(routineListControllerProvider);
-    final setCount = widget.session.sets.length;
+    final setCount = countMainSets(widget.session.sets);
     final setLabel = '${pluralize(setCount, 'set')} logged';
     final routines = routinesAsync.value;
     final routinesFailed = routinesAsync.hasError;

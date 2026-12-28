@@ -44,10 +44,12 @@ String formatSetSpoken(double weightKg, int reps) {
   return '${formatWeight(weightKg)} kilograms times $reps';
 }
 
-/// Each row of a dropset (main set first, then its drops) as shown: `"100 × 8"`.
-List<String> formatDropsetParts(Iterable<SetEntry> rows) => [
-  for (final s in rows) formatSetDisplay(s.weightKg, s.reps),
-];
+/// Each row of a dropset (main set first, then its drops) as shown: `"100 × 8"`,
+/// or as [format] writes a row.
+List<String> formatDropsetParts(
+  Iterable<SetEntry> rows, {
+  String Function(double weightKg, int reps) format = formatSetDisplay,
+}) => [for (final s in rows) format(s.weightKg, s.reps)];
 
 /// A dropset in one line: `"100 × 8 → 80 × 6"`.
 String formatDropsetDisplay(Iterable<SetEntry> rows) =>
@@ -164,8 +166,8 @@ class SetTableRowData {
   }
 }
 
-/// The main sets of [sets] by set number, each with its drops. A later main set
-/// with the same number wins (the same exercise twice in a routine).
+/// The [groups] that have a main set, by its set number. A later one with the
+/// same number wins (the same exercise twice in a routine).
 Map<int, DropsetGroup<T>> _bySetNumber<T extends SetEntry>(
   List<DropsetGroup<T>> groups,
 ) => {

@@ -67,6 +67,31 @@ List<String?> supersetLabels(List<int?> groups) {
   return labels;
 }
 
+/// Labels for a finished workout, where only the group numbers say what was
+/// done together: exercises sharing a number need not be neighbours. A number
+/// on one exercise only is not a superset.
+///
+/// Example: `[2, null, 1, 2, 1]` -> `['A1', null, 'A2', 'B1', 'B2']`.
+List<String?> supersetLabelsByAppearance(List<int?> groups) {
+  // Map keys keep the order the groups first appear in.
+  final members = <int, List<int>>{};
+  for (var i = 0; i < groups.length; i++) {
+    final group = groups[i];
+    if (group != null) members.putIfAbsent(group, () => []).add(i);
+  }
+
+  final labels = List<String?>.filled(groups.length, null);
+  var superset = 0;
+  for (final indices in members.values) {
+    if (indices.length < 2) continue;
+    superset++;
+    for (var i = 0; i < indices.length; i++) {
+      labels[indices[i]] = '${_memberLetter(i)}$superset';
+    }
+  }
+  return labels;
+}
+
 /// Returns the indices belonging to the superset at [index], or an empty list
 /// if [index] is out of range or not part of a superset.
 List<int> supersetMemberIndices(List<int?> groups, int index) {
