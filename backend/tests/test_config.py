@@ -216,6 +216,7 @@ def test_ai_estimate_settings_defaults_and_blank_key(tmp_path, monkeypatch):
     monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
     monkeypatch.setenv("GEMINI_API_KEY", "   ")
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("GEMINI_SEARCH_MODEL", raising=False)
     monkeypatch.delenv("ESTIMATE_DAILY_CAP", raising=False)
     monkeypatch.delenv("ESTIMATE_PER_MINUTE", raising=False)
 
@@ -223,9 +224,51 @@ def test_ai_estimate_settings_defaults_and_blank_key(tmp_path, monkeypatch):
 
     assert loaded.GEMINI_API_KEY is None
     assert loaded.GEMINI_MODEL == "gemini-3.5-flash-lite"
+    assert loaded.GEMINI_SEARCH_MODEL == "gemini-2.5-flash-lite"
     assert loaded.ESTIMATE_DAILY_CAP == 30
     assert loaded.ESTIMATE_PER_MINUTE == 6
     assert loaded.REVIEW_DAILY_CAP == 10
+
+
+def test_gemini_model_and_search_model_blank_fall_back_to_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    monkeypatch.setenv("GEMINI_MODEL", "   \t ")
+    monkeypatch.setenv("GEMINI_SEARCH_MODEL", "   ")
+
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert loaded.GEMINI_MODEL == "gemini-3.5-flash-lite"
+    assert loaded.GEMINI_SEARCH_MODEL == "gemini-2.5-flash-lite"
+
+
+def test_gemini_model_and_search_model_strip_whitespace(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    monkeypatch.setenv("GEMINI_MODEL", "  custom-main-model  ")
+    monkeypatch.setenv("GEMINI_SEARCH_MODEL", "  custom-search-model  ")
+
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+
+    assert loaded.GEMINI_MODEL == "custom-main-model"
+    assert loaded.GEMINI_SEARCH_MODEL == "custom-search-model"
+
+
+def test_gemini_search_model_non_string_raises_configuration_error():
+    with pytest.raises(Exception) as exc_info:
+        config.Settings(
+            SUPABASE_URL="https://example.supabase.co",
+            SUPABASE_KEY="valid-key-placeholder",
+            SUPABASE_JWT_SECRET="test-secret-only",
+            GEMINI_MODEL=123,  # type: ignore[arg-type]
+            GEMINI_SEARCH_MODEL=456,  # type: ignore[arg-type]
+        )
+
+    msg = str(exc_info.value)
+    assert "GEMINI_MODEL must be a string" in msg
+    assert "GEMINI_SEARCH_MODEL must be a string" in msg
 
 
 @pytest.mark.parametrize(

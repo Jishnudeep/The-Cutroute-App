@@ -1,7 +1,7 @@
 from datetime import date as date_type, datetime
 from typing import Literal
 from uuid import UUID
-from pydantic import AwareDatetime, BaseModel, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 from backend.schemas.common import MacroGrams, MealCalories, MealSource, MealType, Name
 
 
@@ -111,8 +111,18 @@ class EstimatedTotals(BaseModel):
     fat_g: MacroGrams
 
 
+MAX_ESTIMATE_SOURCES = 3
+
+
+class EstimateSource(BaseModel):
+    title: str
+    url: str
+
+
 class MealEstimateResponse(BaseModel):
     dishes: list[EstimatedDish]
     total: EstimatedTotals
     confidence: Literal["low", "medium", "high"]
     source: Literal[MealSource.PHOTO, MealSource.TEXT]
+    sources: list[EstimateSource] = Field(default_factory=list, max_length=MAX_ESTIMATE_SOURCES)
+    search_suggestions_html: str | None = None
