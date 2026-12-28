@@ -11,6 +11,7 @@ import '../routines/routine_list_controller.dart';
 import '../today/today_providers.dart';
 import '../weight/weight_providers.dart';
 import '../workouts/active_workout_controller.dart';
+import '../workouts/rest_alert.dart';
 import '../workouts/workout_detail_providers.dart';
 import '../workouts/workout_progress_providers.dart';
 
@@ -22,6 +23,7 @@ import '../workouts/workout_progress_providers.dart';
 /// Every provider that holds data for the signed-in user belongs in this list.
 /// Stateless ones (repositories, the API client) do not.
 void resetUserScopedProviders(Ref ref) {
+  ref.read(restAlertProvider).cancel();
   ref.invalidate(activeWorkoutControllerProvider);
   ref.invalidate(restTimerProvider);
   ref.invalidate(activeWorkoutSessionProvider);

@@ -790,12 +790,14 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
   /// Try again that skips the question the person already answered.
   Future<void> _discard() async {
     if (_isDiscarding) return;
+    final timer = ref.read(restTimerProvider);
     setState(() {
       _isDiscarding = true;
       _discardError = null;
     });
     try {
       await ref.read(workoutRepositoryProvider).discard(widget.session.id);
+      timer.stop();
       ref.invalidate(activeWorkoutSessionProvider);
     } catch (e) {
       debugPrint('Discard workout failed: $e');

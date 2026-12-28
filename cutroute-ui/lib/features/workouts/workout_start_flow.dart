@@ -58,6 +58,7 @@ void showUnfinishedWorkoutDialog(
               foregroundBuilder: roomForWrappedLabel,
             ),
             onPressed: () {
+              ref.read(restTimerProvider).stop();
               Navigator.of(dialogContext).pop();
               unawaited(
                 ref
