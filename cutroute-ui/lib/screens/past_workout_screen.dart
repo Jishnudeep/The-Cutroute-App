@@ -74,7 +74,6 @@ class _PastWorkoutScreenState extends ConsumerState<PastWorkoutScreen> {
         backgroundColor: OrangeColors.background,
         body: SafeArea(
           child: detailAsync.when(
-            skipLoadingOnReload: true,
             loading: () => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

@@ -247,11 +247,21 @@ void main() {
       // Hold the detail reload after save succeeds.
       backend.holdWorkoutDetail = holdReload;
       holdSave.complete();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      // Pump enough frames for the save future to finish and for any modal
+      // close animation (if the sheet erroneously popped) to complete.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
 
       // Sheet is still open with spinner, and no loading skeleton flashed behind.
       expect(find.byType(SetEditSheet), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SetEditSheet),
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
       expect(find.byType(OrangeSkeletonCard), findsNothing);
 
       holdReload.complete();
@@ -424,15 +434,21 @@ void main() {
   );
 
   testWidgets(
-    'signing out while a save is held does not refetch or bring data back',
+    'signing out and signing in as another user while a save is held does not refetch for the new user or bring data back',
     (tester) async {
-      final user = FakeUser(
+      final userA = FakeUser(
         email: 'a@test.com',
         accessToken: 'tok-a',
         workoutSessions: [_workoutSession(id: 'w-1')],
       );
+      final userB = FakeUser(
+        email: 'b@test.com',
+        accessToken: 'tok-b',
+        workoutSessions: [_workoutSession(id: 'w-1')],
+      );
       final holdSave = Completer<void>();
-      final backend = FakeBackend([user])..holdWorkoutSetUpdate = holdSave;
+      final backend = FakeBackend([userA, userB])
+        ..holdWorkoutSetUpdate = holdSave;
       final container = await pumpPastWorkout(tester, backend);
 
       final subLifts = container.listen(liftsListProvider, (_, _) {});
@@ -451,20 +467,43 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(backend.workoutSetUpdateCalls, hasLength(1));
 
-      await container.read(authControllerProvider.notifier).signOut();
-      await tester.pumpAndSettle();
+      final detailCallsBeforeSwitch = backend.workoutDetailCallCount;
+      final liftsCallsBeforeSwitch = backend.liftsListCallCount;
+      final statsCallsBeforeSwitch = backend.workoutStatsCallCount;
 
-      final detailCallsAfterSignOut = backend.workoutDetailCallCount;
-      final liftsCallsAfterSignOut = backend.liftsListCallCount;
-      final statsCallsAfterSignOut = backend.workoutStatsCallCount;
+      unawaited(container.read(authControllerProvider.notifier).signOut());
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      unawaited(
+        container
+            .read(authControllerProvider.notifier)
+            .signIn('b@test.com', 'password'),
+      );
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(container.read(authControllerProvider), AuthState.signedIn);
+
+      final detailCallsAfterSwitch = backend.workoutDetailCallCount;
+      final liftsCallsAfterSwitch = backend.liftsListCallCount;
+      final statsCallsAfterSwitch = backend.workoutStatsCallCount;
+      // Sanity check that the second user is signed in and fetched fresh data.
+      expect(detailCallsAfterSwitch, greaterThan(detailCallsBeforeSwitch));
+      expect(liftsCallsAfterSwitch, greaterThan(liftsCallsBeforeSwitch));
+      expect(statsCallsAfterSwitch, greaterThan(statsCallsBeforeSwitch));
 
       holdSave.complete();
-      await tester.pumpAndSettle();
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
 
-      expect(backend.workoutDetailCallCount, detailCallsAfterSignOut);
-      expect(backend.liftsListCallCount, liftsCallsAfterSignOut);
-      expect(backend.workoutStatsCallCount, statsCallsAfterSignOut);
+      expect(backend.workoutDetailCallCount, detailCallsAfterSwitch);
+      expect(backend.liftsListCallCount, liftsCallsAfterSwitch);
+      expect(backend.workoutStatsCallCount, statsCallsAfterSwitch);
       expect(container.read(activeWorkoutControllerProvider).value, isNull);
     },
   );
