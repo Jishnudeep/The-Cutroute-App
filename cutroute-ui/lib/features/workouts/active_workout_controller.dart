@@ -788,6 +788,46 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     }
   }
 
+  /// Reloads "last time" sets for [exerciseId] and applies them to every
+  /// entry for that exercise in the current workout. No-op when no workout is
+  /// active, or if the workout is finished or reset while loading. A failed
+  /// reload keeps the old value and does not throw.
+  Future<void> reloadPrevious(String exerciseId) async {
+    if (!_isMounted) return;
+    final current = state.value;
+    if (current == null) return;
+    if (!current.exercises.any((ep) => ep.exercise.exerciseId == exerciseId)) {
+      return;
+    }
+
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final repo = ref.read(workoutRepositoryProvider);
+
+    final PreviousSets? fetched;
+    try {
+      fetched = await repo.previous(exerciseId);
+    } catch (_) {
+      return;
+    }
+    if (!_isMounted || gen != _buildGen) return;
+    final latest = state.value;
+    if (latest == null || latest.session.id != sessionId) return;
+
+    final updatedExercises = [
+      for (final ep in latest.exercises)
+        if (ep.exercise.exerciseId == exerciseId)
+          ExerciseProgress(
+            exercise: ep.exercise,
+            previous: fetched,
+            logged: ep.logged,
+          )
+        else
+          ep,
+    ];
+    state = AsyncData(latest.copyWith(exercises: updatedExercises));
+  }
+
   Future<FinishResult> finish() async {
     final current = state.value;
     if (current == null) {

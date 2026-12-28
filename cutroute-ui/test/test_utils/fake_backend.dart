@@ -211,6 +211,13 @@ class FakeBackend implements HttpClientAdapter {
   bool failWorkoutDetail = false;
   int? failWorkoutDetailStatus;
   Completer<void>? holdWorkoutDetail;
+  int workoutDetailCallCount = 0;
+  bool failWorkoutSetUpdate = false;
+  int failWorkoutSetUpdateStatus = 500;
+  Completer<void>? holdWorkoutSetUpdate;
+  final List<({String sessionId, String setId, Map<String, dynamic> body})>
+  workoutSetUpdateCalls = [];
+  Map<String, dynamic>? Function(String exerciseId)? previousBuilder;
   bool failLiftHistory = false;
   Completer<void>? holdLiftHistory;
   bool failLiftsList = false;
@@ -569,9 +576,17 @@ class FakeBackend implements HttpClientAdapter {
         return _json({'status': 'cancelled'});
       }
     }
+    if (path.startsWith('/api/workouts/') && options.method == 'PATCH') {
+      final rest = path.substring('/api/workouts/'.length);
+      final parts = rest.split('/');
+      if (parts.length == 3 && parts[1] == 'sets') {
+        return _patchWorkoutSet(user, parts[0], parts[2], options);
+      }
+    }
     if (path.startsWith('/api/workouts/') && options.method == 'GET') {
       final id = path.substring('/api/workouts/'.length);
       if (!id.contains('/')) {
+        workoutDetailCallCount++;
         final hold = holdWorkoutDetail;
         if (hold != null) await hold.future;
         if (failWorkoutDetailStatus != null) {
@@ -604,8 +619,57 @@ class FakeBackend implements HttpClientAdapter {
             : List<Map<String, dynamic>>.from(points),
       );
     }
-    if (path.endsWith('/previous')) return _json({'data': null});
+    if (path.endsWith('/previous')) {
+      final builder = previousBuilder;
+      if (builder != null && path.startsWith('/api/exercises/')) {
+        final exId = path.substring(
+          '/api/exercises/'.length,
+          path.length - '/previous'.length,
+        );
+        return _json({'data': builder(exId)});
+      }
+      return _json({'data': null});
+    }
     return _json({'detail': 'Not found'}, 404);
+  }
+
+  Future<ResponseBody> _patchWorkoutSet(
+    FakeUser user,
+    String sessionId,
+    String setId,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map? ?? {});
+    workoutSetUpdateCalls.add((sessionId: sessionId, setId: setId, body: body));
+    final hold = holdWorkoutSetUpdate;
+    if (hold != null) await hold.future;
+    if (failWorkoutSetUpdate) {
+      return _json({
+        'detail': failWorkoutSetUpdateStatus == 404 ? 'Set not found' : 'boom',
+      }, failWorkoutSetUpdateStatus);
+    }
+    final sessionIdx = user.workoutSessions.indexWhere(
+      (s) => s['id'] == sessionId,
+    );
+    if (sessionIdx < 0) return _json({'detail': 'Workout not found'}, 404);
+    final session = Map<String, dynamic>.from(user.workoutSessions[sessionIdx]);
+    final sets = [
+      for (final s in (session['sets'] as List? ?? const []))
+        Map<String, dynamic>.from(s as Map),
+    ];
+    final setIdx = sets.indexWhere((s) => s['id'] == setId);
+    if (setIdx < 0) return _json({'detail': 'Set not found'}, 404);
+    final updated = Map<String, dynamic>.from(sets[setIdx]);
+    if (body.containsKey('weight_kg')) {
+      updated['weight_kg'] = (body['weight_kg'] as num).toDouble();
+    }
+    if (body.containsKey('reps')) {
+      updated['reps'] = (body['reps'] as num).toInt();
+    }
+    sets[setIdx] = updated;
+    session['sets'] = sets;
+    user.workoutSessions[sessionIdx] = session;
+    return _json(updated);
   }
 
   Future<ResponseBody> _getProfile(FakeUser user) async {

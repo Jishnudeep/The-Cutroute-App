@@ -6,15 +6,25 @@ import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
 import '../core/widgets/error_banner.dart';
 import '../features/lifts/lift_logic.dart';
+import '../features/workouts/active_workout_logic.dart';
+import '../features/workouts/finished_workout_set_editor.dart';
+import '../features/workouts/set_edit_sheet.dart';
 import '../features/workouts/workout_detail_logic.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
 import '../features/workouts/workout_orange_widgets.dart';
 
-class PastWorkoutScreen extends ConsumerWidget {
+class PastWorkoutScreen extends ConsumerStatefulWidget {
   final String workoutId;
 
   const PastWorkoutScreen({super.key, required this.workoutId});
+
+  @override
+  ConsumerState<PastWorkoutScreen> createState() => _PastWorkoutScreenState();
+}
+
+class _PastWorkoutScreenState extends ConsumerState<PastWorkoutScreen> {
+  final Set<String> _expandedExerciseIds = {};
 
   void _handleBack(BuildContext context) {
     final router = GoRouter.maybeOf(context);
@@ -27,9 +37,36 @@ class PastWorkoutScreen extends ConsumerWidget {
     }
   }
 
+  void _toggleExercise(String exerciseId) {
+    setState(() {
+      if (!_expandedExerciseIds.add(exerciseId)) {
+        _expandedExerciseIds.remove(exerciseId);
+      }
+    });
+  }
+
+  void _openEditSetSheet(WorkoutDetailSet set) {
+    final container = ProviderScope.containerOf(context, listen: false);
+    showSetEditSheet(
+      context: context,
+      setNumber: set.setNumber,
+      exerciseName: set.exerciseName,
+      initialWeightKg: set.weightKg,
+      initialReps: set.reps,
+      onSave: (weightKg, reps) => updateFinishedWorkoutSet(
+        container: container,
+        workoutId: widget.workoutId,
+        setId: set.id,
+        exerciseId: set.exerciseId,
+        weightKg: weightKg,
+        reps: reps,
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detailAsync = ref.watch(workoutDetailProvider(workoutId));
+  Widget build(BuildContext context) {
+    final detailAsync = ref.watch(workoutDetailProvider(widget.workoutId));
     final today = ref.watch(workoutsClockProvider)();
 
     return OrangeThemeScope(
@@ -37,6 +74,7 @@ class PastWorkoutScreen extends ConsumerWidget {
         backgroundColor: OrangeColors.background,
         body: SafeArea(
           child: detailAsync.when(
+            skipLoadingOnReload: true,
             loading: () => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -81,7 +119,7 @@ class PastWorkoutScreen extends ConsumerWidget {
                         : ErrorBanner(
                             userMessageFor(err),
                             onRetry: () => ref.invalidate(
-                              workoutDetailProvider(workoutId),
+                              workoutDetailProvider(widget.workoutId),
                             ),
                           ),
                   ),
@@ -91,6 +129,9 @@ class PastWorkoutScreen extends ConsumerWidget {
             data: (detail) => _WorkoutDetailBody(
               detail: detail,
               today: today,
+              expandedExerciseIds: _expandedExerciseIds,
+              onToggleExercise: _toggleExercise,
+              onEditSet: _openEditSetSheet,
               onBack: () => _handleBack(context),
             ),
           ),
@@ -144,11 +185,17 @@ class _NotFoundCard extends StatelessWidget {
 class _WorkoutDetailBody extends StatelessWidget {
   final WorkoutDetail detail;
   final DateTime today;
+  final Set<String> expandedExerciseIds;
+  final ValueChanged<String> onToggleExercise;
+  final ValueChanged<WorkoutDetailSet> onEditSet;
   final VoidCallback onBack;
 
   const _WorkoutDetailBody({
     required this.detail,
     required this.today,
+    required this.expandedExerciseIds,
+    required this.onToggleExercise,
+    required this.onEditSet,
     required this.onBack,
   });
 
@@ -197,6 +244,11 @@ class _WorkoutDetailBody extends StatelessWidget {
                           style: OrangeTypography.cardTitle,
                         ),
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Tap an exercise to fix its sets.',
+                        style: OrangeTypography.cardSubtitle,
+                      ),
                       const SizedBox(height: 4),
                       for (var i = 0; i < summary.exercises.length; i++) ...[
                         if (i > 0)
@@ -205,7 +257,15 @@ class _WorkoutDetailBody extends StatelessWidget {
                             thickness: 1,
                             height: 1,
                           ),
-                        _ExerciseRow(group: summary.exercises[i]),
+                        _ExerciseRow(
+                          group: summary.exercises[i],
+                          isExpanded: expandedExerciseIds.contains(
+                            summary.exercises[i].exerciseId,
+                          ),
+                          onToggle: () =>
+                              onToggleExercise(summary.exercises[i].exerciseId),
+                          onEditSet: onEditSet,
+                        ),
                       ],
                     ],
                   ),
@@ -314,8 +374,16 @@ class _PastWorkoutHeroCard extends StatelessWidget {
 
 class _ExerciseRow extends StatelessWidget {
   final WorkoutExerciseGroup group;
+  final bool isExpanded;
+  final VoidCallback onToggle;
+  final ValueChanged<WorkoutDetailSet> onEditSet;
 
-  const _ExerciseRow({required this.group});
+  const _ExerciseRow({
+    required this.group,
+    required this.isExpanded,
+    required this.onToggle,
+    required this.onEditSet,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -323,48 +391,186 @@ class _ExerciseRow extends StatelessWidget {
         ? pluralize(group.totalReps, 'rep')
         : '${formatVolume(group.totalVolumeKg)} kg';
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final semanticParts = <String>[
+      group.exerciseName,
+      group.setsLabel,
+      valueText,
+      if (group.isRecord) 'Best',
+    ];
 
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final stackTrailing =
-                textScale > 1.25 || constraints.maxWidth < 260;
-            final info = Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(group.exerciseName, style: OrangeTypography.rowTitle),
-                const SizedBox(height: 2),
-                Text(group.setsLabel, style: OrangeTypography.rowSubtitle),
-              ],
-            );
-            final trailing = Wrap(
-              spacing: 10,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (group.isRecord) const OrangeBestBadge(),
-                Text(valueText, style: OrangeTypography.rowValue),
-              ],
-            );
+    final chevron = Icon(
+      isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+      color: OrangeColors.textSecondary,
+      size: 22,
+    );
 
-            if (stackTrailing) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [info, const SizedBox(height: 8), trailing],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Expanded(child: info),
-                const SizedBox(width: 12),
-                trailing,
-              ],
-            );
-          },
+    final header = Semantics(
+      key: Key('exercise-row-${group.exerciseId}'),
+      container: true,
+      button: true,
+      expanded: isExpanded,
+      excludeSemantics: true,
+      label: semanticParts.join(', '),
+      onTap: onToggle,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onToggle,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 64),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackTrailing =
+                      textScale > 1.25 || constraints.maxWidth < 260;
+                  final info = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.exerciseName,
+                        style: OrangeTypography.rowTitle,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        group.setsLabel,
+                        style: OrangeTypography.rowSubtitle,
+                      ),
+                    ],
+                  );
+                  final trailing = Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (group.isRecord) const OrangeBestBadge(),
+                      Text(valueText, style: OrangeTypography.rowValue),
+                    ],
+                  );
+
+                  if (stackTrailing) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              info,
+                              const SizedBox(height: 8),
+                              trailing,
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        chevron,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: info),
+                      const SizedBox(width: 12),
+                      trailing,
+                      const SizedBox(width: 4),
+                      chevron,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    if (!isExpanded) {
+      return header;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final set in group.sets)
+                _EditableSetRow(set: set, onTap: () => onEditSet(set)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditableSetRow extends StatelessWidget {
+  final WorkoutDetailSet set;
+  final VoidCallback onTap;
+
+  const _EditableSetRow({required this.set, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final display = formatSetDisplay(set.weightKg, set.reps);
+    final spoken = formatSetSpoken(set.weightKg, set.reps);
+
+    return Semantics(
+      key: Key('past-set-row-${set.id}'),
+      container: true,
+      button: true,
+      excludeSemantics: true,
+      label: 'Set ${set.setNumber}, $spoken',
+      onTapHint: 'edit this set',
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          'Set ${set.setNumber}',
+                          style: OrangeTypography.rowSubtitle.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        Text(
+                          display,
+                          style: OrangeTypography.rowValue.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.edit_outlined,
+                    size: 18,
+                    color: OrangeColors.textSecondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

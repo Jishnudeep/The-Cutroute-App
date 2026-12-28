@@ -1290,6 +1290,79 @@ void main() {
           expect(state.reps, 12);
         },
       );
+
+      test(
+        'reloadPrevious updates matching entries, keeps old value on error, and ignores finished or reset workouts',
+        () async {
+          const repeatedEx = RoutineExercise(
+            id: 're-repeat',
+            exerciseId: 'ex-1',
+            name: 'Bench Press',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 2,
+            targetSets: 3,
+            targetRepsMin: 8,
+            targetRepsMax: 12,
+            startWeightKg: 40.0,
+          );
+          const repeatedRoutine = Routine(
+            id: 'rot-1',
+            name: 'Double Bench',
+            exercises: [testExercise, repeatedEx],
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+
+          // No-op when no workout is active.
+          await controller.reloadPrevious('ex-1');
+          verifyNever(() => mockRepo.previous(any()));
+
+          when(() => mockRepo.previous('ex-1')).thenAnswer(
+            (_) async => const PreviousSets(
+              localDate: '2026-10-20',
+              sets: [PreviousSetItem(setNumber: 1, reps: 8, weightKg: 60)],
+            ),
+          );
+          await controller.resume(repeatedRoutine, sessionWithSets(const []));
+
+          // 1. Success updates every entry holding that exerciseId.
+          when(() => mockRepo.previous('ex-1')).thenAnswer(
+            (_) async => const PreviousSets(
+              localDate: '2026-10-20',
+              sets: [PreviousSetItem(setNumber: 1, reps: 10, weightKg: 65)],
+            ),
+          );
+          await controller.reloadPrevious('ex-1');
+          var state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.exercises[0].previous!.sets.single.weightKg, 65);
+          expect(state.exercises[0].previous!.sets.single.reps, 10);
+          expect(state.exercises[1].previous!.sets.single.weightKg, 65);
+
+          // 2. Failure keeps old value and does not throw.
+          when(
+            () => mockRepo.previous('ex-1'),
+          ).thenThrow(const ApiException.offline());
+          await controller.reloadPrevious('ex-1');
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.exercises[0].previous!.sets.single.weightKg, 65);
+
+          // 3. Resetting provider while reloadPrevious is held ignores late result.
+          final hold = Completer<PreviousSets?>();
+          when(() => mockRepo.previous('ex-1')).thenAnswer((_) => hold.future);
+          final pending = controller.reloadPrevious('ex-1');
+          container.invalidate(activeWorkoutControllerProvider);
+          hold.complete(
+            const PreviousSets(
+              localDate: '2026-10-20',
+              sets: [PreviousSetItem(setNumber: 1, reps: 12, weightKg: 99)],
+            ),
+          );
+          await pending;
+          expect(container.read(activeWorkoutControllerProvider).value, isNull);
+        },
+      );
     });
   });
 }
