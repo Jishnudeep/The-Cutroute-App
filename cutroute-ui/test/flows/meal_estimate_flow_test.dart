@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/router/app_router.dart';
+import 'package:cutroute/features/nutrition/meal_estimate_sources.dart';
 import 'package:cutroute/features/nutrition/meal_image_picker.dart';
 import 'package:cutroute/features/nutrition/meal_photo_draft_store.dart';
 import 'package:cutroute/features/nutrition/meal_repository.dart';
@@ -128,6 +129,16 @@ Uint8List _validPng([int length = 16]) {
   return list;
 }
 
+Finder _estimatePhotoButton() =>
+    find.widgetWithText(OutlinedButton, 'Estimate');
+
+Finder _detailsField() => find.descendant(
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == 'Add details',
+  ),
+  matching: find.byType(TextField),
+);
+
 void main() {
   late FakeBackend backend;
   late InMemoryTokenStore tokenStore;
@@ -140,6 +151,9 @@ void main() {
     WidgetTester tester, {
     List<FakeUser>? users,
     bool startWithConsent = false,
+    Future<bool> Function(Uri uri)? urlOpener,
+    Widget Function(String html)? suggestionsBuilder,
+    bool overrideSuggestionsToNull = false,
   }) async {
     fakeNow = DateTime(2026, 12, 14, 12, 30);
     backend = FakeBackend(
@@ -185,6 +199,14 @@ void main() {
         mealPhotoDraftStoreProvider.overrideWithValue(
           InMemoryMealPhotoDraftStore(),
         ),
+        if (urlOpener != null)
+          externalUrlOpenerProvider.overrideWithValue(urlOpener),
+        if (overrideSuggestionsToNull)
+          searchSuggestionsBuilderProvider.overrideWithValue(null)
+        else if (suggestionsBuilder != null)
+          searchSuggestionsBuilderProvider.overrideWithValue(
+            suggestionsBuilder,
+          ),
       ],
     );
     addTearDown(container.dispose);
@@ -228,7 +250,9 @@ void main() {
       expect(find.text('Take a photo'), findsOneWidget);
       expect(find.text('Choose a photo'), findsOneWidget);
       expect(
-        find.text('Your description is sent to Google for the estimate.'),
+        find.text(
+          'Your description, photo and details are sent to Google for the estimate, which uses Google Search.',
+        ),
         findsOneWidget,
       );
 
@@ -259,6 +283,11 @@ void main() {
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
       expect(find.text('Photos are sent to Google'), findsOneWidget);
+      expect(find.textContaining('any details you add'), findsOneWidget);
+      expect(
+        find.textContaining('uses Google Search to look up nutrition figures.'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('CutRoute does not keep the photo.'),
         findsOneWidget,
@@ -272,7 +301,7 @@ void main() {
       expect(backend.mealEstimateBodies, isEmpty);
       expect(find.byType(MealFormScreen), findsOneWidget);
 
-      // Second tap -> notice still shown, tap "Continue" -> remembered and opens picker
+      // Second tap -> notice still shown, tap "Continue" -> remembered, opens picker, lands on preview without sending
       await tester.tap(find.text('Choose a photo'));
       await tester.pumpAndSettle();
       expect(find.text('Photos are sent to Google'), findsOneWidget);
@@ -280,24 +309,32 @@ void main() {
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(fakePicker.calls, [MealImageSource.gallery]);
+      expect(backend.mealEstimateBodies, isEmpty);
+      expect(_estimatePhotoButton(), findsOneWidget);
+
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
       expect(backend.mealEstimateBodies, hasLength(1));
 
-      // Next photo skips notice
+      // Next photo skips notice (button reads 'Retake photo' while pending)
       fakePicker.nextImage = PickedMealImage(_validPng());
-      await tester.tap(find.text('Take a photo'));
+      await tester.tap(find.text('Retake photo'));
       await tester.pumpAndSettle();
       expect(find.text('Photos are sent to Google'), findsNothing);
       expect(fakePicker.calls, [
         MealImageSource.gallery,
         MealImageSource.camera,
       ]);
+      expect(backend.mealEstimateBodies, hasLength(1));
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
       // Number fields were filled by the first photo, so dismiss the replace prompt.
       await tester.tap(find.text('Keep mine'));
       await tester.pumpAndSettle();
 
       // Storage read failure shows notice again instead of skipping
       consentStore.failReads = true;
-      await tester.tap(find.text('Choose a photo'));
+      await tester.tap(find.text('Choose another photo'));
       await tester.pumpAndSettle();
       expect(find.text('Photos are sent to Google'), findsOneWidget);
       await tester.tap(find.text('Not now'));
@@ -375,6 +412,9 @@ void main() {
 
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
+      expect(backend.mealEstimateBodies, isEmpty);
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
 
       expect(find.text('Grilled chicken, Brown rice'), findsOneWidget);
       expect(find.text('535'), findsOneWidget);
@@ -383,15 +423,21 @@ void main() {
       expect(find.text('16'), findsOneWidget);
       expect(find.text('9.5'), findsOneWidget);
 
-      expect(find.text('Estimate'), findsOneWidget);
+      // Pending photo and Estimate button stay alongside the summary card
+      expect(_estimatePhotoButton(), findsOneWidget);
+      expect(find.text('Estimate'), findsNWidgets(2));
       expect(find.text('Quite sure'), findsOneWidget);
       expect(
         find.text('Check the numbers and change anything that looks wrong.'),
         findsOneWidget,
       );
+      expect(
+        find.text('No web source was found for this estimate.'),
+        findsOneWidget,
+      );
 
-      // User edits calories after estimate; source stays 'photo'
-      await tester.enterText(find.byType(TextField).at(1), '550');
+      // User edits calories after estimate (index shifted by details field); source stays 'photo'
+      await tester.enterText(find.byType(TextField).at(2), '550');
       await tester.tap(find.text('Save meal'));
       await tester.pumpAndSettle();
 
@@ -682,6 +728,9 @@ void main() {
 
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
+      expect(backend.mealEstimateBodies, isEmpty);
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
 
       expect(find.text('535'), findsOneWidget);
       expect(backend.mealEstimateBodies, hasLength(2));
@@ -802,10 +851,12 @@ void main() {
       };
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
       expect(find.text('Rice, Dal'), findsOneWidget);
       expect(backend.mealEstimateBodies[0]['text'], isNull);
 
-      // Photo 2 without editing name -> does not send "Rice, Dal" and replaces it
+      // Retake with Photo 2 without editing name -> does not prefill "Rice, Dal", sends null, and replaces name
       fakePicker.nextImage = PickedMealImage(_validPng());
       backend.mealEstimateResponse = {
         'dishes': [
@@ -833,7 +884,13 @@ void main() {
         'confidence': 'high',
         'source': 'photo',
       };
-      await tester.tap(find.text('Take a photo'));
+      await tester.tap(find.text('Retake photo'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        isEmpty,
+      );
+      await tester.tap(_estimatePhotoButton());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
@@ -842,7 +899,9 @@ void main() {
       expect(find.text('Pasta, Salad'), findsOneWidget);
       expect(find.text('Rice, Dal'), findsNothing);
 
-      // Now user edits the name -> Photo 3 sends it and never replaces it
+      // Remove photo, user types a name -> Photo 3 prefills details, sends it, and keeps the name
+      await tester.tap(find.text('Remove photo'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).at(0), 'My lunch');
       await tester.pump();
       fakePicker.nextImage = PickedMealImage(_validJpeg());
@@ -866,6 +925,12 @@ void main() {
         'source': 'photo',
       };
       await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        'My lunch',
+      );
+      await tester.tap(_estimatePhotoButton());
       await tester.pumpAndSettle();
       await tester.tap(find.text('Replace'));
       await tester.pumpAndSettle();
@@ -963,6 +1028,8 @@ void main() {
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
       expect(fakePicker.calls, hasLength(3));
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
       expect(find.text('535'), findsOneWidget);
     },
   );
@@ -978,31 +1045,35 @@ void main() {
       fakePicker.nextImage = PickedMealImage(_validJpeg());
       await tester.tap(find.text('Take a photo'));
       await tester.pumpAndSettle();
-      expect(find.text('Estimate'), findsOneWidget);
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
+      expect(find.text('Estimate'), findsNWidgets(2));
 
       // 2. Trigger an estimate error so _estimateError is also set
       backend.mealEstimateStatus = 422;
       backend.mealEstimateErrorDetail = 'No food found.';
-      await tester.tap(find.text('Estimate from this description'));
+      await tester.tap(_estimatePhotoButton());
       await tester.pumpAndSettle();
       expect(find.text('No food found.'), findsOneWidget);
 
-      // 3. Clear name, start a running estimate, then tap a recent meal
+      // 3. Start a running estimate, then tap a recent meal (name is auto-filled; clear it first)
       backend.mealEstimateStatus = 200;
       final hold = Completer<void>();
       backend.holdMealEstimate = hold;
-      await tester.enterText(find.byType(TextField).at(0), 'Temporary');
-      await tester.pump();
-      await tester.tap(find.text('Estimate from this description'));
+      await tester.tap(_estimatePhotoButton());
       await tester.pump();
       expect(find.text('Estimating...'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField).at(0), '');
       await tester.pump();
+      await tester.ensureVisible(find.text('Existing Oats (300 kcal)'));
       await tester.tap(find.text('Existing Oats (300 kcal)'));
       await tester.pumpAndSettle();
 
-      // Applied estimate card, error, and running indicator are all gone
+      // Pending photo, applied estimate card, error, and running indicator are all gone
+      expect(_estimatePhotoButton(), findsNothing);
+      expect(find.text('Remove photo'), findsNothing);
+      expect(find.text('Take a photo'), findsOneWidget);
       expect(find.text('Estimate'), findsNothing);
       expect(find.text('No food found.'), findsNothing);
       expect(find.text('Estimating...'), findsNothing);
@@ -1187,7 +1258,9 @@ void main() {
       final takePhotoRect = tester.getRect(find.text('Take a photo'));
       final choosePhotoRect = tester.getRect(find.text('Choose a photo'));
       final googleNoteRect = tester.getRect(
-        find.text('Your description is sent to Google for the estimate.'),
+        find.text(
+          'Your description, photo and details are sent to Google for the estimate, which uses Google Search.',
+        ),
       );
       expect(descBtnRect.top, greaterThanOrEqualTo(nameFieldRect.bottom));
       expect(takePhotoRect.top, greaterThanOrEqualTo(nameFieldRect.bottom));
@@ -1235,6 +1308,333 @@ void main() {
       final errorRect = tester.getRect(errorFinder);
       expect(errorRect.top, greaterThanOrEqualTo(visibleTop - 1));
       expect(errorRect.bottom, lessThanOrEqualTo(visibleBottom + 1));
+    },
+  );
+
+  testWidgets(
+    'photo preview: details sent verbatim (trimmed), replace keeps details, cancel picker keeps photo, remove clears details and cancels request, dirty flag works',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      final jpg = _validJpeg(24);
+      final png = _validPng(24);
+      fakePicker.nextImage = PickedMealImage(jpg);
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+
+      // Preview UI state
+      expect(find.text('Estimate from this description'), findsNothing);
+      expect(find.text('Retake photo'), findsOneWidget);
+      expect(find.text('Choose another photo'), findsOneWidget);
+      expect(find.text('Remove photo'), findsOneWidget);
+      expect(_estimatePhotoButton(), findsOneWidget);
+      // The fake bytes don't decode, so look for the Image rather than its
+      // semantics node.
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Image && w.semanticLabel == 'Selected meal photo preview',
+        ),
+        findsOneWidget,
+      );
+      expect(backend.mealEstimateBodies, isEmpty);
+
+      // Type details and verify replace keeps details
+      await tester.enterText(_detailsField(), '  cooked in ghee, ate half  ');
+      await tester.pump();
+      fakePicker.nextImage = PickedMealImage(png);
+      await tester.tap(find.text('Choose another photo'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        '  cooked in ghee, ate half  ',
+      );
+
+      // Cancel picker keeps current photo and details
+      fakePicker.nextImage = null;
+      await tester.tap(find.text('Retake photo'));
+      await tester.pumpAndSettle();
+      expect(_estimatePhotoButton(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        '  cooked in ghee, ate half  ',
+      );
+
+      // Pending photo marks form dirty
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+
+      // Failure keeps photo & details; retry sends trimmed details + latest PNG
+      backend.mealEstimateStatus = 503;
+      await tester.tap(_estimatePhotoButton());
+      await tester.pumpAndSettle();
+      expect(backend.mealEstimateBodies, hasLength(1));
+      expect(backend.mealEstimateBodies[0]['text'], 'cooked in ghee, ate half');
+      expect(backend.mealEstimateBodies[0]['image_base64'], base64Encode(png));
+      expect(backend.mealEstimateBodies[0]['mime_type'], 'image/png');
+      expect(_estimatePhotoButton(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        '  cooked in ghee, ate half  ',
+      );
+
+      // While estimating, Estimate button and details field are disabled; Cancel keeps both
+      backend.mealEstimateStatus = 200;
+      final hold = Completer<void>();
+      backend.holdMealEstimate = hold;
+      await tester.tap(_estimatePhotoButton());
+      await tester.pump();
+      expect(
+        tester.widget<OutlinedButton>(_estimatePhotoButton()).onPressed,
+        isNull,
+      );
+      expect(tester.widget<TextField>(_detailsField()).enabled, isFalse);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      hold.complete();
+      await tester.pumpAndSettle();
+      expect(_estimatePhotoButton(), findsOneWidget);
+      expect(
+        tester.widget<TextField>(_detailsField()).controller!.text,
+        '  cooked in ghee, ate half  ',
+      );
+
+      // Start another request and remove photo -> cancels request, clears details, restores buttons
+      final hold2 = Completer<void>();
+      backend.holdMealEstimate = hold2;
+      await tester.tap(_estimatePhotoButton());
+      await tester.pump();
+      await tester.tap(find.text('Remove photo'));
+      await tester.pump();
+      hold2.complete();
+      await tester.pumpAndSettle();
+
+      expect(_estimatePhotoButton(), findsNothing);
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Estimate from this description'), findsOneWidget);
+      expect(find.text('535'), findsNothing);
+
+      // Clean form after removing photo pops without Discard dialog
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(NutritionTrackingScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'prefill truncates typed name to 300 code points and details field enforces 300 code points',
+    (tester) async {
+      await pumpApp(tester, startWithConsent: true);
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // Enter 350 code points into name (with emoji)
+      final longTyped = 'a' * 290 + '🍛' * 20; // 310 code points
+      await tester.enterText(find.byType(TextField).at(0), longTyped);
+      await tester.pump();
+
+      fakePicker.nextImage = PickedMealImage(_validJpeg());
+      await tester.tap(find.text('Take a photo'));
+      await tester.pumpAndSettle();
+
+      final prefilled = tester
+          .widget<TextField>(_detailsField())
+          .controller!
+          .text;
+      expect(prefilled.runes.length, 300);
+
+      // Typing more than 300 code points into details keeps at most 300
+      final tooLong = 'b' * 305;
+      await tester.enterText(_detailsField(), tooLong);
+      await tester.pump();
+      final capped = tester.widget<TextField>(_detailsField()).controller!.text;
+      expect(capped.runes.length, 300);
+    },
+  );
+
+  testWidgets(
+    'sources show Top source / Other sources, open via fake opener, reject non-https, show snack bar on failure, and pass unmodified HTML to suggestions builder',
+    (tester) async {
+      final openedUris = <Uri>[];
+      var openerResult = true;
+      String? receivedHtml;
+      const rawHtml =
+          '  <div><a href="https://www.google.com/search?q=dal">Dal</a></div>\n';
+
+      await pumpApp(
+        tester,
+        startWithConsent: true,
+        urlOpener: (uri) async {
+          openedUris.add(uri);
+          return openerResult;
+        },
+        suggestionsBuilder: (html) {
+          receivedHtml = html;
+          return Text('SUGGESTIONS:${html.length}');
+        },
+      );
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Dal',
+            'calories': 200,
+            'protein_g': 12.0,
+            'carbs_g': 28.0,
+            'fat_g': 4.0,
+          },
+        ],
+        'total': {
+          'calories': 200,
+          'protein_g': 12.0,
+          'carbs_g': 28.0,
+          'fat_g': 4.0,
+        },
+        'confidence': 'high',
+        'source': 'text',
+        'sources': [
+          {'title': 'USDA Dal', 'url': 'https://fdc.nal.usda.gov/dal'},
+          {'title': 'Nutritionix', 'url': 'https://www.nutritionix.com/dal'},
+          {'title': 'Unsafe Link', 'url': 'http://insecure.example.com/dal'},
+        ],
+        'search_suggestions_html': rawHtml,
+      };
+
+      await tester.enterText(find.byType(TextField).at(0), 'Dal');
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Top source'), findsOneWidget);
+      expect(find.text('Other sources'), findsOneWidget);
+      expect(find.text('USDA Dal'), findsOneWidget);
+      expect(find.text('Nutritionix'), findsOneWidget);
+      expect(find.text('Unsafe Link'), findsOneWidget);
+      expect(receivedHtml, rawHtml);
+      expect(find.text('SUGGESTIONS:${rawHtml.length}'), findsOneWidget);
+
+      final topSourceLink = find.text('USDA Dal');
+      expect(
+        tester
+            .getSize(
+              find
+                  .ancestor(of: topSourceLink, matching: find.byType(InkWell))
+                  .first,
+            )
+            .height,
+        greaterThanOrEqualTo(48),
+      );
+
+      await tester.ensureVisible(topSourceLink);
+      await tester.tap(topSourceLink);
+      await tester.pumpAndSettle();
+      expect(openedUris, [Uri.parse('https://fdc.nal.usda.gov/dal')]);
+
+      // Opener failure shows snack bar
+      openerResult = false;
+      await tester.ensureVisible(find.text('Nutritionix'));
+      await tester.tap(find.text('Nutritionix'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't open that link."), findsOneWidget);
+
+      // Non-https URL is never passed to opener and shows snack bar
+      openedUris.clear();
+      await tester.ensureVisible(find.text('Unsafe Link'));
+      await tester.tap(find.text('Unsafe Link'));
+      await tester.pumpAndSettle();
+      expect(openedUris, isEmpty);
+      expect(find.text("Couldn't open that link."), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'unsupported platform hides sources when suggestions HTML is present and shows sources normally without HTML',
+    (tester) async {
+      await pumpApp(
+        tester,
+        startWithConsent: true,
+        overrideSuggestionsToNull: true,
+      );
+      await tester.tap(find.text('Add meal'));
+      await tester.pumpAndSettle();
+
+      // With suggestions HTML -> hide sources, show message
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Dal',
+            'calories': 200,
+            'protein_g': 12.0,
+            'carbs_g': 28.0,
+            'fat_g': 4.0,
+          },
+        ],
+        'total': {
+          'calories': 200,
+          'protein_g': 12.0,
+          'carbs_g': 28.0,
+          'fat_g': 4.0,
+        },
+        'confidence': 'high',
+        'source': 'text',
+        'sources': [
+          {'title': 'USDA Dal', 'url': 'https://fdc.nal.usda.gov/dal'},
+        ],
+        'search_suggestions_html': '<div>chips</div>',
+      };
+      await tester.enterText(find.byType(TextField).at(0), 'Dal');
+      await tester.pump();
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Web sources are shown in the Android and iOS apps.'),
+        findsOneWidget,
+      );
+      expect(find.text('Top source'), findsNothing);
+      expect(find.text('USDA Dal'), findsNothing);
+
+      // Without suggestions HTML -> show sources normally
+      backend.mealEstimateResponse = {
+        'dishes': [
+          {
+            'name': 'Dal',
+            'calories': 200,
+            'protein_g': 12.0,
+            'carbs_g': 28.0,
+            'fat_g': 4.0,
+          },
+        ],
+        'total': {
+          'calories': 200,
+          'protein_g': 12.0,
+          'carbs_g': 28.0,
+          'fat_g': 4.0,
+        },
+        'confidence': 'high',
+        'source': 'text',
+        'sources': [
+          {'title': 'USDA Dal', 'url': 'https://fdc.nal.usda.gov/dal'},
+        ],
+        'search_suggestions_html': null,
+      };
+      await tester.tap(find.text('Estimate from this description'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Replace'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Web sources are shown in the Android and iOS apps.'),
+        findsNothing,
+      );
+      expect(find.text('Top source'), findsOneWidget);
+      expect(find.text('USDA Dal'), findsOneWidget);
     },
   );
 }

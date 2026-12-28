@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../core/api/api_exception.dart';
 import '../core/theme/orange_theme.dart';
+import '../core/utils/code_point_limit_formatter.dart';
 import '../core/utils/number_parsing.dart';
 import '../core/utils/uuid.dart';
 import '../core/widgets/confirm_destructive.dart';
@@ -15,6 +16,7 @@ import '../core/widgets/error_banner.dart';
 import '../core/widgets/kinetic_button.dart';
 import '../core/widgets/kinetic_card.dart';
 import '../core/widgets/kinetic_input.dart';
+import '../features/nutrition/meal_estimate_sources.dart';
 import '../features/nutrition/meal_image_picker.dart';
 import '../features/nutrition/meal_photo_draft_store.dart';
 import '../features/nutrition/meal_repository.dart';
@@ -38,6 +40,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   late final DateTime _targetDate = stripTime(widget.args.date);
 
   final _nameController = TextEditingController();
+  final _photoDetailsController = TextEditingController();
   final _caloriesController = TextEditingController();
   final _proteinController = TextEditingController();
   final _carbsController = TextEditingController();
@@ -45,12 +48,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   final _fiberController = TextEditingController();
 
   final _nameFocus = FocusNode();
+  final _photoDetailsFocus = FocusNode();
   final _caloriesFocus = FocusNode();
   final _proteinFocus = FocusNode();
   final _carbsFocus = FocusNode();
   final _fatFocus = FocusNode();
   final _fiberFocus = FocusNode();
   final _mealTypeKey = GlobalKey();
+  final _pendingPhotoKey = GlobalKey();
   final _estimateFeedbackKey = GlobalKey();
   final _scrollController = ScrollController();
 
@@ -94,9 +99,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   String? _estimateError;
   MealEstimate? _appliedEstimate;
   String? _autoFilledEstimateName;
+  Uint8List? _pendingPhotoBytes;
+  String? _pendingPhotoMimeType;
 
   bool get _isEdit => widget.args.mode == MealFormMode.edit;
   bool get _canEstimate => widget.args.mode == MealFormMode.add;
+  bool get _hasPendingPhoto =>
+      _pendingPhotoBytes != null && _pendingPhotoMimeType != null;
   bool get _estimateBusy => _isEstimating || _isPickingPhoto || _isSaving;
   bool get _isAndroidDevice =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -110,6 +119,10 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
 
     if (widget.args.mode == MealFormMode.add && restoredDraft != null) {
       _nameController.text = restoredDraft.name;
+      _photoDetailsController.text = truncateCodePoints(
+        restoredDraft.details,
+        MealLimits.estimateTextMaxLength,
+      );
       _caloriesController.text = restoredDraft.calories;
       _proteinController.text = restoredDraft.protein;
       _carbsController.text = restoredDraft.carbs;
@@ -132,7 +145,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       if (lostPhoto != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          unawaited(_estimateFromLostPhoto(lostPhoto));
+          unawaited(_recoverLostPhoto(lostPhoto));
         });
       }
     } else if (widget.args.mode == MealFormMode.add) {
@@ -219,12 +232,14 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     _hintTimer = null;
     _scrollController.dispose();
     _nameController.dispose();
+    _photoDetailsController.dispose();
     _caloriesController.dispose();
     _proteinController.dispose();
     _carbsController.dispose();
     _fatController.dispose();
     _fiberController.dispose();
     _nameFocus.dispose();
+    _photoDetailsFocus.dispose();
     _caloriesFocus.dispose();
     _proteinFocus.dispose();
     _carbsFocus.dispose();
@@ -234,7 +249,8 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   }
 
   bool get _isDirty {
-    return _nameController.text != _initialName ||
+    return _hasPendingPhoto ||
+        _nameController.text != _initialName ||
         _caloriesController.text != _initialCalories ||
         _proteinController.text != _initialProtein ||
         _carbsController.text != _initialCarbs ||
@@ -246,6 +262,9 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
   void _applyRecent(Meal meal) {
     _cancelEstimate();
     setState(() {
+      _pendingPhotoBytes = null;
+      _pendingPhotoMimeType = null;
+      _photoDetailsController.clear();
       _nameController.text = meal.name;
       _autoFilledEstimateName = null;
       _caloriesController.text = meal.calories.toString();
@@ -294,9 +313,11 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
         scrollable: true,
         title: const Text('Photos are sent to Google'),
         content: Text(
-          "To estimate calories, CutRoute sends your photo to Google's Gemini service. "
-          'Google may keep it, use it to improve its products, and have people review it. '
-          'Leave out faces and anything private. CutRoute does not keep the photo.',
+          "To estimate calories, CutRoute sends your photo and any details "
+          "you add to Google's Gemini service, which uses Google Search to "
+          "look up nutrition figures. Google may keep them, use them to "
+          "improve its products, and have people review them. Leave out faces "
+          "and anything private. CutRoute does not keep the photo.",
           style: OrangeTypography.bodyMuted.copyWith(color: OrangeColors.text),
         ),
         actions: [
@@ -376,6 +397,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
           carbs: _carbsController.text,
           fat: _fatController.text,
           fiber: _fiberController.text,
+          details: _photoDetailsController.text,
           source: _source,
           savedAt: now,
         ),
@@ -393,7 +415,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     }
   }
 
-  Future<void> _submitPickedPhoto(PickedMealImage picked) async {
+  void _stagePickedPhoto(PickedMealImage picked) {
     final bytes = picked.bytes;
     if (bytes.length > maxUploadImageBytes) {
       setState(() {
@@ -412,18 +434,49 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       return;
     }
 
-    final isAutoFilledName =
-        _autoFilledEstimateName != null &&
-        _nameController.text == _autoFilledEstimateName;
-    final trimmedText = isAutoFilledName ? '' : _nameController.text.trim();
+    setState(() {
+      if (_photoDetailsController.text.isEmpty) {
+        final isAutoFilledName =
+            _autoFilledEstimateName != null &&
+            _nameController.text == _autoFilledEstimateName;
+        if (!isAutoFilledName) {
+          final typedName = _nameController.text.trim();
+          if (typedName.isNotEmpty) {
+            _photoDetailsController.text = truncateCodePoints(
+              typedName,
+              MealLimits.estimateTextMaxLength,
+            );
+          }
+        }
+      }
+      _pendingPhotoBytes = bytes;
+      _pendingPhotoMimeType = mimeType;
+      _estimateError = null;
+    });
+    _scrollKeyIntoView(_pendingPhotoKey);
+  }
+
+  void _removePendingPhoto() {
+    _cancelEstimate();
+    setState(() {
+      _pendingPhotoBytes = null;
+      _pendingPhotoMimeType = null;
+      _photoDetailsController.clear();
+      _estimateError = null;
+    });
+  }
+
+  Future<void> _estimateFromPendingPhoto() async {
+    if (_estimateBusy || !_hasPendingPhoto) return;
+    final trimmed = _photoDetailsController.text.trim();
     await _runEstimate(
-      text: trimmedText.isEmpty ? null : trimmedText,
-      imageBytes: bytes,
-      mimeType: mimeType,
+      text: trimmed.isEmpty ? null : trimmed,
+      imageBytes: _pendingPhotoBytes,
+      mimeType: _pendingPhotoMimeType,
     );
   }
 
-  Future<void> _estimateFromLostPhoto(PickedMealImage lostPhoto) async {
+  Future<void> _recoverLostPhoto(PickedMealImage lostPhoto) async {
     if (_estimateBusy) return;
     setState(() {
       _isPickingPhoto = true;
@@ -432,7 +485,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     try {
       final consentStore = ref.read(photoConsentStoreProvider);
       if (!await _ensurePhotoConsent(consentStore)) return;
-      await _submitPickedPhoto(lostPhoto);
+      _stagePickedPhoto(lostPhoto);
     } finally {
       if (mounted) {
         setState(() => _isPickingPhoto = false);
@@ -486,7 +539,7 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
       }
       if (picked == null || !mounted || _isSaving) return;
 
-      await _submitPickedPhoto(picked);
+      _stagePickedPhoto(picked);
     } finally {
       if (mounted) {
         setState(() => _isPickingPhoto = false);
@@ -576,10 +629,13 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
     _scrollEstimateFeedbackIntoView();
   }
 
-  void _scrollEstimateFeedbackIntoView() {
+  void _scrollEstimateFeedbackIntoView() =>
+      _scrollKeyIntoView(_estimateFeedbackKey);
+
+  void _scrollKeyIntoView(GlobalKey key) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final ctx = _estimateFeedbackKey.currentContext;
+      final ctx = key.currentContext;
       if (ctx == null || !ctx.mounted) return;
       final renderObject = ctx.findRenderObject();
       if (renderObject == null || !renderObject.attached) return;
@@ -1003,31 +1059,35 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                               spacing: 10,
                               runSpacing: 8,
                               children: [
+                                if (!_hasPendingPhoto)
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(48, 48),
+                                      foregroundColor: OrangeColors.text,
+                                      foregroundBuilder: roomForWrappedLabel,
+                                      side: const BorderSide(
+                                        color: OrangeColors.outline,
+                                      ),
+                                    ),
+                                    onPressed:
+                                        (!_estimateBusy &&
+                                            _nameController.text
+                                                .trim()
+                                                .isNotEmpty)
+                                        ? _estimateFromDescription
+                                        : null,
+                                    icon: const Icon(
+                                      Icons.auto_awesome_outlined,
+                                    ),
+                                    label: const Text(
+                                      'Estimate from this description',
+                                    ),
+                                  ),
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
                                     foregroundColor: OrangeColors.text,
                                     foregroundBuilder: roomForWrappedLabel,
-                                    side: const BorderSide(
-                                      color: OrangeColors.outline,
-                                    ),
-                                  ),
-                                  onPressed:
-                                      (!_estimateBusy &&
-                                          _nameController.text
-                                              .trim()
-                                              .isNotEmpty)
-                                      ? _estimateFromDescription
-                                      : null,
-                                  icon: const Icon(Icons.auto_awesome_outlined),
-                                  label: const Text(
-                                    'Estimate from this description',
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(48, 48),
-                                    foregroundColor: OrangeColors.text,
                                     side: const BorderSide(
                                       color: OrangeColors.outline,
                                     ),
@@ -1038,12 +1098,17 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                           MealImageSource.camera,
                                         ),
                                   icon: const Icon(Icons.photo_camera_outlined),
-                                  label: const Text('Take a photo'),
+                                  label: Text(
+                                    _hasPendingPhoto
+                                        ? 'Retake photo'
+                                        : 'Take a photo',
+                                  ),
                                 ),
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size(48, 48),
                                     foregroundColor: OrangeColors.text,
+                                    foregroundBuilder: roomForWrappedLabel,
                                     side: const BorderSide(
                                       color: OrangeColors.outline,
                                     ),
@@ -1056,15 +1121,35 @@ class _MealFormScreenState extends ConsumerState<MealFormScreen> {
                                   icon: const Icon(
                                     Icons.photo_library_outlined,
                                   ),
-                                  label: const Text('Choose a photo'),
+                                  label: Text(
+                                    _hasPendingPhoto
+                                        ? 'Choose another photo'
+                                        : 'Choose a photo',
+                                  ),
                                 ),
                               ],
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Your description is sent to Google for the estimate.',
+                              'Your description, photo and details are sent to Google '
+                              'for the estimate, which uses Google Search.',
                               style: OrangeTypography.cardSubtitle,
                             ),
+                            if (_hasPendingPhoto) ...[
+                              const SizedBox(height: 12),
+                              KeyedSubtree(
+                                key: _pendingPhotoKey,
+                                child: _PendingPhotoCard(
+                                  bytes: _pendingPhotoBytes!,
+                                  detailsController: _photoDetailsController,
+                                  detailsFocus: _photoDetailsFocus,
+                                  controlsDisabled: _estimateBusy,
+                                  removeDisabled: _isSaving || _isPickingPhoto,
+                                  onEstimate: _estimateFromPendingPhoto,
+                                  onRemove: _removePendingPhoto,
+                                ),
+                              ),
+                            ],
                             KeyedSubtree(
                               key: _estimateFeedbackKey,
                               child: Column(
@@ -1371,18 +1456,124 @@ class _MealTypeChip extends StatelessWidget {
   }
 }
 
-class _EstimateSummaryCard extends StatelessWidget {
+class _PendingPhotoCard extends StatelessWidget {
+  final Uint8List bytes;
+  final TextEditingController detailsController;
+  final FocusNode detailsFocus;
+  final bool controlsDisabled;
+  final bool removeDisabled;
+  final VoidCallback onEstimate;
+  final VoidCallback onRemove;
+
+  const _PendingPhotoCard({
+    required this.bytes,
+    required this.detailsController,
+    required this.detailsFocus,
+    required this.controlsDisabled,
+    required this.removeDisabled,
+    required this.onEstimate,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return KineticCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: Image.memory(
+                bytes,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                semanticLabel: 'Selected meal photo preview',
+                errorBuilder: (context, error, stackTrace) => Container(
+                  height: 120,
+                  width: double.infinity,
+                  alignment: Alignment.center,
+                  color: OrangeColors.raised,
+                  padding: const EdgeInsets.all(12),
+                  child: Text(
+                    "Couldn't display this photo preview.",
+                    style: OrangeTypography.bodyMuted,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          KineticInput(
+            label: 'Add details',
+            hintText: 'e.g., cooked in ghee, ate half',
+            controller: detailsController,
+            focusNode: detailsFocus,
+            enabled: !controlsDisabled,
+            keyboardType: TextInputType.multiline,
+            textInputAction: TextInputAction.newline,
+            minLines: 2,
+            maxLines: 4,
+            inputFormatters: const [
+              CodePointLimitingTextInputFormatter(
+                MealLimits.estimateTextMaxLength,
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              // Outlined: "Save meal" is the screen's one filled button.
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: OrangeColors.text,
+                  foregroundBuilder: roomForWrappedLabel,
+                  side: const BorderSide(color: OrangeColors.outline),
+                ),
+                onPressed: controlsDisabled ? null : onEstimate,
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('Estimate'),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: OrangeColors.textSecondary,
+                  foregroundBuilder: roomForWrappedLabel,
+                ),
+                onPressed: removeDisabled ? null : onRemove,
+                child: const Text('Remove photo'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EstimateSummaryCard extends ConsumerWidget {
   final MealEstimate estimate;
 
   const _EstimateSummaryCard({required this.estimate});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final IconData confidenceIcon = switch (estimate.confidence) {
       EstimateConfidence.high => Icons.check_circle_outline,
       EstimateConfidence.medium => Icons.help_outline,
       EstimateConfidence.low => Icons.info_outline,
     };
+    final suggestionsHtml = estimate.searchSuggestionsHtml;
+    final suggestionsBuilder = ref.watch(searchSuggestionsBuilderProvider);
+    final hideSourcesForUnsupportedPlatform =
+        suggestionsHtml != null && suggestionsBuilder == null;
 
     return KineticCard(
       padding: const EdgeInsets.all(14),
@@ -1472,7 +1663,108 @@ class _EstimateSummaryCard extends StatelessWidget {
             'Check the numbers and change anything that looks wrong.',
             style: OrangeTypography.cardSubtitle,
           ),
+          const Divider(height: 16, color: OrangeColors.divider),
+          if (hideSourcesForUnsupportedPlatform)
+            Text(
+              'Web sources are shown in the Android and iOS apps.',
+              style: OrangeTypography.cardSubtitle,
+            )
+          else ...[
+            if (estimate.sources.isEmpty)
+              Text(
+                'No web source was found for this estimate.',
+                style: OrangeTypography.cardSubtitle,
+              )
+            else ...[
+              Text(
+                'Top source',
+                style: OrangeTypography.cardSubtitle.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              _SourceLinkTile(
+                source: estimate.sources.first,
+                onTap: () => unawaited(
+                  openHttpsSourceLink(context, ref, estimate.sources.first.url),
+                ),
+              ),
+              if (estimate.sources.length > 1) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Other sources',
+                  style: OrangeTypography.cardSubtitle.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                for (final source in estimate.sources.skip(1))
+                  _SourceLinkTile(
+                    source: source,
+                    onTap: () => unawaited(
+                      openHttpsSourceLink(context, ref, source.url),
+                    ),
+                  ),
+              ],
+            ],
+            if (suggestionsHtml != null && suggestionsBuilder != null) ...[
+              const SizedBox(height: 10),
+              KeyedSubtree(
+                key: ValueKey(suggestionsHtml),
+                child: suggestionsBuilder(suggestionsHtml),
+              ),
+            ],
+          ],
         ],
+      ),
+    );
+  }
+}
+
+class _SourceLinkTile extends StatelessWidget {
+  final EstimateSource source;
+  final VoidCallback onTap;
+
+  const _SourceLinkTile({required this.source, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      link: true,
+      label: '${source.title}, opens in browser',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      source.title,
+                      style: OrangeTypography.bodyMuted.copyWith(
+                        color: OrangeColors.accent,
+                        decoration: TextDecoration.underline,
+                        decorationColor: OrangeColors.accent,
+                      ),
+                      softWrap: true,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.open_in_new,
+                    size: 16,
+                    color: OrangeColors.accent,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -69,6 +69,16 @@ Uint8List _validJpeg([int length = 16]) {
   return list;
 }
 
+Finder _estimatePhotoButton() =>
+    find.widgetWithText(OutlinedButton, 'Estimate');
+
+Finder _detailsField() => find.descendant(
+  of: find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == 'Add details',
+  ),
+  matching: find.byType(TextField),
+);
+
 void main() {
   late FakeBackend backend;
   late InMemoryTokenStore tokenStore;
@@ -154,7 +164,7 @@ void main() {
   }
 
   testWidgets(
-    'restores lost photo and yesterday draft on start, applies estimate, and saves on draft day',
+    'restores lost photo and yesterday draft on start to preview without auto-submit, then estimates and saves on draft day',
     (tester) async {
       await runWithPlatform(TargetPlatform.android, () async {
         final yesterday = DateTime(2026, 12, 13);
@@ -199,7 +209,19 @@ void main() {
 
         expect(find.byType(MealFormScreen), findsOneWidget);
         expect(find.text('For yesterday'), findsOneWidget);
-        expect(find.text('Chicken salad'), findsOneWidget);
+        expect(find.text('Chicken salad'), findsNWidgets(2));
+        expect(
+          tester.widget<TextField>(_detailsField()).controller!.text,
+          'Chicken salad',
+        );
+        expect(backend.mealEstimateBodies, isEmpty);
+        expect(_estimatePhotoButton(), findsOneWidget);
+        expect(find.text('Remove photo'), findsOneWidget);
+        expect(await draftStore.read(), isNull);
+
+        await tester.tap(_estimatePhotoButton());
+        await tester.pumpAndSettle();
+
         expect(backend.mealEstimateBodies.length, 1);
         expect(
           backend.mealEstimateBodies.single['image_base64'],
@@ -207,7 +229,6 @@ void main() {
         );
         expect(backend.mealEstimateBodies.single['text'], 'Chicken salad');
         expect(find.text('430'), findsOneWidget);
-        expect(await draftStore.read(), isNull);
 
         await tester.tap(find.text('Save meal'));
         await tester.pumpAndSettle();
@@ -224,7 +245,41 @@ void main() {
   );
 
   testWidgets(
-    'restored lost photo asks Google consent first when consent is missing',
+    'restored lost photo keeps stored draft details instead of overwriting with meal name',
+    (tester) async {
+      await runWithPlatform(TargetPlatform.android, () async {
+        final draft = MealPhotoDraft(
+          date: DateTime(2026, 12, 14),
+          mealType: MealType.lunch,
+          name: 'Chicken salad',
+          calories: '',
+          protein: '',
+          carbs: '',
+          fat: '',
+          fiber: '',
+          details: 'no dressing, extra olives',
+          source: MealSource.manual,
+          savedAt: DateTime(2026, 12, 14, 0, 5),
+        );
+
+        await startApp(
+          tester,
+          initialDraft: draft,
+          lostPhoto: PickedMealImage(_validJpeg()),
+        );
+
+        expect(find.byType(MealFormScreen), findsOneWidget);
+        expect(
+          tester.widget<TextField>(_detailsField()).controller!.text,
+          'no dressing, extra olives',
+        );
+        expect(backend.mealEstimateBodies, isEmpty);
+      });
+    },
+  );
+
+  testWidgets(
+    'restored lost photo asks Google consent first when consent is missing, then lands on preview',
     (tester) async {
       await runWithPlatform(TargetPlatform.android, () async {
         final draft = MealPhotoDraft(
@@ -252,6 +307,12 @@ void main() {
         expect(backend.mealEstimateBodies, isEmpty);
 
         await tester.tap(find.text('Continue'));
+        await tester.pumpAndSettle();
+
+        expect(backend.mealEstimateBodies, isEmpty);
+        expect(_estimatePhotoButton(), findsOneWidget);
+
+        await tester.tap(_estimatePhotoButton());
         await tester.pumpAndSettle();
 
         expect(backend.mealEstimateBodies.length, 1);
@@ -497,14 +558,36 @@ void main() {
         await tester.pumpAndSettle();
         expect(await draftStore.read(), isNull);
 
-        // 3. Storage write/clear failure never blocks the photo estimate flow.
+        // 3. Storage write/clear failure never blocks the photo preview & estimate flow.
         draftStore.failWrites = true;
         draftStore.failClears = true;
         fakePicker.nextPickImage = PickedMealImage(_validJpeg());
         await tester.tap(find.text('Take a photo'));
         await tester.pumpAndSettle();
+        expect(backend.mealEstimateBodies, isEmpty);
+        await tester.tap(_estimatePhotoButton());
+        await tester.pumpAndSettle();
 
         expect(backend.mealEstimateBodies.length, 1);
+
+        // 4. Retake writes draft including details text so it survives a process kill.
+        draftStore.failWrites = false;
+        draftStore.failClears = false;
+        await tester.enterText(_detailsField(), 'extra ghee');
+        await tester.pump();
+        final retakeCompleter = Completer<PickedMealImage?>();
+        fakePicker.nextPickCompleter = retakeCompleter;
+        await tester.tap(find.text('Retake photo'));
+        await tester.pump();
+        await tester.pump();
+
+        final retakeDraft = await draftStore.read();
+        expect(retakeDraft, isNotNull);
+        expect(retakeDraft!.details, 'extra ghee');
+
+        retakeCompleter.complete(null);
+        await tester.pumpAndSettle();
+        expect(await draftStore.read(), isNull);
       });
     },
   );

@@ -18,6 +18,7 @@ class MealPhotoDraft {
   final String carbs;
   final String fat;
   final String fiber;
+  final String details;
   final MealSource source;
   final DateTime savedAt;
 
@@ -30,6 +31,7 @@ class MealPhotoDraft {
     required this.carbs,
     required this.fat,
     required this.fiber,
+    this.details = '',
     required this.source,
     required this.savedAt,
   });
@@ -40,7 +42,8 @@ class MealPhotoDraft {
       protein.trim().isNotEmpty ||
       carbs.trim().isNotEmpty ||
       fat.trim().isNotEmpty ||
-      fiber.trim().isNotEmpty;
+      fiber.trim().isNotEmpty ||
+      details.trim().isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'date': formatWireDate(date),
@@ -51,6 +54,7 @@ class MealPhotoDraft {
     'carbs': carbs,
     'fat': fat,
     'fiber': fiber,
+    'details': details,
     'source': source.wire,
     'saved_at_ms': savedAt.millisecondsSinceEpoch,
   };
@@ -74,6 +78,7 @@ class MealPhotoDraft {
       carbs: json['carbs'] is String ? json['carbs'] as String : '',
       fat: json['fat'] is String ? json['fat'] as String : '',
       fiber: json['fiber'] is String ? json['fiber'] as String : '',
+      details: json['details'] is String ? json['details'] as String : '',
       source: MealSource.fromWire(json['source']) ?? MealSource.manual,
       savedAt: DateTime.fromMillisecondsSinceEpoch(rawSavedAt),
     );

@@ -405,13 +405,20 @@ class ApiClient {
     Duration? timeout,
   }) async {
     try {
+      final options = timeout == null
+          ? null
+          : Options(receiveTimeout: timeout, sendTimeout: timeout);
       final res = await _runWithDeadline<dynamic>(
         dio.options,
         hasBody: body != null,
         cancelToken: cancelToken,
         timeout: timeout,
-        call: (effectiveToken) =>
-            dio.post<dynamic>(path, data: body, cancelToken: effectiveToken),
+        call: (effectiveToken) => dio.post<dynamic>(
+          path,
+          data: body,
+          options: options,
+          cancelToken: effectiveToken,
+        ),
       );
       if (res.data is Map<String, dynamic>) {
         return res.data as Map<String, dynamic>;
