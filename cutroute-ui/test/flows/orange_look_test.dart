@@ -1121,12 +1121,18 @@ void main() {
         await tester.ensureVisible(find.text('Take a photo'));
         await tester.tap(find.text('Take a photo'));
         await tester.pumpAndSettle();
+        final estimateButton = find.widgetWithText(OutlinedButton, 'Estimate');
+        await tester.ensureVisible(estimateButton);
+        await tester.pumpAndSettle();
+        await tester.tap(estimateButton);
+        await tester.pumpAndSettle();
         // Enter calories that mismatch macros to display the advisory hint.
         await tester.ensureVisible(find.byType(TextField).at(1));
         await tester.enterText(find.byType(TextField).at(1), '900');
         await tester.pump(const Duration(milliseconds: 800));
         await tester.pumpAndSettle();
-        expect(find.text('Estimate'), findsOneWidget);
+        // The preview's button and the summary card's title.
+        expect(find.text('Estimate'), findsNWidgets(2));
       },
     ),
     _OrangeLookCase(
@@ -1153,6 +1159,11 @@ void main() {
         await tester.enterText(find.byType(TextField).at(1), '500');
         await tester.ensureVisible(find.text('Take a photo'));
         await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+        final estimateButton = find.widgetWithText(OutlinedButton, 'Estimate');
+        await tester.ensureVisible(estimateButton);
+        await tester.pumpAndSettle();
+        await tester.tap(estimateButton);
         await tester.pumpAndSettle();
         expect(
           find.text('Replace your numbers with the estimate?'),

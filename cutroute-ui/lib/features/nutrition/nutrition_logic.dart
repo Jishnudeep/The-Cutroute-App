@@ -179,6 +179,15 @@ String? detectImageMimeType(Uint8List bytes) {
   return null;
 }
 
+/// Truncates [input] to at most [maxCodePoints] Unicode scalar values
+/// (code points) without splitting surrogate pairs.
+String truncateCodePoints(String input, int maxCodePoints) {
+  if (maxCodePoints <= 0) return '';
+  final runes = input.runes;
+  if (runes.length <= maxCodePoints) return input;
+  return String.fromCharCodes(runes.take(maxCodePoints));
+}
+
 String estimateErrorMessage(Object error) {
   if (error is ApiException) {
     if (error.statusCode == 503) {
