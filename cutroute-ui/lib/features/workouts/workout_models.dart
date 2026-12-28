@@ -2,6 +2,7 @@ import '../../core/models/muscle_group.dart';
 import '../../core/utils/date_formatting.dart';
 
 class LoggedSet {
+  final String? id;
   final String clientId;
   final String exerciseId;
   final int setNumber;
@@ -11,6 +12,7 @@ class LoggedSet {
   final bool completed;
 
   const LoggedSet({
+    this.id,
     required this.clientId,
     required this.exerciseId,
     required this.setNumber,
@@ -22,6 +24,7 @@ class LoggedSet {
 
   factory LoggedSet.fromJson(Map<String, dynamic> json) {
     return LoggedSet(
+      id: json['id'] as String?,
       clientId: json['client_id'] as String? ?? json['id'] as String? ?? '',
       exerciseId: json['exercise_id'] as String,
       setNumber: json['set_number'] as int,

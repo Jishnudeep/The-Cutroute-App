@@ -107,6 +107,7 @@ class SetTableRowData {
   final bool isDone;
   final bool isCurrent;
   final bool isBest;
+  final LoggedSet? loggedSet;
 
   const SetTableRowData({
     required this.setNumber,
@@ -117,6 +118,7 @@ class SetTableRowData {
     required this.isDone,
     required this.isCurrent,
     required this.isBest,
+    this.loggedSet,
   });
 
   String get semanticLabel {
@@ -191,6 +193,7 @@ List<SetTableRowData> buildSetTableRows({
         isDone: isDone,
         isCurrent: isCurrent,
         isBest: isDone && doneEntry.$2,
+        loggedSet: doneEntry?.$1,
       ),
     );
   }

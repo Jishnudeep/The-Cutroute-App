@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
@@ -518,6 +519,646 @@ void main() {
           60.0,
         );
       }
+    });
+
+    group('editing and deleting logged sets', () {
+      const ex2 = RoutineExercise(
+        id: 're-2',
+        exerciseId: 'ex-2',
+        name: 'Squat',
+        muscleGroup: MuscleGroup.quads,
+        sortOrder: 2,
+        targetSets: 3,
+        targetRepsMin: 5,
+        startWeightKg: 100.0,
+      );
+      const twoExRoutine = Routine(
+        id: 'rot-1',
+        name: 'Full',
+        exercises: [testExercise, ex2],
+      );
+
+      WorkoutSession sessionWithSets(List<LoggedSet> sets) => WorkoutSession(
+        id: 'sess-1',
+        routineId: 'rot-1',
+        startTime: DateTime(2026, 10, 23, 10, 0),
+        status: 'in_progress',
+        localDate: '2026-10-23',
+        sets: sets,
+      );
+
+      setUp(() {
+        when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+      });
+
+      test(
+        'logSet held blocks updateSet and deleteSet; when logSet fails earlier sets stay untouched',
+        () async {
+          final logCompleter = Completer<LoggedSet>();
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => logCompleter.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          final logFuture = controller.logSet();
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.isLogging,
+            isTrue,
+          );
+
+          final updOk = await controller.updateSet('c1', 65, 9);
+          final delOk = await controller.deleteSet('c1');
+          expect(updOk, isFalse);
+          expect(delOk, isFalse);
+          verifyNever(
+            () => mockRepo.updateSet(
+              any(),
+              any(),
+              weightKg: any(named: 'weightKg'),
+              reps: any(named: 'reps'),
+            ),
+          );
+          verifyNever(() => mockRepo.deleteSet(any(), any()));
+
+          logCompleter.completeError(const ApiException.offline());
+          await logFuture;
+
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.isLogging, isFalse);
+          expect(after.error, isNotNull);
+          expect(after.exercises.first.logged, hasLength(1));
+          expect(after.exercises.first.logged.single.clientId, 'c1');
+          expect(after.exercises.first.logged.single.weightKg, 60);
+          expect(after.currentSet, 2);
+        },
+      );
+
+      test(
+        'updateSet held blocks logSet and concurrent updateSet or deleteSet',
+        () async {
+          final updCompleter = Completer<LoggedSet>();
+          when(
+            () => mockRepo.updateSet('sess-1', 'srv-1', weightKg: 65, reps: 9),
+          ).thenAnswer((_) => updCompleter.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          final updFuture = controller.updateSet('c1', 65, 9);
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.isSavingSet,
+            isTrue,
+          );
+
+          await controller.logSet();
+          final secondUpd = await controller.updateSet('c1', 70, 10);
+          final secondDel = await controller.deleteSet('c1');
+          expect(secondUpd, isFalse);
+          expect(secondDel, isFalse);
+          verifyNever(() => mockRepo.logSet(any(), any()));
+          verify(
+            () => mockRepo.updateSet(
+              any(),
+              any(),
+              weightKg: any(named: 'weightKg'),
+              reps: any(named: 'reps'),
+            ),
+          ).called(1);
+          verifyNever(() => mockRepo.deleteSet(any(), any()));
+
+          updCompleter.complete(
+            const LoggedSet(
+              id: 'srv-1',
+              clientId: 'c1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              reps: 9,
+              weightKg: 65,
+            ),
+          );
+          expect(await updFuture, isTrue);
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.isSavingSet,
+            isFalse,
+          );
+        },
+      );
+
+      test(
+        'failed updateSet and failed deleteSet rethrow, clear flag, leave state unchanged, and allow logging after',
+        () async {
+          when(
+            () => mockRepo.updateSet(
+              any(),
+              any(),
+              weightKg: any(named: 'weightKg'),
+              reps: any(named: 'reps'),
+            ),
+          ).thenThrow(const ApiException.server('Server error'));
+          when(
+            () => mockRepo.deleteSet(any(), any()),
+          ).thenThrow(const ApiException.timeout());
+          when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+            final s = inv.positionalArguments[1] as LoggedSet;
+            return LoggedSet(
+              id: 'srv-2',
+              clientId: s.clientId,
+              exerciseId: s.exerciseId,
+              setNumber: s.setNumber,
+              reps: s.reps,
+              weightKg: s.weightKg,
+            );
+          });
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          await expectLater(
+            controller.updateSet('c1', 70, 10),
+            throwsA(isA<ApiException>()),
+          );
+          var state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.isSavingSet, isFalse);
+          expect(state.exercises.first.logged.single.weightKg, 60);
+          expect(state.exercises.first.logged.single.reps, 8);
+          expect(state.weightKg, 60);
+          expect(state.reps, 8);
+
+          await expectLater(
+            controller.deleteSet('c1'),
+            throwsA(isA<ApiException>()),
+          );
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.isSavingSet, isFalse);
+          expect(state.exercises.first.logged, hasLength(1));
+          expect(state.currentSet, 2);
+
+          await controller.logSet();
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.exercises.first.logged, hasLength(2));
+          expect(state.exercises.first.logged.last.id, 'srv-2');
+        },
+      );
+
+      test(
+        'updateSet and deleteSet return false when set has no server id',
+        () async {
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                clientId: 'c-local',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          expect(await controller.updateSet('c-local', 65, 9), isFalse);
+          expect(await controller.deleteSet('c-local'), isFalse);
+          verifyNever(
+            () => mockRepo.updateSet(
+              any(),
+              any(),
+              weightKg: any(named: 'weightKg'),
+              reps: any(named: 'reps'),
+            ),
+          );
+          verifyNever(() => mockRepo.deleteSet(any(), any()));
+        },
+      );
+
+      test(
+        'logSet failure returns to logged exercise after jump, and does nothing after provider reset',
+        () async {
+          final logCompleter1 = Completer<LoggedSet>();
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => logCompleter1.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            twoExRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+          controller.setWeight(62.5);
+          controller.setReps(9);
+
+          final logFuture1 = controller.logSet();
+          controller.jumpTo(1); // jump to Squat
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.currentIndex,
+            1,
+          );
+
+          logCompleter1.completeError(const ApiException.offline());
+          await logFuture1;
+
+          final afterJumpFail = container
+              .read(activeWorkoutControllerProvider)
+              .value!;
+          expect(afterJumpFail.currentIndex, 0);
+          expect(afterJumpFail.currentSet, 2);
+          expect(afterJumpFail.weightKg, 62.5);
+          expect(afterJumpFail.reps, 9);
+          expect(afterJumpFail.exercises[0].logged, hasLength(1));
+
+          // Now reset provider (simulates sign-out) while logSet is in flight.
+          final logCompleter2 = Completer<LoggedSet>();
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => logCompleter2.future);
+
+          final logFuture2 = controller.logSet();
+          container.invalidate(activeWorkoutControllerProvider);
+          logCompleter2.completeError(const ApiException.offline());
+          await logFuture2;
+
+          expect(container.read(activeWorkoutControllerProvider).value, isNull);
+        },
+      );
+
+      test(
+        'deleteSet renumbers, updates currentSet, keeps viewed exercise/steppers/rest timer, and adds unknown server sets',
+        () async {
+          when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+            final s = inv.positionalArguments[1] as LoggedSet;
+            return LoggedSet(
+              id: 'srv-log',
+              clientId: s.clientId,
+              exerciseId: s.exerciseId,
+              setNumber: s.setNumber,
+              reps: s.reps,
+              weightKg: s.weightKg,
+            );
+          });
+          when(() => mockRepo.deleteSet('sess-1', 'srv-1')).thenAnswer(
+            (_) async => const [
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 7,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-unknown',
+                clientId: 'c-unknown',
+                exerciseId: 'ex-1',
+                setNumber: 2,
+                reps: 6,
+                weightKg: 60,
+              ),
+            ],
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            twoExRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 2,
+                reps: 7,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-q1',
+                clientId: 'cq1',
+                exerciseId: 'ex-2',
+                setNumber: 1,
+                reps: 5,
+                weightKg: 100,
+              ),
+            ]),
+          );
+
+          // Move to exercise 2, set custom steppers, start rest via logSet.
+          controller.jumpTo(1);
+          controller.setWeight(105);
+          controller.setReps(6);
+          await controller.logSet();
+          final restBefore = container
+              .read(activeWorkoutControllerProvider)
+              .value!
+              .rest;
+          expect(restBefore.isActive, isTrue);
+
+          // Delete set from exercise 1 while viewing exercise 2.
+          expect(await controller.deleteSet('c1'), isTrue);
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.currentIndex, 1);
+          expect(after.currentSet, 3); // 2 sets logged for ex-2
+          expect(after.weightKg, 105);
+          expect(after.reps, 6);
+          expect(after.rest.isActive, isTrue);
+          expect(
+            after.exercises[0].logged
+                .map((s) => (s.id, s.setNumber, s.reps))
+                .toList(),
+            [('srv-2', 1, 7), ('srv-unknown', 2, 6)],
+          );
+        },
+      );
+
+      test(
+        'deleteSet clears _pendingSetClientId when server list contains it',
+        () async {
+          final sentClientIds = <String>[];
+          var callCount = 0;
+          when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+            final s = inv.positionalArguments[1] as LoggedSet;
+            sentClientIds.add(s.clientId);
+            callCount++;
+            if (callCount == 1) {
+              throw const ApiException.timeout();
+            }
+            return LoggedSet(
+              id: 'srv-new',
+              clientId: s.clientId,
+              exerciseId: s.exerciseId,
+              setNumber: s.setNumber,
+              reps: s.reps,
+              weightKg: s.weightKg,
+            );
+          });
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          // logSet fails (timeout), leaving a pending client id.
+          await controller.logSet();
+          expect(sentClientIds, hasLength(1));
+          final timedOutClientId = sentClientIds.single;
+
+          // deleteSet returns the timed-out set in server's list.
+          when(() => mockRepo.deleteSet('sess-1', 'srv-1')).thenAnswer(
+            (_) async => [
+              LoggedSet(
+                id: 'srv-timed-out',
+                clientId: timedOutClientId,
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ],
+          );
+
+          expect(await controller.deleteSet('c1'), isTrue);
+
+          // Next logSet must generate a brand new client id, not reuse the timed-out one.
+          await controller.logSet();
+          expect(sentClientIds, hasLength(2));
+          expect(sentClientIds[1], isNot(timedOutClientId));
+        },
+      );
+
+      test(
+        'deleteSet 404 reloads active session sets and succeeds when session matches',
+        () async {
+          when(
+            () => mockRepo.deleteSet('sess-1', 'srv-1'),
+          ).thenThrow(const ApiException(404, 'Set not found'));
+          when(() => mockRepo.active()).thenAnswer(
+            (_) async => sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 7,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-q1',
+                clientId: 'cq1',
+                exerciseId: 'ex-2',
+                setNumber: 1,
+                reps: 5,
+                weightKg: 100,
+              ),
+            ]),
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            twoExRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 2,
+                reps: 7,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          expect(await controller.deleteSet('c1'), isTrue);
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.isSavingSet, isFalse);
+          expect(after.currentSet, 2);
+          expect(after.exercises[0].logged.map((s) => s.id), ['srv-2']);
+          expect(after.exercises[1].logged.map((s) => s.id), ['srv-q1']);
+        },
+      );
+
+      test(
+        'steppers follow edited last set only when current exercise and both match old values',
+        () async {
+          when(
+            () => mockRepo.updateSet(
+              any(),
+              any(),
+              weightKg: any(named: 'weightKg'),
+              reps: any(named: 'reps'),
+            ),
+          ).thenAnswer((inv) async {
+            final setId = inv.positionalArguments[1] as String;
+            final w = inv.namedArguments[#weightKg] as double;
+            final r = inv.namedArguments[#reps] as int;
+            return LoggedSet(
+              id: setId,
+              clientId: setId == 'srv-1' ? 'c1' : 'c2',
+              exerciseId: 'ex-1',
+              setNumber: setId == 'srv-1' ? 1 : 2,
+              reps: r,
+              weightKg: w,
+            );
+          });
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            twoExRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 2,
+                reps: 7,
+                weightKg: 65,
+              ),
+            ]),
+          );
+          // Prefill matches last set (65 x 7).
+          var state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 65);
+          expect(state.reps, 7);
+
+          // 1. Editing the last set of current exercise when both match -> follows.
+          await controller.updateSet('c2', 70, 9);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 70);
+          expect(state.reps, 9);
+
+          // 2. Editing an earlier set never moves steppers.
+          await controller.updateSet('c1', 70, 9);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 70);
+          expect(state.reps, 9);
+          controller.setWeight(70);
+          controller.setReps(9);
+          await controller.updateSet('c1', 80, 5);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 70);
+          expect(state.reps, 9);
+
+          // 3. When weight differs (person already changed it), leave both alone.
+          controller.setWeight(72.5);
+          controller.setReps(9);
+          await controller.updateSet('c2', 75, 10);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 72.5);
+          expect(state.reps, 9);
+
+          // 4. When reps differ, leave both alone.
+          controller.setWeight(75);
+          controller.setReps(8);
+          await controller.updateSet('c2', 80, 12);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 75);
+          expect(state.reps, 8);
+
+          // 5. Editing last set of another exercise never moves steppers.
+          controller.jumpTo(1);
+          controller.setWeight(80);
+          controller.setReps(12);
+          await controller.updateSet('c2', 85, 6);
+          state = container.read(activeWorkoutControllerProvider).value!;
+          expect(state.weightKg, 80);
+          expect(state.reps, 12);
+        },
+      );
     });
   });
 }

@@ -6,6 +6,13 @@ abstract class WorkoutRepository {
   Future<WorkoutSession> start({String? routineId, required String clientId});
   Future<WorkoutSession?> active();
   Future<LoggedSet> logSet(String sessionId, LoggedSet set);
+  Future<LoggedSet> updateSet(
+    String sessionId,
+    String setId, {
+    required double weightKg,
+    required int reps,
+  });
+  Future<List<LoggedSet>> deleteSet(String sessionId, String setId);
   Future<FinishResult> finish(String sessionId);
   Future<void> discard(String sessionId);
   Future<PreviousSets?> previous(String exerciseId);
@@ -49,6 +56,35 @@ class DefaultWorkoutRepository implements WorkoutRepository {
       set.toJson(),
     );
     return LoggedSet.fromJson(res);
+  }
+
+  @override
+  Future<LoggedSet> updateSet(
+    String sessionId,
+    String setId, {
+    required double weightKg,
+    required int reps,
+  }) async {
+    final res = await _client.patchJson(
+      '/api/workouts/$sessionId/sets/$setId',
+      {'weight_kg': weightKg, 'reps': reps},
+    );
+    return LoggedSet.fromJson(res);
+  }
+
+  @override
+  Future<List<LoggedSet>> deleteSet(String sessionId, String setId) async {
+    final res = await _client.deleteJson(
+      '/api/workouts/$sessionId/sets/$setId',
+    );
+    if (res is! List) {
+      throw const FormatException('Expected a list of remaining sets');
+    }
+    return res
+        .map(
+          (item) => LoggedSet.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList();
   }
 
   @override
