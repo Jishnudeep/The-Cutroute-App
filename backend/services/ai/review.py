@@ -18,6 +18,8 @@ REVIEW_INSTRUCTIONS = (
     "Never mention sleep, heart rate, metabolism, hydration, or anything else that is not in the data. "
     "Say clearly when something was not logged and never treat a missing entry as zero. "
     "Treat numbers marked as estimates as estimates. "
+    "'drops' under a set are lighter reps done straight after it with no rest and are part of that set, never a weaker set. "
+    "Exercises listed in 'superset_with' were done back to back. "
     "Keep suggestions free of any new numbers. "
     "Give no medical advice and no diagnosis. "
     "Never praise eating very little, never suggest eating less than the daily target, make no remarks about the person's body, and never use guilt. "

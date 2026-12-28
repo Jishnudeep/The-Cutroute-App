@@ -9,6 +9,7 @@ class RoutineExerciseIn(BaseModel):
     target_reps_min: int | None = Field(default=None, ge=0, le=100)
     target_reps_max: int | None = Field(default=None, ge=0, le=100)
     start_weight_kg: SetWeightKg | None = None
+    superset_group: int | None = Field(default=None, ge=1, le=100)
 
 
 class RoutineExerciseOut(BaseModel):
@@ -21,6 +22,7 @@ class RoutineExerciseOut(BaseModel):
     target_reps_min: int | None = None
     target_reps_max: int | None = None
     start_weight_kg: float | None = None
+    superset_group: int | None = None
 
 
 class RoutineCreate(BaseModel):

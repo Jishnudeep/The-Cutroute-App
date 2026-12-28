@@ -1,11 +1,17 @@
 from typing import Any
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 
 class HistorySetOut(BaseModel):
     set_number: int
+    drop_index: int = 0
     reps: int
     weight_kg: float
+
+    @field_validator("drop_index", mode="before")
+    @classmethod
+    def _default_drop_index(cls, value: int | None) -> int:
+        return 0 if value is None else value
 
 
 class HistoryPoint(BaseModel):

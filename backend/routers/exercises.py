@@ -4,6 +4,7 @@ from backend.dependencies import get_current_user, get_supabase_client
 from backend.schemas.exercises import ExerciseCreate, ExerciseOut, ExerciseUpdate, LiftExerciseOut
 from backend.schemas.workouts import PreviousOut, PreviousSetOut
 from backend.services.dates import get_user_timezone, today_in
+from backend.services.dropsets import drop_index_of, main_sets_only
 from backend.services.exercise_names import name_key
 from backend.services.query import MAX_QUERY_ROWS
 from backend.services.workout_service import build_lifts_list, parse_datetime, sort_sets_logged
@@ -131,7 +132,7 @@ async def get_exercise_previous(
     newest_sess = sess_res.data[0]
     matched_sets = sorted(
         (s for s in sets_res.data if s.get("session_id") == newest_sess["id"]),
-        key=lambda s: int(s.get("set_number") or 0),
+        key=lambda s: (int(s.get("set_number") or 0), drop_index_of(s)),
     )
 
     return PreviousOut(
@@ -139,6 +140,7 @@ async def get_exercise_previous(
         sets=[
             PreviousSetOut(
                 set_number=s.get("set_number", 0),
+                drop_index=drop_index_of(s),
                 reps=s.get("reps") or 0,
                 weight_kg=float(s.get("weight_kg") or 0.0),
             )
@@ -202,10 +204,11 @@ async def get_exercise_history(
     for sess in sessions:
         sid = sess["id"]
         sess_sets = sort_sets_logged(sets_by_sess.get(sid, []))
-        if not sess_sets:
+        main_sets = main_sets_only(sess_sets)
+        if not main_sets:
             continue
-        top_weight, top_reps = top_weight_and_reps(sess_sets)
-        est_1rm = max((estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0)) for s in sess_sets), default=0.0)
+        top_weight, top_reps = top_weight_and_reps(main_sets)
+        est_1rm = max((estimate_1rm(float(s.get("weight_kg") or 0.0), int(s.get("reps") or 0)) for s in main_sets), default=0.0)
         vol = session_volume(sess_sets)
         points.append(HistoryPoint(
             session_id=str(sid),
@@ -218,6 +221,7 @@ async def get_exercise_history(
             sets=[
                 HistorySetOut(
                     set_number=s.get("set_number", 0),
+                    drop_index=drop_index_of(s),
                     reps=int(s.get("reps") or 0),
                     weight_kg=float(s.get("weight_kg") or 0.0),
                 )
