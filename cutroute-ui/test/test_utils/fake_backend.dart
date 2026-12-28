@@ -111,7 +111,11 @@ class FakeBackend implements HttpClientAdapter {
   int calculatePlanCallCount = 0;
   final List<Map<String, dynamic>> profileUpdateBodies = [];
 
+  /// Request bodies seen on `POST /api/exercises`.
+  final List<Map<String, dynamic>> exerciseCreateBodies = [];
+
   int _nextRoutine = 1;
+  int _nextExercise = 1;
 
   /// `hang`: the sign-out request never answers (until it is cancelled).
   /// `fail`: it answers 500.
@@ -335,6 +339,7 @@ class FakeBackend implements HttpClientAdapter {
         if (failRoutinesGet) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.routines});
       case '/api/exercises':
+        if (options.method == 'POST') return _createExercise(options);
         final q = (options.queryParameters['q'] ?? '').toString().toLowerCase();
         return _json({
           'data': [
@@ -701,6 +706,28 @@ class FakeBackend implements HttpClientAdapter {
     user.profile['daily_fat_target_g'] = fat;
 
     return _json({...user.profile, 'floor_applied': calculatePlanFloorApplied});
+  }
+
+  static String _exerciseNameKey(String name) =>
+      name.trim().split(RegExp(r'\s+')).join(' ').toLowerCase();
+
+  ResponseBody _createExercise(RequestOptions options) {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    exerciseCreateBodies.add(body);
+    final name = (body['name'] as String).trim();
+    final key = _exerciseNameKey(name);
+    for (final existing in exercises) {
+      if (_exerciseNameKey(existing['name'] as String) == key) {
+        return _json(Map<String, dynamic>.from(existing), 200);
+      }
+    }
+    final created = <String, dynamic>{
+      'id': 'ex-custom-${_nextExercise++}',
+      'name': name,
+      'muscle_group': body['muscle_group'],
+    };
+    exercises.add(created);
+    return _json(created, 201);
   }
 
   Map<String, dynamic> _catalogue(String exerciseId) {

@@ -113,11 +113,74 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
       builder: (context) => const _ExercisePickerSheet(),
     );
 
-    if (selectedExercise != null) {
+    if (mounted && selectedExercise != null) {
       ref
           .read(routineEditorControllerProvider.notifier)
           .addExercise(selectedExercise);
     }
+  }
+
+  Future<void> _showChangeExercisePicker(RoutineExerciseDraft item) async {
+    final cardId = item.cardId;
+    if (cardId == null) return;
+    final existingIds = ref
+        .read(routineEditorControllerProvider)
+        .exercises
+        .map((e) => e.exerciseId)
+        .toSet();
+    final selectedExercise = await showOrangeModalBottomSheet<Exercise>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => _ExercisePickerSheet(
+        title: 'Change exercise',
+        disabledExerciseIds: existingIds,
+      ),
+    );
+    if (!mounted || selectedExercise == null) return;
+
+    final notifier = ref.read(routineEditorControllerProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    final result = notifier.replaceExercise(cardId, selectedExercise);
+    if (result.status == ReplaceExerciseStatus.duplicate) {
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${selectedExercise.name} is already in this routine'),
+          duration: const Duration(seconds: 6),
+        ),
+      );
+      return;
+    }
+    final change = result.change;
+    if (result.status != ReplaceExerciseStatus.replaced || change == null) {
+      return;
+    }
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Changed to ${change.newName}'),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            final undoStatus = notifier.undoExerciseChange(change);
+            if (undoStatus == UndoExerciseChangeStatus.duplicate) {
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '${change.previousName ?? 'That exercise'} is already in this routine',
+                  ),
+                  duration: const Duration(seconds: 6),
+                ),
+              );
+            }
+          },
+        ),
+      ),
+    );
   }
 
   /// Removes at once, then offers Undo, which puts the exercise back in the
@@ -322,9 +385,12 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                   itemBuilder: (context, index) {
                     final item = draft.exercises[index];
                     return _RoutineExerciseItemCard(
-                      key: ValueKey(item.exerciseId + index.toString()),
+                      key: item.cardId != null
+                          ? ValueKey(item.cardId!)
+                          : ValueKey('${item.exerciseId}-$index'),
                       index: index,
                       exercise: item,
+                      onChange: () => _showChangeExercisePicker(item),
                       onDelete: () => _removeExercise(index),
                       onFieldChanged: (field, text) => ref
                           .read(routineEditorControllerProvider.notifier)
@@ -357,6 +423,7 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
 class _RoutineExerciseItemCard extends StatelessWidget {
   final int index;
   final RoutineExerciseDraft exercise;
+  final VoidCallback onChange;
   final VoidCallback onDelete;
   final void Function(RoutineNumberField field, String text) onFieldChanged;
 
@@ -364,6 +431,7 @@ class _RoutineExerciseItemCard extends StatelessWidget {
     super.key,
     required this.index,
     required this.exercise,
+    required this.onChange,
     required this.onDelete,
     required this.onFieldChanged,
   });
@@ -400,19 +468,63 @@ class _RoutineExerciseItemCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      exercise.name ?? 'Exercise',
-                      style: OrangeTypography.cardTitle,
-                    ),
-                    if (exercise.muscleGroup != null)
-                      Text(
-                        exercise.muscleGroup!.label,
-                        style: OrangeTypography.chartAxis,
+                child: Builder(
+                  builder: (context) {
+                    final displayName = exercise.name ?? 'Exercise';
+                    final muscleLabel = exercise.muscleGroup?.label;
+                    return Semantics(
+                      button: true,
+                      label: 'Change $displayName',
+                      child: Tooltip(
+                        message: 'Change $displayName',
+                        excludeFromSemantics: true,
+                        child: InkWell(
+                          onTap: onChange,
+                          borderRadius: BorderRadius.circular(8),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 4,
+                                horizontal: 2,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ExcludeSemantics(
+                                    child: Text(
+                                      displayName,
+                                      style: OrangeTypography.cardTitle,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Row(
+                                    children: [
+                                      if (muscleLabel != null) ...[
+                                        Flexible(
+                                          child: Text(
+                                            muscleLabel,
+                                            style: OrangeTypography.chartAxis,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      const Icon(
+                                        Icons.swap_horiz,
+                                        size: 16,
+                                        color: OrangeColors.accent,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                  ],
+                    );
+                  },
                 ),
               ),
               IconButton(
@@ -588,7 +700,13 @@ class _NumberField extends StatelessWidget {
 }
 
 class _ExercisePickerSheet extends ConsumerStatefulWidget {
-  const _ExercisePickerSheet();
+  final String title;
+  final Set<String> disabledExerciseIds;
+
+  const _ExercisePickerSheet({
+    this.title = 'Add exercise',
+    this.disabledExerciseIds = const {},
+  });
 
   @override
   ConsumerState<_ExercisePickerSheet> createState() =>
@@ -716,7 +834,7 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  _isCreatingCustom ? 'Select muscle group' : 'Add exercise',
+                  _isCreatingCustom ? 'Select muscle group' : widget.title,
                   style: OrangeTypography.screenTitle.copyWith(fontSize: 20),
                 ),
                 const SizedBox(height: 16),
@@ -823,26 +941,64 @@ class _ExercisePickerSheetState extends ConsumerState<_ExercisePickerSheet> {
                                     textAlign: TextAlign.center,
                                   ),
                                 ),
-                              ..._results.map(
-                                (exercise) => ListTile(
+                              ..._results.map((exercise) {
+                                final isDisabled = widget.disabledExerciseIds
+                                    .contains(exercise.id);
+                                return ListTile(
+                                  enabled: !isDisabled,
                                   leading: Container(
                                     padding: const EdgeInsets.all(8),
                                     decoration: BoxDecoration(
                                       color: OrangeColors.raised,
                                       borderRadius: BorderRadius.circular(8),
                                     ),
-                                    child: const Icon(
+                                    child: Icon(
                                       Icons.fitness_center,
                                       size: 20,
-                                      color: OrangeColors.accent,
+                                      color: isDisabled
+                                          ? OrangeColors.textSecondary
+                                          : OrangeColors.accent,
                                     ),
                                   ),
-                                  title: Text(exercise.name),
-                                  subtitle: Text(exercise.muscleGroup.label),
-                                  onTap: () =>
-                                      Navigator.of(context).pop(exercise),
-                                ),
-                              ),
+                                  title: Text(
+                                    exercise.name,
+                                    style: isDisabled
+                                        ? OrangeTypography.body.copyWith(
+                                            color: OrangeColors.textSecondary,
+                                          )
+                                        : null,
+                                  ),
+                                  subtitle: isDisabled
+                                      ? Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              exercise.muscleGroup.label,
+                                              style: OrangeTypography
+                                                  .cardSubtitle
+                                                  .copyWith(
+                                                    color: OrangeColors
+                                                        .textSecondary,
+                                                  ),
+                                            ),
+                                            Text(
+                                              'Already in this routine',
+                                              style: OrangeTypography.chartAxis
+                                                  .copyWith(
+                                                    color: OrangeColors
+                                                        .textSecondary,
+                                                  ),
+                                            ),
+                                          ],
+                                        )
+                                      : Text(exercise.muscleGroup.label),
+                                  onTap: isDisabled
+                                      ? null
+                                      : () =>
+                                            Navigator.of(context).pop(exercise),
+                                );
+                              }),
                             ],
                           ),
                   ),
