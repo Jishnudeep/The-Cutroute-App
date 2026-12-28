@@ -240,10 +240,24 @@ async def test_routine_superset_valid_groups_create_get_list_update(client, fake
             {"exercise_id": "e1", "sort_order": 1, "target_sets": 3, "superset_group": 1},
             {"exercise_id": "e2", "sort_order": 1, "target_sets": 3, "superset_group": 1},
         ],
+        # Same group number reused in two separate runs of length >= 2
+        [
+            {"exercise_id": "e1", "sort_order": 1, "target_sets": 3, "superset_group": 1},
+            {"exercise_id": "e2", "sort_order": 2, "target_sets": 3, "superset_group": 1},
+            {"exercise_id": "e3", "sort_order": 3, "target_sets": 3, "superset_group": None},
+            {"exercise_id": "e4", "sort_order": 4, "target_sets": 3, "superset_group": 1},
+            {"exercise_id": "e5", "sort_order": 5, "target_sets": 3, "superset_group": 1},
+        ],
     ],
 )
 async def test_routine_invalid_superset_refused_without_mutating_db(client, fake_db, exercises):
-    for eid, name in [("e1", "Bench"), ("e2", "Row"), ("e3", "Fly")]:
+    for eid, name in [
+        ("e1", "Bench"),
+        ("e2", "Row"),
+        ("e3", "Fly"),
+        ("e4", "Curl"),
+        ("e5", "Pushdown"),
+    ]:
         _seed_exercise(fake_db, exercise_id=eid, name=name)
 
     # Create must fail with 422 and exact message, writing nothing
@@ -516,6 +530,79 @@ async def test_delete_middle_drop_renumbers_later_drops_only(client, fake_db):
         ("m2", 2, 0),
         ("m2d1", 2, 1),
     ]
+
+
+@pytest.mark.asyncio
+async def test_delete_drop_omits_vanished_later_drop_and_logs_warning(
+    client, fake_db, monkeypatch, caplog
+):
+    import logging
+    from backend.tests.fakes import FakeResponse
+
+    _seed_profile(fake_db)
+    _seed_exercise(fake_db, exercise_id="ex-1", name="Bench")
+    _seed_session(fake_db, session_id="sess-1", status="in_progress", end_time=None)
+    for idx, (sid, sn, di, reps) in enumerate([
+        ("m1", 1, 0, 10),
+        ("d1", 1, 1, 8),
+        ("d2", 1, 2, 6),
+        ("d3", 1, 3, 4),
+    ]):
+        _seed_raw_set(fake_db, {
+            "id": sid, "user_id": "user-a", "session_id": "sess-1", "exercise_id": "ex-1",
+            "exercise_name": "Bench", "set_number": sn, "drop_index": di, "reps": reps, "weight_kg": 80.0,
+            "completed": True, "logged_at": f"2026-12-14T10:0{idx}:00Z",
+        })
+
+    orig_table = fake_db.table
+
+    class VanishingDropUpdateQuery:
+        def __init__(self, inner):
+            self._inner = inner
+            self._op = None
+            self._eq_id = None
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+        def update(self, values):
+            self._op = "update"
+            self._inner.update(values)
+            return self
+
+        def eq(self, col, val):
+            if col == "id":
+                self._eq_id = val
+            self._inner.eq(col, val)
+            return self
+
+        async def execute(self):
+            if self._op == "update" and self._eq_id == "d2":
+                # Simulate d2 being deleted concurrently before renumbering update.
+                fake_db.tables["workout_sets_logged"] = [
+                    r for r in fake_db.tables["workout_sets_logged"] if r.get("id") != "d2"
+                ]
+                return FakeResponse([])
+            return await self._inner.execute()
+
+    monkeypatch.setattr(
+        fake_db,
+        "table",
+        lambda n: VanishingDropUpdateQuery(orig_table(n)) if n == "workout_sets_logged" else orig_table(n),
+    )
+
+    with caplog.at_level(logging.WARNING, logger="cutroute.workouts"):
+        res = await client.delete("/api/workouts/sess-1/sets/d1")
+
+    assert res.status_code == 200
+    assert [(r["id"], r["set_number"], r["drop_index"]) for r in res.json()] == [
+        ("m1", 1, 0),
+        ("d3", 1, 2),
+    ]
+    assert any(
+        "Set vanished while renumbering in session sess-1 for user user-a" in rec.message
+        for rec in caplog.records
+    )
 
 
 @pytest.mark.asyncio

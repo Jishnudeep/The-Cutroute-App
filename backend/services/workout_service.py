@@ -684,6 +684,7 @@ async def delete_logged_set(
             )
 
         updated_by_id: dict[str, dict[str, Any]] = {}
+        vanished_ids: set[str] = set()
         for _, drops in groups:
             if any(str(d.get("id")) == set_id_str for d in drops):
                 kept_drops = [d for d in drops if str(d.get("id")) != set_id_str]
@@ -699,12 +700,19 @@ async def delete_logged_set(
                         )
                         if upd_res.data:
                             updated_by_id[str(drop_row["id"])] = upd_res.data[0]
+                        else:
+                            vanished_ids.add(str(drop_row["id"]))
+                            logger.warning(
+                                "Set vanished while renumbering in session %s for user %s",
+                                session_id,
+                                user_id,
+                            )
                 break
 
         remaining = [
             updated_by_id.get(str(r.get("id")), r)
             for r in all_rows
-            if str(r.get("id")) != set_id_str
+            if str(r.get("id")) != set_id_str and str(r.get("id")) not in vanished_ids
         ]
         return sorted(remaining, key=_set_display_order_key)
 
