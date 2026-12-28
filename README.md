@@ -40,7 +40,7 @@ Dark theme only. Weights are in kg.
   - Log meals by day with calories, protein, carbs, fat, and optional fiber (breakfast, lunch, snack, dinner, and drinks).
   - Track daily calories and macros against your targets. Cardio calories are added to the calorie budget if that is switched on in Profile (it is off by default).
   - See the daily fiber total when fiber is entered on at least one meal.
-  - Repeat recent meals, or estimate calories and macros from a photo or short description.
+  - Repeat recent meals, or estimate calories and macros from a short description, or from a photo with optional added details. Estimates list the web sources they drew on when a search found any.
 
 - **Cardio**
   - Log walking, running, cycling, swimming, or other sessions with intensity, duration, and optional distance in km and calories burned.
@@ -62,19 +62,25 @@ Dark theme only. Weights are in kg.
 
 - Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. When it is blank, neither feature calls an external service and both return a plain message. You can still enter meal numbers by hand.
 - Meal photos must be JPEG or PNG, up to 1.5 MB. The backend strips metadata (EXIF, text, comment, and time fields) in memory, sends the image to Google's Gemini service, and does not save it.
+- A photo is not sent as soon as you pick it. The meal form shows a preview with an optional "Add details" field (up to 300 characters, for example "cooked in ghee, ate half"). Only that text goes with the photo, and nothing is sent until you press Estimate.
+- **How an estimate is made.** An agent built with Google ADK (running `GEMINI_MODEL`) reads the photo or description, then asks a second agent (running `GEMINI_SEARCH_MODEL`) to look the foods up with Google Search. If that route fails or takes longer than 25 seconds, the backend falls back to a single Gemini call without search (up to 15 seconds). The app waits up to 45 seconds and you can cancel.
+- **Sources.** Up to 3 web pages taken from Google's grounding data, most cited first. Links open in your browser. An estimate can have no sources: the fallback was used, or no search result was attached. The numbers are estimates even when sources are listed.
+- **Google search suggestions.** Google's [grounding terms](https://ai.google.dev/gemini-api/terms) require its search suggestions to be shown with grounded results, so the Android and iOS apps display them unmodified under the sources, with JavaScript off. The web and desktop builds cannot display them, so they do not list sources. Sources and suggestions are held only while the form is open: they are not saved with the meal, and CutRoute does not track taps on them.
+- Meal text, images, search queries, sources and model output are not written to server logs.
 - AI reviews send a JSON snapshot of the relevant logs to Google's Gemini service:
   - Daily workout review: date, weekday, routine name, duration, effort rating and label, exercises and completed sets, comparisons to the previous session, totals, and cardio logged that day.
   - Daily meal review: date, weekday, meal names, types, calories, macros, fiber, whether each meal was estimated, totals, goal, and daily targets.
   - Weekly review: 7 days of workout, set, volume, effort, meal, calorie, protein, cardio minute, step, and weight entries, plus totals, day counts, averages, weight change, goal, calorie target, and protein target.
-- There are two separate confirmation notices: one before your first photo estimate and one before your first AI review. Each explains that the data goes to Google's Gemini service and that Google may keep it, use it to improve its products, and have people review it. Acceptance is stored securely on the device and cleared on sign out, so both notices show again after signing out.
-- A typed meal description has no confirmation dialog. The meal form shows "Your description is sent to Google for the estimate." before you submit.
+- There are two separate confirmation notices: one before your first photo estimate and one before your first AI review. Each explains that the data goes to Google's Gemini service and that Google may keep it, use it to improve its products, and have people review it. The photo notice also says that Google Search is used. Acceptance is stored securely on the device and cleared on sign out, so both notices show again after signing out. People who accepted the earlier photo notice see the new one once.
+- A typed meal description has no confirmation dialog. The meal form shows "Your description, photo and details are sent to Google for the estimate, which uses Google Search." before you submit.
 - Private workout notes are never selected or sent to Google. AI review snapshots also leave out your email address, user ID, auth tokens, age, height, and gender.
 - Per-user rate limits are counted in server memory per worker process and reset when the server restarts. Defaults are 30 meal estimates per local day, 6 per minute, and 10 AI reviews per local day.
+- One estimate counts once against these limits but usually makes several Gemini requests (the estimating agent, the search, and the fallback when used). Google's own quotas apply to the API key as a whole, shared by everyone using the backend. On a free-tier key, as checked in December 2026, Google Search worked only on `gemini-2.5-flash-lite`, and the API reported a limit of 20 requests a day for that model (check your own limits in [Google AI Studio](https://aistudio.google.com/rate-limit)). When that is used up, estimates still work but have no sources.
 
 ## Tech stack
 
-- Frontend: Flutter and Dart (Riverpod, GoRouter, Dio, fl_chart, flutter_secure_storage, image_picker)
-- Backend: Python 3.12+, FastAPI, Pydantic Settings, httpx, and python-jose, managed with `uv`
+- Frontend: Flutter and Dart (Riverpod, GoRouter, Dio, fl_chart, flutter_secure_storage, image_picker, url_launcher, webview_flutter)
+- Backend: Python 3.12+, FastAPI, Pydantic Settings, httpx, python-jose, and Google ADK, managed with `uv`
 - Database and auth: Supabase (Postgres with Row Level Security and Supabase Auth)
 - AI: Google Gemini (optional, for meal estimates and AI reviews)
 
@@ -115,6 +121,7 @@ Optional settings in `backend/.env` (defaults from `backend/config.py`):
 
 - `GEMINI_API_KEY`: Blank by default. Enables meal estimates and AI reviews when set.
 - `GEMINI_MODEL`: Default `gemini-3.5-flash-lite`.
+- `GEMINI_SEARCH_MODEL`: Default `gemini-2.5-flash-lite`. Runs Google Search for meal estimates. Change it only if your key has search quota on the other model.
 - `ESTIMATE_DAILY_CAP`: Default `30` (minimum `1`). Per-user meal estimates per local day.
 - `ESTIMATE_PER_MINUTE`: Default `6` (minimum `1`). Per-user meal estimates per minute.
 - `REVIEW_DAILY_CAP`: Default `10` (minimum `1`). Per-user AI reviews per local day.
