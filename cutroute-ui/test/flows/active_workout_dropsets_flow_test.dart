@@ -900,6 +900,24 @@ void main() {
       await done(tester);
     });
 
+    testWidgets('the next drop follows the highest number, not the count', (
+      tester,
+    ) async {
+      setupApp();
+      await resume(tester, _singleRoutine(), [
+        _row('m1', 1, 0, 100, 8, loggedAt: '2026-12-28T10:01:00Z'),
+        _row('d1', 1, 1, 80, 6, loggedAt: '2026-12-28T10:01:10Z'),
+        _row('d3', 1, 3, 65, 5, loggedAt: '2026-12-28T10:01:30Z'),
+      ]);
+
+      await tap(tester, addDrop());
+      expect(find.text('Drop 4 for Bench press, set 1'), findsOneWidget);
+      await tap(tester, button('Log drop'));
+
+      expect(lastSent()['drop_index'], 4);
+      await done(tester);
+    });
+
     testWidgets('it goes when its set is deleted, not back to the set before', (
       tester,
     ) async {
@@ -1162,6 +1180,47 @@ void main() {
       );
       await tap(tester, find.widgetWithText(TextButton, 'Cancel'));
       expect(backend.workoutSetDeleteCalls, isEmpty);
+      await done(tester);
+    });
+
+    testWidgets('deleting a set leaves the other exercise alone', (
+      tester,
+    ) async {
+      setupApp();
+      await resume(tester, _twoExerciseRoutine(), [
+        _row('m1', 1, 0, 100, 8, loggedAt: '2026-12-28T10:01:00Z'),
+        _row('d1', 1, 1, 80, 6, loggedAt: '2026-12-28T10:01:10Z'),
+        _row(
+          'b1',
+          1,
+          0,
+          70,
+          10,
+          exerciseId: 'ex-b',
+          loggedAt: '2026-12-28T10:03:00Z',
+        ),
+        _row(
+          'bd',
+          1,
+          1,
+          55,
+          8,
+          exerciseId: 'ex-b',
+          loggedAt: '2026-12-28T10:03:10Z',
+        ),
+      ]);
+
+      await tap(tester, find.byKey(const Key('exercise-chip-1')));
+      await tap(tester, setRow(1));
+      await tap(tester, part(0));
+      await tap(tester, find.widgetWithText(TextButton, 'Delete set'));
+      await tap(tester, button('Delete set'));
+
+      expect(loggedSets(), isEmpty);
+      expect([for (final s in loggedSets(1)) s.id], ['b1', 'bd']);
+      await tap(tester, find.byKey(const Key('exercise-chip-2')));
+      expect(find.text('70 × 10'), findsOneWidget);
+      expect(find.text('→ 55 × 8'), findsOneWidget);
       await done(tester);
     });
   });
