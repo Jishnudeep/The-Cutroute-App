@@ -189,6 +189,15 @@ class Routine {
 }
 
 class RoutineExerciseDraft {
+  static int _nextCardId = 0;
+
+  /// Returns a fresh client-only card identity that is never reused during
+  /// the lifetime of the app.
+  static int nextCardId() => ++_nextCardId;
+
+  /// Client-only identity for this card in the editor draft. Excluded from
+  /// [==], [hashCode], and [toJson].
+  final int? cardId;
   final String exerciseId;
   final String? name;
   final MuscleGroup? muscleGroup;
@@ -204,6 +213,7 @@ class RoutineExerciseDraft {
   final Map<RoutineNumberField, String> invalidInput;
 
   const RoutineExerciseDraft({
+    this.cardId,
     required this.exerciseId,
     this.name,
     this.muscleGroup,
@@ -218,6 +228,7 @@ class RoutineExerciseDraft {
   bool get hasInvalidInput => invalidInput.isNotEmpty;
 
   RoutineExerciseDraft copyWith({
+    int? cardId,
     String? exerciseId,
     String? name,
     MuscleGroup? muscleGroup,
@@ -229,6 +240,7 @@ class RoutineExerciseDraft {
     Map<RoutineNumberField, String>? invalidInput,
   }) {
     return RoutineExerciseDraft(
+      cardId: cardId ?? this.cardId,
       exerciseId: exerciseId ?? this.exerciseId,
       name: name ?? this.name,
       muscleGroup: muscleGroup ?? this.muscleGroup,
@@ -238,6 +250,28 @@ class RoutineExerciseDraft {
       targetRepsMax: targetRepsMax ?? this.targetRepsMax,
       startWeightKg: startWeightKg ?? this.startWeightKg,
       invalidInput: invalidInput ?? this.invalidInput,
+    );
+  }
+
+  /// Returns a copy with only the exercise identity replaced, preserving
+  /// [cardId], position, targets, and any [invalidInput]. Unlike [copyWith],
+  /// passing null for [name] or [muscleGroup] clears them (used by Undo).
+  RoutineExerciseDraft withExercise({
+    required String exerciseId,
+    required String? name,
+    required MuscleGroup? muscleGroup,
+  }) {
+    return RoutineExerciseDraft(
+      cardId: cardId,
+      exerciseId: exerciseId,
+      name: name,
+      muscleGroup: muscleGroup,
+      sortOrder: sortOrder,
+      targetSets: targetSets,
+      targetRepsMin: targetRepsMin,
+      targetRepsMax: targetRepsMax,
+      startWeightKg: startWeightKg,
+      invalidInput: invalidInput,
     );
   }
 

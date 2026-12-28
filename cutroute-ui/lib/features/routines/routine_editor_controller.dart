@@ -6,6 +6,20 @@ import 'routine_validation.dart';
 
 const RoutineDraft _emptyDraft = RoutineDraft(name: '', exercises: []);
 
+enum ReplaceExerciseStatus { replaced, duplicate, missing }
+
+enum UndoExerciseChangeStatus { undone, duplicate, missing }
+
+/// Records one exercise replacement so Undo can restore only the exercise on
+/// the right card. Card ids are never reused across drafts, so the card lookup
+/// rejects a lingering Undo after the draft changes.
+class ExerciseChange {
+  final RoutineExerciseDraft previous;
+  final String newExerciseId;
+
+  const ExerciseChange({required this.previous, required this.newExerciseId});
+}
+
 class RoutineEditorController extends Notifier<RoutineDraft> {
   /// The id of the routine being edited, or null while making a new one.
   String? _editingId;
@@ -14,6 +28,26 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
   /// (has unsaved changes) when it differs.
   RoutineDraft _baseline = _emptyDraft;
   bool _saving = false;
+
+  /// Returns [draft] with a fresh client-only card id on any card lacking one.
+  static RoutineDraft withCardIds(RoutineDraft draft) {
+    if (draft.exercises.every((e) => e.cardId != null)) return draft;
+    return RoutineDraft(
+      name: draft.name,
+      notes: draft.notes,
+      exercises: [
+        for (final e in draft.exercises)
+          e.cardId != null
+              ? e
+              : e.copyWith(cardId: RoutineExerciseDraft.nextCardId()),
+      ],
+    );
+  }
+
+  @override
+  set state(RoutineDraft value) {
+    super.state = withCardIds(value);
+  }
 
   @override
   RoutineDraft build() {
@@ -79,6 +113,67 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
       notes: state.notes,
       exercises: [...state.exercises, newExercise],
     );
+  }
+
+  /// Replaces only the exercise identity on the card with [cardId], keeping
+  /// position, targets, and any invalid typed text. Refuses any replacement
+  /// that is already in the routine (including the card's current exercise).
+  ({ReplaceExerciseStatus status, ExerciseChange? change}) replaceExercise(
+    int cardId,
+    Exercise replacement,
+  ) {
+    final index = state.exercises.indexWhere((e) => e.cardId == cardId);
+    if (index < 0) {
+      return (status: ReplaceExerciseStatus.missing, change: null);
+    }
+
+    if (state.exercises.any((e) => e.exerciseId == replacement.id)) {
+      return (status: ReplaceExerciseStatus.duplicate, change: null);
+    }
+
+    final current = state.exercises[index];
+    final change = ExerciseChange(
+      previous: current,
+      newExerciseId: replacement.id,
+    );
+    final list = List<RoutineExerciseDraft>.from(state.exercises);
+    list[index] = current.withExercise(
+      exerciseId: replacement.id,
+      name: replacement.name,
+      muscleGroup: replacement.muscleGroup,
+    );
+    state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
+    return (status: ReplaceExerciseStatus.replaced, change: change);
+  }
+
+  /// Undoes a previous [ExerciseChange], keeping any target edits made since.
+  /// Returns without changing state if the card was removed, no longer holds
+  /// the exercise it was changed to, or the previous exercise is now elsewhere
+  /// in the routine.
+  UndoExerciseChangeStatus undoExerciseChange(ExerciseChange change) {
+    final cardId = change.previous.cardId;
+    if (cardId == null) return UndoExerciseChangeStatus.missing;
+    final index = state.exercises.indexWhere((e) => e.cardId == cardId);
+    if (index < 0) return UndoExerciseChangeStatus.missing;
+    if (state.exercises[index].exerciseId != change.newExerciseId) {
+      return UndoExerciseChangeStatus.missing;
+    }
+
+    for (var i = 0; i < state.exercises.length; i++) {
+      if (i != index &&
+          state.exercises[i].exerciseId == change.previous.exerciseId) {
+        return UndoExerciseChangeStatus.duplicate;
+      }
+    }
+
+    final list = List<RoutineExerciseDraft>.from(state.exercises);
+    list[index] = list[index].withExercise(
+      exerciseId: change.previous.exerciseId,
+      name: change.previous.name,
+      muscleGroup: change.previous.muscleGroup,
+    );
+    state = RoutineDraft(name: state.name, notes: state.notes, exercises: list);
+    return UndoExerciseChangeStatus.undone;
   }
 
   /// Removes the exercise at [index] and returns it (so the screen can offer
