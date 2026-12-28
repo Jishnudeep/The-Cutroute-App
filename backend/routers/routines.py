@@ -7,6 +7,7 @@ from backend.schemas.routines import (
     RoutineOut,
     RoutineUpdate,
 )
+from backend.services.routine_service import validate_superset_groups
 
 router = APIRouter(prefix="/api/routines", tags=["routines"])
 
@@ -28,6 +29,7 @@ def _format_routine(routine_dict: dict, r_exercises: list[dict], ex_map: dict[st
                 target_reps_min=re.get("target_reps_min"),
                 target_reps_max=re.get("target_reps_max"),
                 start_weight_kg=re.get("start_weight_kg"),
+                superset_group=re.get("superset_group"),
             )
         )
     return RoutineOut(
@@ -46,6 +48,7 @@ async def create_routine(
     supabase_client: AsyncClient = Depends(get_supabase_client),
 ):
     user_id = current_user["user_id"]
+    validate_superset_groups(payload.exercises)
     routine_row = {
         "user_id": user_id,
         "name": payload.name,
@@ -71,6 +74,7 @@ async def create_routine(
                 "target_reps_min": e.target_reps_min,
                 "target_reps_max": e.target_reps_max,
                 "start_weight_kg": e.start_weight_kg,
+                "superset_group": e.superset_group,
             }
             for e in payload.exercises
         ]
@@ -148,6 +152,9 @@ async def update_routine(
     if not r_res.data:
         raise HTTPException(status_code=404, detail="Routine not found")
 
+    if payload.exercises is not None:
+        validate_superset_groups(payload.exercises)
+
     routine_update_data = payload.model_dump(exclude_unset=True, exclude={"exercises"})
     if routine_update_data:
         up_res = await supabase_client.table("routines").update(routine_update_data).eq("id", id).eq("user_id", user_id).execute()
@@ -169,6 +176,7 @@ async def update_routine(
                     "target_reps_min": e.target_reps_min,
                     "target_reps_max": e.target_reps_max,
                     "start_weight_kg": e.start_weight_kg,
+                    "superset_group": e.superset_group,
                 }
                 for e in payload.exercises
             ]

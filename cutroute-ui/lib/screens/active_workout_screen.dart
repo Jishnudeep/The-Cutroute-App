@@ -13,8 +13,13 @@ import '../core/widgets/metric_charts.dart';
 import '../core/widgets/number_stepper.dart';
 import '../features/lifts/lift_models.dart';
 import '../features/lifts/lift_providers.dart';
+import '../features/routines/routine_models.dart';
+import '../features/routines/superset_logic.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/active_workout_logic.dart';
+import '../features/workouts/dropset_logic.dart';
+import '../features/workouts/rest_alert_hint.dart';
+import '../features/workouts/set_edit_sheet.dart';
 import '../features/workouts/workout_models.dart';
 import 'workouts_routines_screen.dart' show workoutCalendarProvider;
 import 'workout_overview_sheet.dart';
@@ -32,6 +37,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   Timer? _elapsedTimer;
   Duration _elapsed = Duration.zero;
   bool _redirectScheduled = false;
+  int? _lastScrolledIndex;
 
   void _leaveScreen(BuildContext context) {
     final router = GoRouter.maybeOf(context);
@@ -83,14 +89,28 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   void _scrollToCurrentChip(int index) {
-    if (!_chipScrollController.hasClients) return;
-    const chipWidth = 52.0;
-    final targetOffset = (index * chipWidth) - 100.0;
-    _chipScrollController.animateTo(
-      targetOffset.clamp(0.0, _chipScrollController.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    if (!mounted || !_chipScrollController.hasClients) return;
+    const chipWidth = 50.0;
+    final viewport = _chipScrollController.position.viewportDimension;
+    final targetOffset = ((index * chipWidth) - (viewport - chipWidth) / 2)
+        .clamp(0.0, _chipScrollController.position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _chipScrollController.jumpTo(targetOffset);
+    } else {
+      _chipScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _scheduleScrollToChip(int index) {
+    if (_lastScrolledIndex == index) return;
+    _lastScrolledIndex = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToCurrentChip(index);
+    });
   }
 
   void _showOverview(ActiveWorkoutState state) {
@@ -109,6 +129,46 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
+  /// Editing a set leaves any drop setup first. A set with drops asks which
+  /// part to change.
+  Future<void> _openEditSetSheet(
+    SetTableRowData row,
+    String exerciseName,
+  ) async {
+    final main = row.loggedSet;
+    if (main == null || main.id == null) return;
+    final controller = ref.read(activeWorkoutControllerProvider.notifier);
+    controller.cancelDrop();
+    final current = ref.read(activeWorkoutControllerProvider).value;
+    if (current == null || current.isLogging || current.isSavingSet) return;
+
+    var part = main;
+    if (row.dropSets.isNotEmpty) {
+      final parts = [main, ...row.dropSets];
+      final index = await showSetPartSheet(
+        context: context,
+        setNumber: row.setNumber,
+        exerciseName: exerciseName,
+        parts: parts,
+      );
+      if (index == null || !mounted) return;
+      part = parts[index];
+    }
+    final isDrop = part.dropIndex > 0;
+    await showSetEditSheet(
+      context: context,
+      setNumber: row.setNumber,
+      exerciseName: exerciseName,
+      initialWeightKg: part.weightKg,
+      initialReps: part.reps,
+      dropNumber: isDrop ? part.dropIndex : null,
+      dropCount: isDrop ? 0 : row.dropSets.length,
+      onSave: (weightKg, reps) =>
+          controller.updateSet(part.clientId, weightKg, reps),
+      onDelete: () => controller.deleteSet(part.clientId),
+    );
+  }
+
   void _openGraphs(String exerciseId, String exerciseName) {
     final router = GoRouter.maybeOf(context);
     if (router != null) {
@@ -119,7 +179,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   void _showConfirmation(BuildContext context, ActiveWorkoutState state) {
     final totalLogged = state.exercises.fold<int>(
       0,
-      (sum, e) => sum + e.logged.length,
+      (sum, e) => sum + countMainSets(e.logged),
     );
 
     showOrangeModalBottomSheet<void>(
@@ -222,6 +282,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final asyncState = ref.watch(activeWorkoutControllerProvider);
+    ref.listen<AsyncValue<ActiveWorkoutState?>>(
+      activeWorkoutControllerProvider,
+      (previous, next) {
+        final nextState = next.value;
+        if (nextState != null &&
+            nextState.currentIndex != previous?.value?.currentIndex) {
+          _scheduleScrollToChip(nextState.currentIndex);
+        }
+      },
+    );
 
     return OrangeThemeScope(
       child: asyncState.when(
@@ -325,6 +395,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             return const Scaffold(backgroundColor: OrangeColors.background);
           }
           _redirectScheduled = false;
+          _scheduleScrollToChip(state.currentIndex);
 
           return _buildActiveBody(context, state);
         },
@@ -335,6 +406,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   Widget _buildActiveBody(BuildContext context, ActiveWorkoutState state) {
     final currentProg = state.exercises[state.currentIndex];
     final exercise = currentProg.exercise;
+    final labels = supersetLabels([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final currentSupersetLabel = labels[state.currentIndex];
     final historyAsync = ref.watch(liftHistoryProvider(exercise.exerciseId));
     final List<LiftHistoryPoint>? history =
         historyAsync.hasValue && !historyAsync.hasError
@@ -352,6 +427,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       currentSet: state.currentSet,
       history: history,
       currentSessionId: state.session.id,
+      dropTargetMainClientId: state.dropDraft?.mainClientId,
     );
     final volumeSummary = buildVolumeSummary(
       exerciseName: exercise.name,
@@ -404,7 +480,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmLeave();
+        if (didPop) return;
+        // While a drop is being set up, back is the same as Cancel.
+        if (ref.read(activeWorkoutControllerProvider).value?.dropDraft !=
+            null) {
+          ref.read(activeWorkoutControllerProvider.notifier).cancelDrop();
+        } else {
+          _confirmLeave();
+        }
       },
       child: Scaffold(
         backgroundColor: OrangeColors.background,
@@ -421,14 +504,26 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const RestAlertHint(),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildExerciseHeader(exercise, isShort),
+                            _buildExerciseHeader(
+                              exercise,
+                              currentSupersetLabel,
+                              isShort,
+                            ),
                             SizedBox(height: isShort ? 2 : 10),
-                            _SetTable(rows: rows, compact: isShort),
+                            _SetTable(
+                              rows: rows,
+                              compact: isShort,
+                              editingDisabled:
+                                  state.isLogging || state.isSavingSet,
+                              onEditRow: (row) =>
+                                  _openEditSetSheet(row, exercise.name),
+                            ),
                             if (showVolume && volumeSummary != null) ...[
                               const SizedBox(height: 12),
                               _VolumeBlock(summary: volumeSummary),
@@ -550,8 +645,17 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   Widget _buildExerciseChipsStrip(ActiveWorkoutState state) {
+    final groups = normalizeSupersetGroups([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final labels = supersetLabels([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final hasSuperset = labels.any((l) => l != null);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
     return SizedBox(
-      height: 50,
+      height: hasSuperset ? 56 : 50,
       child: ListView.builder(
         controller: _chipScrollController,
         scrollDirection: Axis.horizontal,
@@ -573,74 +677,167 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 
           final prog = state.exercises[index];
           final isCurrent = index == state.currentIndex;
-          final isDone = prog.logged.length >= prog.exercise.targetSets;
-          final setsDone = prog.logged.length;
+          final setsDone = countMainSets(prog.logged);
           final setsTarget = prog.exercise.targetSets;
+          final isDone = setsDone >= setsTarget;
+          final label = labels[index];
+          final group = groups[index];
+          final isLinked = group != null;
+          final isFirstInGroup =
+              isLinked && (index == 0 || groups[index - 1] != group);
+          final isLastInGroup =
+              isLinked &&
+              (index == state.exercises.length - 1 ||
+                  groups[index + 1] != group);
 
-          return Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: Semantics(
-              button: true,
-              selected: isCurrent,
-              label:
-                  'Exercise ${index + 1} of ${state.exercises.length}: '
-                  '${prog.exercise.name}, $setsDone of $setsTarget sets done',
+          final semanticLabel = isLinked
+              ? 'Exercise ${index + 1} of ${state.exercises.length}: '
+                    '${prog.exercise.name}, superset $label, '
+                    '$setsDone of $setsTarget sets done'
+              : 'Exercise ${index + 1} of ${state.exercises.length}: '
+                    '${prog.exercise.name}, $setsDone of $setsTarget sets done';
+
+          final chipTextColor = isCurrent
+              ? OrangeColors.onAccent
+              : OrangeColors.textSecondary;
+
+          Widget chipChild;
+          if (isLinked) {
+            if (isDone && !isCurrent) {
+              chipChild = textScale >= 1.3
+                  ? Icon(Icons.check, size: 20, color: chipTextColor)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.check, size: 12, color: chipTextColor),
+                        Text(
+                          label!,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.0,
+                            color: chipTextColor,
+                          ),
+                        ),
+                      ],
+                    );
+            } else {
+              chipChild = Text(
+                label!,
+                style: GoogleFonts.inter(
+                  fontSize: textScale >= 1.5 || label.length > 2 ? 12 : 14,
+                  fontWeight: FontWeight.w600,
+                  color: chipTextColor,
+                ),
+              );
+            }
+          } else if (isDone && !isCurrent) {
+            chipChild = Icon(Icons.check, size: 20, color: chipTextColor);
+          } else {
+            chipChild = Text(
+              '${index + 1}',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: chipTextColor,
+              ),
+            );
+          }
+
+          final chipInner = Container(
+            constraints: const BoxConstraints(
+              minWidth: 44,
+              minHeight: 44,
+              maxHeight: 44,
+            ),
+            padding: isLinked && textScale >= 1.5
+                ? const EdgeInsets.symmetric(horizontal: 8)
+                : EdgeInsets.zero,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: isCurrent
+                  ? OrangeColors.text
+                  : isDone
+                  ? OrangeColors.raised
+                  : Colors.transparent,
+              border: isCurrent || isDone
+                  ? null
+                  : Border.all(color: OrangeColors.outline, width: 1),
+            ),
+            child: Center(
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: chipChild,
+            ),
+          );
+
+          final chipButton = Semantics(
+            button: true,
+            selected: isCurrent,
+            label: semanticLabel,
+            onTap: () {
+              ref.read(activeWorkoutControllerProvider.notifier).jumpTo(index);
+              _scrollToCurrentChip(index);
+            },
+            excludeSemantics: true,
+            child: InkWell(
+              key: Key('exercise-chip-${index + 1}'),
+              borderRadius: BorderRadius.circular(24),
               onTap: () {
                 ref
                     .read(activeWorkoutControllerProvider.notifier)
                     .jumpTo(index);
                 _scrollToCurrentChip(index);
               },
-              excludeSemantics: true,
-              child: InkWell(
-                key: Key('exercise-chip-${index + 1}'),
-                borderRadius: BorderRadius.circular(24),
-                onTap: () {
-                  ref
-                      .read(activeWorkoutControllerProvider.notifier)
-                      .jumpTo(index);
-                  _scrollToCurrentChip(index);
-                },
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Center(child: chipInner),
+                ),
+              ),
+            ),
+          );
+
+          if (!hasSuperset) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SizedBox(width: 48, height: 48, child: chipButton),
+            );
+          }
+
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 50),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.topCenter,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Align(alignment: Alignment.center, child: chipButton),
+                ),
+                if (isLinked)
+                  Positioned(
+                    left: isFirstInGroup ? 3 : 0,
+                    right: isLastInGroup ? 3 : -1,
+                    bottom: 1,
                     child: Container(
-                      width: 44,
-                      height: 44,
+                      key: Key('superset-chip-bar-$index'),
+                      height: 3,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isCurrent
-                            ? OrangeColors.text
-                            : isDone
-                            ? OrangeColors.raised
-                            : Colors.transparent,
-                        border: isCurrent || isDone
-                            ? null
-                            : Border.all(color: OrangeColors.outline, width: 1),
-                      ),
-                      child: Center(
-                        child: isDone && !isCurrent
-                            ? const Icon(
-                                Icons.check,
-                                size: 20,
-                                color: OrangeColors.textSecondary,
-                              )
-                            : Text(
-                                '${index + 1}',
-                                style: GoogleFonts.inter(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: isCurrent
-                                      ? OrangeColors.onAccent
-                                      : OrangeColors.textSecondary,
-                                ),
-                              ),
+                        color: OrangeColors.accent,
+                        borderRadius: BorderRadius.horizontal(
+                          left: isFirstInGroup
+                              ? const Radius.circular(1.5)
+                              : Radius.zero,
+                          right: isLastInGroup
+                              ? const Radius.circular(1.5)
+                              : Radius.zero,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
           );
         },
@@ -648,19 +845,38 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildExerciseHeader(dynamic exercise, bool isShort) {
+  Widget _buildExerciseHeader(
+    RoutineExercise exercise,
+    String? supersetLabel,
+    bool isShort,
+  ) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final titleColumn = Column(
+    final eyebrow = supersetLabel != null
+        ? Semantics(
+            label: 'Superset $supersetLabel, ${exercise.muscleGroup.label}',
+            excludeSemantics: true,
+            child: Text(
+              '$supersetLabel superset · ${exercise.muscleGroup.label}',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+                color: OrangeColors.textSecondary,
+              ),
+            ),
+          )
+        : Text(
+            exercise.muscleGroup.label,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: OrangeColors.textSecondary,
+            ),
+          );
+
+    final rawTitleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          exercise.muscleGroup.label,
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: OrangeColors.textSecondary,
-          ),
-        ),
+        eyebrow,
         const SizedBox(height: 1),
         Text(
           exercise.name,
@@ -673,6 +889,26 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         ),
       ],
     );
+
+    final titleColumn = supersetLabel != null
+        ? IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  key: const Key('superset-header-bar'),
+                  width: 4,
+                  decoration: BoxDecoration(
+                    color: OrangeColors.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: rawTitleColumn),
+              ],
+            ),
+          )
+        : rawTitleColumn;
 
     final graphsButton = OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
@@ -720,6 +956,81 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
+  /// The row at the top of the panel: "+ Drop" for the last main set, or what
+  /// is being set up with a Cancel button. Null when there is neither.
+  Widget? _buildDropRow(ActiveWorkoutState state) {
+    final draft = state.dropDraft;
+    final offer = draft == null ? state.dropOffer : null;
+    if (draft == null && offer == null) return null;
+
+    final controller = ref.read(activeWorkoutControllerProvider.notifier);
+    final exercise =
+        state.exercises[offer?.exerciseIndex ?? state.currentIndex].exercise;
+    final target =
+        '${exercise.name}, set ${draft?.setNumber ?? offer!.main.setNumber}';
+    final busy = state.isLogging || state.isSavingSet;
+
+    final label = Text(
+      draft == null ? target : 'Drop ${draft.dropIndex} for $target',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: OrangeColors.onAccent,
+      ),
+    );
+
+    final onPressed = draft != null
+        ? controller.cancelDrop
+        : (busy ? null : controller.startDrop);
+    Widget button = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OrangeColors.onAccent,
+        disabledForegroundColor: OrangeColors.onAccent.withValues(alpha: 0.5),
+        side: BorderSide(
+          color: OrangeColors.onAccent.withValues(
+            alpha: onPressed == null ? 0.5 : 1,
+          ),
+          width: 1.5,
+        ),
+        shape: const StadiumBorder(),
+        minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      onPressed: onPressed,
+      child: Text(draft == null ? '+ Drop' : 'Cancel'),
+    );
+    if (draft == null) {
+      button = Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: 'Add a drop to $target',
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: button,
+      );
+    }
+
+    return ConstrainedBox(
+      key: const Key('drop-offer-row'),
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: draft == null
+                ? label
+                : Semantics(liveRegion: true, child: label),
+          ),
+          const SizedBox(width: 12),
+          button,
+        ],
+      ),
+    );
+  }
+
   Widget _buildOrangePanel({
     required ActiveWorkoutState state,
     required bool isShort,
@@ -729,6 +1040,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }) {
     final rest = state.rest;
     final buttonHeight = isShort ? 56.0 : 60.0;
+    final dropRow = _buildDropRow(state);
 
     return Container(
       padding: EdgeInsets.fromLTRB(20, isShort ? 4 : 8, 20, 0),
@@ -745,6 +1057,17 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (dropRow != null) ...[
+              dropRow,
+              // Keeps the pill's outline clear of what is under it.
+              const SizedBox(height: 4),
+              if (rest.isActive || includeSteppers)
+                const Divider(
+                  color: OrangeColors.dividerOnAccent,
+                  thickness: 1,
+                  height: 1,
+                ),
+            ],
             if (rest.isActive) ...[
               _RestRow(
                 remainingSeconds: rest.remainingSeconds,
@@ -799,7 +1122,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   elevation: 0,
                   shape: const StadiumBorder(),
                 ),
-                onPressed: state.isLogging
+                onPressed: state.isLogging || state.isSavingSet
                     ? null
                     : () async {
                         await ref
@@ -816,7 +1139,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         ),
                       )
                     : Text(
-                        'Log set ${state.currentSet}',
+                        state.dropDraft != null
+                            ? 'Log drop'
+                            : 'Log set ${state.currentSet}',
                         style: GoogleFonts.inter(
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
@@ -835,8 +1160,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 class _SetTable extends StatelessWidget {
   final List<SetTableRowData> rows;
   final bool compact;
+  final bool editingDisabled;
+  final ValueChanged<SetTableRowData> onEditRow;
 
-  const _SetTable({required this.rows, required this.compact});
+  const _SetTable({
+    required this.rows,
+    required this.compact,
+    required this.editingDisabled,
+    required this.onEditRow,
+  });
 
   double _measureTextWidth(
     String text,
@@ -876,7 +1208,7 @@ class _SetTable extends StatelessWidget {
 
     const horizontalPad = 10.0;
     const colGap = 8.0;
-    const checkColWidth = 24.0;
+    const iconsColWidth = 44.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -904,7 +1236,7 @@ class _SetTable extends StatelessWidget {
             setHeadingWidth +
             lastHeadingWidth +
             todayHeadingWidth +
-            checkColWidth +
+            iconsColWidth +
             colGap * 3 +
             12.0;
         final stacked = textScale >= 1.6 || minHeadingRowWidth > innerWidth;
@@ -920,42 +1252,41 @@ class _SetTable extends StatelessWidget {
         }
         setColWidth = (setColWidth + 4.0).ceilToDouble();
 
-        if (stacked) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final row in rows)
-                _SetTableRow(
-                  row: row,
-                  minHeight: rowMinHeight,
-                  compact: compact,
-                  stacked: true,
-                  setColWidth: setColWidth,
-                  lastColWidth: 0,
-                  colGap: colGap,
-                  checkColWidth: checkColWidth,
-                  horizontalPad: horizontalPad,
-                ),
-            ],
-          );
-        }
+        Widget stackedTable(double setColWidth) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final row in rows)
+              _SetTableRow(
+                row: row,
+                minHeight: row.isDone ? 48.0 : rowMinHeight,
+                compact: compact,
+                stacked: true,
+                setColWidth: setColWidth,
+                lastColWidth: 0,
+                colGap: colGap,
+                iconsColWidth: iconsColWidth,
+                horizontalPad: horizontalPad,
+                editingDisabled: editingDisabled,
+                onEdit: () => onEditRow(row),
+              ),
+          ],
+        );
+        if (stacked) return stackedTable(setColWidth);
 
         var lastColWidth = lastHeadingWidth;
         for (final row in rows) {
-          final w = _measureTextWidth(
-            row.lastTimeLabel,
-            effectiveNumStyle,
-            textScaler,
-          );
-          if (w > lastColWidth) lastColWidth = w;
+          for (final part in _shownParts(row.lastTimeParts, ifNone: 'None')) {
+            final w = _measureTextWidth(part, effectiveNumStyle, textScaler);
+            if (w > lastColWidth) lastColWidth = w;
+          }
         }
-        // Keep room for Today and the check icon, while never squeezing the
+        // Keep room for Today and the status icons, while never squeezing the
         // "Last time" heading onto two lines.
         final availableForLast =
             (innerWidth -
                     setColWidth -
                     todayHeadingWidth -
-                    checkColWidth -
+                    iconsColWidth -
                     colGap * 3 -
                     4.0)
                 .clamp(0.0, innerWidth);
@@ -971,6 +1302,28 @@ class _SetTable extends StatelessWidget {
         if (lastColWidth < minLastCol) {
           lastColWidth = minLastCol;
         }
+
+        // A dropset wraps at its arrows only, so when one part is wider than
+        // the Today column the rows stack instead.
+        final todayColWidth =
+            innerWidth -
+            setColWidth -
+            lastColWidth -
+            iconsColWidth -
+            colGap * 3;
+        final todayStyle = effectiveNumStyle.copyWith(
+          fontWeight: FontWeight.w600,
+        );
+        final partTooWide = rows.any(
+          (row) =>
+              row.todayParts.length > 1 &&
+              _shownParts(row.todayParts).any(
+                (part) =>
+                    _measureTextWidth(part, todayStyle, textScaler) >
+                    todayColWidth,
+              ),
+        );
+        if (partTooWide) return stackedTable(setColWidth);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -995,21 +1348,23 @@ class _SetTable extends StatelessWidget {
                   const SizedBox(width: colGap),
                   Expanded(child: Text('Today', style: headerStyle)),
                   const SizedBox(width: colGap),
-                  const SizedBox(width: checkColWidth),
+                  const SizedBox(width: iconsColWidth),
                 ],
               ),
             ),
             for (final row in rows)
               _SetTableRow(
                 row: row,
-                minHeight: rowMinHeight,
+                minHeight: row.isDone ? 48.0 : rowMinHeight,
                 compact: compact,
                 stacked: false,
                 setColWidth: setColWidth,
                 lastColWidth: lastColWidth,
                 colGap: colGap,
-                checkColWidth: checkColWidth,
+                iconsColWidth: iconsColWidth,
                 horizontalPad: horizontalPad,
+                editingDisabled: editingDisabled,
+                onEdit: () => onEditRow(row),
               ),
           ],
         );
@@ -1017,6 +1372,16 @@ class _SetTable extends StatelessWidget {
     );
   }
 }
+
+/// The texts of one cell: the first part, then each drop with its arrow.
+/// [prefix] goes before the first part; [ifNone] is used when there are none.
+List<String> _shownParts(
+  List<String> parts, {
+  String prefix = '',
+  String? ifNone,
+}) => parts.isEmpty
+    ? [if (ifNone != null) '$prefix$ifNone']
+    : ['$prefix${parts.first}', for (final p in parts.skip(1)) '→ $p'];
 
 class _SetTableRow extends StatelessWidget {
   final SetTableRowData row;
@@ -1026,8 +1391,10 @@ class _SetTableRow extends StatelessWidget {
   final double setColWidth;
   final double lastColWidth;
   final double colGap;
-  final double checkColWidth;
+  final double iconsColWidth;
   final double horizontalPad;
+  final bool editingDisabled;
+  final VoidCallback onEdit;
 
   const _SetTableRow({
     required this.row,
@@ -1037,12 +1404,15 @@ class _SetTableRow extends StatelessWidget {
     required this.setColWidth,
     required this.lastColWidth,
     required this.colGap,
-    required this.checkColWidth,
+    required this.iconsColWidth,
     required this.horizontalPad,
+    required this.editingDisabled,
+    required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = row.isDone && !editingDisabled && row.loggedSet?.id != null;
     final numStyle = GoogleFonts.inter(
       fontSize: 15,
       fontWeight: FontWeight.w400,
@@ -1073,107 +1443,153 @@ class _SetTableRow extends StatelessWidget {
       ),
     );
 
+    final doneIcons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.check_circle_outline,
+          size: 20,
+          color: OrangeColors.accent,
+        ),
+        const SizedBox(width: 4),
+        const Icon(
+          Icons.edit_outlined,
+          size: 18,
+          color: OrangeColors.textSecondary,
+        ),
+      ],
+    );
+
+    // The Best mark sits with the main set, before any drops.
+    Widget todayCell({String prefix = ''}) {
+      final parts = _shownParts(row.todayParts, prefix: prefix);
+      return Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(parts.first, style: todayStyle),
+          if (row.isBest) bestBadge,
+          for (final part in parts.skip(1)) Text(part, style: todayStyle),
+        ],
+      );
+    }
+
+    final rowContent = Container(
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontalPad,
+        vertical: compact ? 3 : 5,
+      ),
+      decoration: row.isCurrent
+          ? BoxDecoration(
+              color: OrangeColors.card,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: OrangeColors.accent, width: 1.5),
+            )
+          : null,
+      child: stacked
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: setColWidth,
+                  child: Text('${row.setNumber}', style: numStyle),
+                ),
+                SizedBox(width: colGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final part in _shownParts(
+                            row.lastTimeParts,
+                            prefix: 'Last ',
+                            ifNone: 'None',
+                          ))
+                            Text(part, style: numStyle),
+                        ],
+                      ),
+                      if (row.todayParts.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        todayCell(prefix: 'Today '),
+                      ],
+                    ],
+                  ),
+                ),
+                if (row.isDone) ...[
+                  SizedBox(width: colGap),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: doneIcons,
+                  ),
+                ],
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: setColWidth,
+                  child: Text('${row.setNumber}', style: numStyle),
+                ),
+                SizedBox(width: colGap),
+                SizedBox(
+                  width: lastColWidth,
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final part in _shownParts(
+                        row.lastTimeParts,
+                        ifNone: 'None',
+                      ))
+                        Text(part, style: numStyle),
+                    ],
+                  ),
+                ),
+                SizedBox(width: colGap),
+                Expanded(
+                  child: row.todayParts.isEmpty
+                      ? const SizedBox.shrink()
+                      : todayCell(),
+                ),
+                SizedBox(width: colGap),
+                SizedBox(
+                  width: iconsColWidth,
+                  child: row.isDone ? doneIcons : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+    );
+
+    if (!row.isDone) {
+      return Semantics(
+        key: Key('set-row-${row.setNumber}'),
+        container: true,
+        excludeSemantics: true,
+        label: row.semanticLabel,
+        child: rowContent,
+      );
+    }
+
     return Semantics(
+      key: Key('set-row-${row.setNumber}'),
       container: true,
+      button: true,
+      enabled: canEdit,
       excludeSemantics: true,
       label: row.semanticLabel,
-      child: Container(
-        constraints: BoxConstraints(minHeight: minHeight),
-        padding: EdgeInsets.symmetric(
-          horizontal: horizontalPad,
-          vertical: compact ? 3 : 5,
+      onTapHint: 'edit this set',
+      onTap: canEdit ? onEdit : null,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: canEdit ? onEdit : null,
+          child: rowContent,
         ),
-        decoration: row.isCurrent
-            ? BoxDecoration(
-                color: OrangeColors.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: OrangeColors.accent, width: 1.5),
-              )
-            : null,
-        child: stacked
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: setColWidth,
-                    child: Text('${row.setNumber}', style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Last ${row.lastTimeLabel}', style: numStyle),
-                        if (row.todayLabel.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'Today ${row.todayLabel}',
-                                style: todayStyle,
-                              ),
-                              if (row.isBest) bestBadge,
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (row.isDone) ...[
-                    SizedBox(width: colGap),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.check_circle_outline,
-                        size: 20,
-                        color: OrangeColors.accent,
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: setColWidth,
-                    child: Text('${row.setNumber}', style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  SizedBox(
-                    width: lastColWidth,
-                    child: Text(row.lastTimeLabel, style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  Expanded(
-                    child: row.todayLabel.isEmpty
-                        ? const SizedBox.shrink()
-                        : Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(row.todayLabel, style: todayStyle),
-                              if (row.isBest) bestBadge,
-                            ],
-                          ),
-                  ),
-                  SizedBox(width: colGap),
-                  SizedBox(
-                    width: checkColWidth,
-                    child: row.isDone
-                        ? const Icon(
-                            Icons.check_circle_outline,
-                            size: 20,
-                            color: OrangeColors.accent,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
       ),
     );
   }

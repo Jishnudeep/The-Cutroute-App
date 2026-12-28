@@ -1,17 +1,24 @@
 import '../../core/utils/date_formatting.dart';
 import '../lifts/lift_logic.dart';
-import '../lifts/lift_models.dart';
+import '../routines/superset_logic.dart';
+import 'dropset_logic.dart';
 import 'workout_models.dart';
 
 class WorkoutExerciseGroup {
   final String exerciseId;
   final String exerciseName;
+
+  /// The rows in the order they are listed: each set, then its drops.
   final List<WorkoutDetailSet> sets;
   final bool isBodyweight;
   final bool isRecord;
   final double totalVolumeKg;
   final int totalReps;
   final String setsLabel;
+  final String spokenSetsLabel;
+
+  /// `A1`, `B1`, ... when the exercise was part of a superset.
+  final String? supersetLabel;
 
   const WorkoutExerciseGroup({
     required this.exerciseId,
@@ -22,6 +29,8 @@ class WorkoutExerciseGroup {
     required this.totalVolumeKg,
     required this.totalReps,
     required this.setsLabel,
+    required this.spokenSetsLabel,
+    this.supersetLabel,
   });
 }
 
@@ -90,8 +99,13 @@ WorkoutDetailSummary summarizeWorkoutDetail(WorkoutDetail detail) {
   var totalReps = 0;
   var allBodyweight = true;
   final exercises = <WorkoutExerciseGroup>[];
+  final supersetLabels = supersetLabelsByAppearance([
+    for (final exId in order)
+      grouped[exId]!.map((s) => s.supersetGroup).nonNulls.firstOrNull,
+  ]);
+  DateTime? loggedAt(WorkoutDetailSet s) => s.loggedAt;
 
-  for (final exId in order) {
+  for (final (index, exId) in order.indexed) {
     final sets = grouped[exId]!;
     final exName = sets.first.exerciseName;
     var exVolume = 0.0;
@@ -108,21 +122,28 @@ WorkoutDetailSummary summarizeWorkoutDetail(WorkoutDetail detail) {
     totalVolume += exVolume;
     totalReps += exReps;
 
-    final liftSets = [
-      for (final s in sets)
-        LiftSet(setNumber: s.setNumber, reps: s.reps, weightKg: s.weightKg),
-    ];
-
     exercises.add(
       WorkoutExerciseGroup(
         exerciseId: exId,
         exerciseName: exName,
-        sets: sets,
+        sets: [
+          for (final d in groupDropsets(sets, loggedAtOf: loggedAt)) ...d.all,
+        ],
         isBodyweight: exBodyweight,
         isRecord: recordIds.contains(exId),
         totalVolumeKg: exVolume,
         totalReps: exReps,
-        setsLabel: formatSetGroups(liftSets, isBodyweight: exBodyweight),
+        setsLabel: formatSetGroups(
+          sets,
+          isBodyweight: exBodyweight,
+          loggedAtOf: loggedAt,
+        ),
+        spokenSetsLabel: formatSetGroupsSpoken(
+          sets,
+          isBodyweight: exBodyweight,
+          loggedAtOf: loggedAt,
+        ),
+        supersetLabel: supersetLabels[index],
       ),
     );
   }
@@ -132,7 +153,7 @@ WorkoutDetailSummary summarizeWorkoutDetail(WorkoutDetail detail) {
     isAllBodyweight: allBodyweight,
     totalVolumeKg: totalVolume,
     totalReps: totalReps,
-    setCount: detail.sets.length,
+    setCount: countMainSets(detail.sets),
     durationMinutes: detail.durationMinutes,
     hasFeedback: hasFeedback,
     effort: detail.effort,

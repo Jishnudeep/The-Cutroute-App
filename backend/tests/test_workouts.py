@@ -356,7 +356,7 @@ async def test_exercise_history_with_prs_and_limits(client, fake_db):
     assert points[0]["session_id"] == "sess-h1"
     assert points[0]["local_date"] == "2026-01-01"
     assert points[0]["is_pr"] is False
-    assert points[0]["sets"] == [{"set_number": 1, "reps": 1, "weight_kg": 100.0}]
+    assert points[0]["sets"] == [{"set_number": 1, "drop_index": 0, "reps": 1, "weight_kg": 100.0}]
     assert points[1]["session_id"] == "sess-h2"
     assert points[1]["local_date"] == "2026-01-05"
     assert points[1]["is_pr"] is False
@@ -1151,8 +1151,8 @@ async def test_exercise_history_same_day_order_set_order_and_limit_500(client, f
     assert [p["session_id"] for p in pts] == ["s-am", "s-pm"]
     assert [p["is_pr"] for p in pts] == [False, True]
     assert pts[0]["sets"] == [
-        {"set_number": 1, "reps": 5, "weight_kg": 95.0},
-        {"set_number": 2, "reps": 5, "weight_kg": 100.0},
+        {"set_number": 1, "drop_index": 0, "reps": 5, "weight_kg": 95.0},
+        {"set_number": 2, "drop_index": 0, "reps": 5, "weight_kg": 100.0},
     ]
 
     assert (await client.get("/api/exercises/ex-sq/history?limit=501")).status_code == 422

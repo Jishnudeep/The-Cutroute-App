@@ -61,6 +61,7 @@ class RoutineExercise {
   final int? targetRepsMin;
   final int? targetRepsMax;
   final double? startWeightKg;
+  final int? supersetGroup;
 
   const RoutineExercise({
     required this.id,
@@ -72,6 +73,7 @@ class RoutineExercise {
     this.targetRepsMin,
     this.targetRepsMax,
     this.startWeightKg,
+    this.supersetGroup,
   });
 
   factory RoutineExercise.fromJson(Map<String, dynamic> json) {
@@ -85,6 +87,7 @@ class RoutineExercise {
       targetRepsMin: json['target_reps_min'] as int?,
       targetRepsMax: json['target_reps_max'] as int?,
       startWeightKg: (json['start_weight_kg'] as num?)?.toDouble(),
+      supersetGroup: json['superset_group'] as int?,
     );
   }
 
@@ -99,6 +102,7 @@ class RoutineExercise {
       'target_reps_min': ?targetRepsMin,
       'target_reps_max': ?targetRepsMax,
       'start_weight_kg': ?startWeightKg,
+      'superset_group': ?supersetGroup,
     };
   }
 
@@ -116,6 +120,7 @@ class RoutineExercise {
     int? targetRepsMin,
     int? targetRepsMax,
     double? startWeightKg,
+    int? supersetGroup,
   }) {
     return RoutineExercise(
       id: id ?? this.id,
@@ -127,6 +132,7 @@ class RoutineExercise {
       targetRepsMin: targetRepsMin ?? this.targetRepsMin,
       targetRepsMax: targetRepsMax ?? this.targetRepsMax,
       startWeightKg: startWeightKg ?? this.startWeightKg,
+      supersetGroup: supersetGroup ?? this.supersetGroup,
     );
   }
 }
@@ -182,6 +188,7 @@ class Routine {
             targetRepsMin: ordered[i].targetRepsMin,
             targetRepsMax: ordered[i].targetRepsMax,
             startWeightKg: ordered[i].startWeightKg,
+            supersetGroup: ordered[i].supersetGroup,
           ),
       ],
     );
@@ -189,6 +196,15 @@ class Routine {
 }
 
 class RoutineExerciseDraft {
+  static int _nextCardId = 0;
+
+  /// Returns a fresh client-only card identity that is never reused during
+  /// the lifetime of the app.
+  static int nextCardId() => ++_nextCardId;
+
+  /// Client-only identity for this card in the editor draft. Excluded from
+  /// [==], [hashCode], and [toJson].
+  final int? cardId;
   final String exerciseId;
   final String? name;
   final MuscleGroup? muscleGroup;
@@ -197,6 +213,7 @@ class RoutineExerciseDraft {
   final int? targetRepsMin;
   final int? targetRepsMax;
   final double? startWeightKg;
+  final int? supersetGroup;
 
   /// What was typed into a number field that cannot be used (too big, not a
   /// number), by field, so the screen can keep showing it with a message and
@@ -204,6 +221,7 @@ class RoutineExerciseDraft {
   final Map<RoutineNumberField, String> invalidInput;
 
   const RoutineExerciseDraft({
+    this.cardId,
     required this.exerciseId,
     this.name,
     this.muscleGroup,
@@ -212,12 +230,14 @@ class RoutineExerciseDraft {
     this.targetRepsMin,
     this.targetRepsMax,
     this.startWeightKg,
+    this.supersetGroup,
     this.invalidInput = const {},
   });
 
   bool get hasInvalidInput => invalidInput.isNotEmpty;
 
   RoutineExerciseDraft copyWith({
+    int? cardId,
     String? exerciseId,
     String? name,
     MuscleGroup? muscleGroup,
@@ -226,9 +246,11 @@ class RoutineExerciseDraft {
     int? targetRepsMin,
     int? targetRepsMax,
     double? startWeightKg,
+    int? supersetGroup,
     Map<RoutineNumberField, String>? invalidInput,
   }) {
     return RoutineExerciseDraft(
+      cardId: cardId ?? this.cardId,
       exerciseId: exerciseId ?? this.exerciseId,
       name: name ?? this.name,
       muscleGroup: muscleGroup ?? this.muscleGroup,
@@ -237,7 +259,49 @@ class RoutineExerciseDraft {
       targetRepsMin: targetRepsMin ?? this.targetRepsMin,
       targetRepsMax: targetRepsMax ?? this.targetRepsMax,
       startWeightKg: startWeightKg ?? this.startWeightKg,
+      supersetGroup: supersetGroup ?? this.supersetGroup,
       invalidInput: invalidInput ?? this.invalidInput,
+    );
+  }
+
+  /// Returns a copy with [supersetGroup] set to any value including null.
+  RoutineExerciseDraft withSupersetGroup(int? supersetGroup) {
+    return RoutineExerciseDraft(
+      cardId: cardId,
+      exerciseId: exerciseId,
+      name: name,
+      muscleGroup: muscleGroup,
+      sortOrder: sortOrder,
+      targetSets: targetSets,
+      targetRepsMin: targetRepsMin,
+      targetRepsMax: targetRepsMax,
+      startWeightKg: startWeightKg,
+      supersetGroup: supersetGroup,
+      invalidInput: invalidInput,
+    );
+  }
+
+  /// Returns a copy with only the exercise identity replaced, preserving
+  /// [cardId], position, targets, [supersetGroup], and any [invalidInput].
+  /// Unlike [copyWith], passing null for [name] or [muscleGroup] clears them
+  /// (used by Undo).
+  RoutineExerciseDraft withExercise({
+    required String exerciseId,
+    required String? name,
+    required MuscleGroup? muscleGroup,
+  }) {
+    return RoutineExerciseDraft(
+      cardId: cardId,
+      exerciseId: exerciseId,
+      name: name,
+      muscleGroup: muscleGroup,
+      sortOrder: sortOrder,
+      targetSets: targetSets,
+      targetRepsMin: targetRepsMin,
+      targetRepsMax: targetRepsMax,
+      startWeightKg: startWeightKg,
+      supersetGroup: supersetGroup,
+      invalidInput: invalidInput,
     );
   }
 
@@ -253,6 +317,7 @@ class RoutineExerciseDraft {
           targetRepsMin == other.targetRepsMin &&
           targetRepsMax == other.targetRepsMax &&
           startWeightKg == other.startWeightKg &&
+          supersetGroup == other.supersetGroup &&
           mapEquals(invalidInput, other.invalidInput);
 
   @override
@@ -265,6 +330,7 @@ class RoutineExerciseDraft {
     targetRepsMin,
     targetRepsMax,
     startWeightKg,
+    supersetGroup,
     invalidInput.length,
   );
 
@@ -276,6 +342,7 @@ class RoutineExerciseDraft {
       'target_reps_min': ?targetRepsMin,
       'target_reps_max': ?targetRepsMax,
       'start_weight_kg': ?startWeightKg,
+      'superset_group': ?supersetGroup,
     };
   }
 }

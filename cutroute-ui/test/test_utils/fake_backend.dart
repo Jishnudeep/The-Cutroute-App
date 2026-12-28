@@ -111,7 +111,11 @@ class FakeBackend implements HttpClientAdapter {
   int calculatePlanCallCount = 0;
   final List<Map<String, dynamic>> profileUpdateBodies = [];
 
+  /// Request bodies seen on `POST /api/exercises`.
+  final List<Map<String, dynamic>> exerciseCreateBodies = [];
+
   int _nextRoutine = 1;
+  int _nextExercise = 1;
 
   /// `hang`: the sign-out request never answers (until it is cancelled).
   /// `fail`: it answers 500.
@@ -211,6 +215,22 @@ class FakeBackend implements HttpClientAdapter {
   bool failWorkoutDetail = false;
   int? failWorkoutDetailStatus;
   Completer<void>? holdWorkoutDetail;
+  int workoutDetailCallCount = 0;
+  bool failWorkoutSetUpdate = false;
+  int failWorkoutSetUpdateStatus = 500;
+  Completer<void>? holdWorkoutSetUpdate;
+  final List<({String sessionId, String setId, Map<String, dynamic> body})>
+  workoutSetUpdateCalls = [];
+  bool failWorkoutSetLog = false;
+  int failWorkoutSetLogStatus = 500;
+  Completer<void>? holdWorkoutSetLog;
+  final List<({String sessionId, Map<String, dynamic> body})>
+  workoutSetLogCalls = [];
+  bool failWorkoutSetDelete = false;
+  Completer<void>? holdWorkoutSetDelete;
+  final List<({String sessionId, String setId})> workoutSetDeleteCalls = [];
+  int _nextWorkoutSet = 1;
+  Map<String, dynamic>? Function(String exerciseId)? previousBuilder;
   bool failLiftHistory = false;
   Completer<void>? holdLiftHistory;
   bool failLiftsList = false;
@@ -218,6 +238,10 @@ class FakeBackend implements HttpClientAdapter {
   int liftsListCallCount = 0;
   final List<int> workoutHistoryDaysQueries = [];
   final List<int> liftHistoryLimitQueries = [];
+  final List<String> workoutFinishCalls = [];
+
+  /// What `finish` answers as `sets_logged`; null counts the main sets.
+  int? finishSetsLogged;
 
   /// Weight & trend test hooks.
   bool failWeightTrend = false;
@@ -335,6 +359,7 @@ class FakeBackend implements HttpClientAdapter {
         if (failRoutinesGet) return _json({'detail': 'boom'}, 500);
         return _json({'data': user.routines});
       case '/api/exercises':
+        if (options.method == 'POST') return _createExercise(options);
         final q = (options.queryParameters['q'] ?? '').toString().toLowerCase();
         return _json({
           'data': [
@@ -553,15 +578,32 @@ class FakeBackend implements HttpClientAdapter {
       }
       if (options.method == 'PUT') return _saveRoutine(user, options, id: id);
     }
+    if (path.startsWith('/api/workouts/') && options.method == 'POST') {
+      final rest = path.substring('/api/workouts/'.length);
+      final parts = rest.split('/');
+      if (parts.length == 2 && parts[1] == 'sets') {
+        return _logWorkoutSet(user, parts[0], options);
+      }
+    }
+    if (path.startsWith('/api/workouts/') && options.method == 'PUT') {
+      final parts = path.substring('/api/workouts/'.length).split('/');
+      if (parts.length == 2 && parts[1] == 'finish') {
+        return _finishWorkout(user, parts[0]);
+      }
+    }
     if (path.startsWith('/api/workouts/') && options.method == 'DELETE') {
-      final id = path.substring('/api/workouts/'.length);
-      if (!id.contains('/')) {
-        workoutDeleteCalls.add(id);
+      final rest = path.substring('/api/workouts/'.length);
+      final parts = rest.split('/');
+      if (parts.length == 3 && parts[1] == 'sets') {
+        return _deleteWorkoutSet(user, parts[0], parts[2]);
+      }
+      if (!rest.contains('/')) {
+        workoutDeleteCalls.add(rest);
         final hold = holdWorkoutDelete;
         if (hold != null) await hold.future;
         if (failWorkoutDelete) return _json({'detail': 'boom'}, 500);
         for (final s in user.workoutSessions) {
-          if (s['id'] == id) {
+          if (s['id'] == rest) {
             s['status'] = 'cancelled';
             return _json({'status': 'cancelled'});
           }
@@ -569,9 +611,17 @@ class FakeBackend implements HttpClientAdapter {
         return _json({'status': 'cancelled'});
       }
     }
+    if (path.startsWith('/api/workouts/') && options.method == 'PATCH') {
+      final rest = path.substring('/api/workouts/'.length);
+      final parts = rest.split('/');
+      if (parts.length == 3 && parts[1] == 'sets') {
+        return _patchWorkoutSet(user, parts[0], parts[2], options);
+      }
+    }
     if (path.startsWith('/api/workouts/') && options.method == 'GET') {
       final id = path.substring('/api/workouts/'.length);
       if (!id.contains('/')) {
+        workoutDetailCallCount++;
         final hold = holdWorkoutDetail;
         if (hold != null) await hold.future;
         if (failWorkoutDetailStatus != null) {
@@ -604,8 +654,313 @@ class FakeBackend implements HttpClientAdapter {
             : List<Map<String, dynamic>>.from(points),
       );
     }
-    if (path.endsWith('/previous')) return _json({'data': null});
+    if (path.endsWith('/previous')) {
+      final builder = previousBuilder;
+      if (builder != null && path.startsWith('/api/exercises/')) {
+        final exId = path.substring(
+          '/api/exercises/'.length,
+          path.length - '/previous'.length,
+        );
+        return _json({'data': builder(exId)});
+      }
+      return _json({'data': null});
+    }
     return _json({'detail': 'Not found'}, 404);
+  }
+
+  Map<String, dynamic>? _findSession(FakeUser user, String sessionId) {
+    if (user.activeSession != null && user.activeSession!['id'] == sessionId) {
+      return user.activeSession;
+    }
+    for (final s in user.workoutSessions) {
+      if (s['id'] == sessionId) return s;
+    }
+    return null;
+  }
+
+  Future<ResponseBody> _logWorkoutSet(
+    FakeUser user,
+    String sessionId,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map? ?? {});
+    workoutSetLogCalls.add((sessionId: sessionId, body: body));
+    final hold = holdWorkoutSetLog;
+    if (hold != null) await hold.future;
+    if (failWorkoutSetLog) {
+      return _json({'detail': 'boom'}, failWorkoutSetLogStatus);
+    }
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
+    final sets = [
+      for (final s in (session['sets'] as List? ?? const []))
+        Map<String, dynamic>.from(s as Map),
+    ];
+    final clientId = body['client_id'] as String? ?? '';
+    final dropIndex = (body['drop_index'] as num?)?.toInt() ?? 0;
+
+    if (dropIndex > 0) {
+      final hasOtherMain = sets.any(
+        (s) =>
+            s['exercise_id'] == body['exercise_id'] &&
+            s['set_number'] == body['set_number'] &&
+            ((s['drop_index'] as num?)?.toInt() ?? 0) == 0 &&
+            !(clientId.isNotEmpty && s['client_id'] == clientId),
+      );
+      if (!hasOtherMain) {
+        return _json({'detail': 'Log the main set before its drop.'}, 409);
+      }
+    }
+
+    final existingIdx = sets.indexWhere((s) => s['client_id'] == clientId);
+    if (existingIdx >= 0 && clientId.isNotEmpty) {
+      final updated = <String, dynamic>{
+        ...sets[existingIdx],
+        'exercise_id': body['exercise_id'],
+        'set_number': body['set_number'],
+        'drop_index': dropIndex,
+        'reps': body['reps'],
+        'weight_kg': (body['weight_kg'] as num).toDouble(),
+        'rest_seconds': body['rest_seconds'],
+        'completed': body['completed'] ?? true,
+      };
+      if (body.containsKey('superset_group')) {
+        updated['superset_group'] = body['superset_group'];
+      } else {
+        updated.remove('superset_group');
+      }
+      sets[existingIdx] = updated;
+      session['sets'] = sets;
+      return _json(updated, 200);
+    }
+    final row = <String, dynamic>{
+      'id': 'set-fake-${_nextWorkoutSet++}',
+      'session_id': sessionId,
+      'client_id': clientId,
+      'exercise_id': body['exercise_id'],
+      'set_number': body['set_number'],
+      'drop_index': dropIndex,
+      'superset_group': ?body['superset_group'],
+      'reps': body['reps'],
+      'weight_kg': (body['weight_kg'] as num).toDouble(),
+      'rest_seconds': body['rest_seconds'],
+      'completed': body['completed'] ?? true,
+      'logged_at': DateTime.utc(
+        2026,
+        12,
+        28,
+        10,
+        0,
+        _nextWorkoutSet,
+      ).toIso8601String(),
+    };
+    sets.add(row);
+    session['sets'] = sets;
+    return _json(row, 201);
+  }
+
+  Future<ResponseBody> _deleteWorkoutSet(
+    FakeUser user,
+    String sessionId,
+    String setId,
+  ) async {
+    workoutSetDeleteCalls.add((sessionId: sessionId, setId: setId));
+    final hold = holdWorkoutSetDelete;
+    if (hold != null) await hold.future;
+    if (failWorkoutSetDelete) return _json({'detail': 'boom'}, 500);
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
+    final sets = [
+      for (final s in (session['sets'] as List? ?? const []))
+        Map<String, dynamic>.from(s as Map),
+    ];
+    final idx = sets.indexWhere((s) => s['id'] == setId);
+    if (idx < 0) return _json({'detail': 'Set not found'}, 404);
+    final existing = sets[idx];
+    final exId = existing['exercise_id'];
+
+    // Match backend grouping & renumbering for the exercise.
+    final exRows = [
+      for (final s in sets)
+        if (s['exercise_id'] == exId) s,
+    ];
+    exRows.sort((a, b) {
+      final bySet = ((a['set_number'] as num?)?.toInt() ?? 0).compareTo(
+        (b['set_number'] as num?)?.toInt() ?? 0,
+      );
+      if (bySet != 0) return bySet;
+      final aLa = a['logged_at'] as String?;
+      final bLa = b['logged_at'] as String?;
+      if (aLa == null && bLa == null) return 0;
+      if (aLa == null) return 1;
+      if (bLa == null) return -1;
+      return DateTime.parse(aLa).compareTo(DateTime.parse(bLa));
+    });
+
+    final mains = <Map<String, dynamic>>[];
+    final mainsByNum = <int, List<int>>{};
+    final dropsByMainPos = <List<Map<String, dynamic>>>[];
+    final pendingDrops = <({int idx, Map<String, dynamic> row})>[];
+
+    for (var i = 0; i < exRows.length; i++) {
+      final r = exRows[i];
+      final dIdx = (r['drop_index'] as num?)?.toInt() ?? 0;
+      if (dIdx == 0) {
+        final pos = mains.length;
+        mains.add(r);
+        final setNum = (r['set_number'] as num?)?.toInt() ?? 0;
+        mainsByNum.putIfAbsent(setNum, () => []).add(pos);
+        dropsByMainPos.add([]);
+      } else {
+        pendingDrops.add((idx: i, row: r));
+      }
+    }
+
+    for (final d in pendingDrops) {
+      final setNum = (d.row['set_number'] as num?)?.toInt() ?? 0;
+      final candidates = mainsByNum[setNum];
+      if (candidates == null || candidates.isEmpty) continue;
+      if (candidates.length == 1) {
+        dropsByMainPos[candidates.first].add(d.row);
+        continue;
+      }
+      final dLa = d.row['logged_at'] as String?;
+      final dTs = dLa != null ? DateTime.parse(dLa).toUtc() : null;
+      int? chosen;
+      if (dTs != null) {
+        DateTime? bestTs;
+        for (final pos in candidates) {
+          final mLa = mains[pos]['logged_at'] as String?;
+          if (mLa == null) continue;
+          final mTs = DateTime.parse(mLa).toUtc();
+          if (mTs.isAfter(dTs)) continue;
+          if (bestTs == null || !mTs.isBefore(bestTs)) {
+            bestTs = mTs;
+            chosen = pos;
+          }
+        }
+      }
+      chosen ??= candidates.first;
+      dropsByMainPos[chosen].add(d.row);
+    }
+
+    for (final drops in dropsByMainPos) {
+      drops.sort(
+        (a, b) => ((a['drop_index'] as num?)?.toInt() ?? 0).compareTo(
+          (b['drop_index'] as num?)?.toInt() ?? 0,
+        ),
+      );
+    }
+
+    final existingDropIdx = (existing['drop_index'] as num?)?.toInt() ?? 0;
+    final idsToRemove = <String>{setId};
+    final remainingForEx = <Map<String, dynamic>>[];
+
+    if (existingDropIdx > 0) {
+      for (var pos = 0; pos < mains.length; pos++) {
+        final drops = dropsByMainPos[pos];
+        if (drops.any((d) => d['id'] == setId)) {
+          final kept = [
+            for (final d in drops)
+              if (d['id'] != setId) d,
+          ];
+          for (var i = 0; i < kept.length; i++) {
+            kept[i]['drop_index'] = i + 1;
+          }
+          dropsByMainPos[pos] = kept;
+          break;
+        }
+      }
+      for (var pos = 0; pos < mains.length; pos++) {
+        remainingForEx.add(mains[pos]);
+        remainingForEx.addAll(dropsByMainPos[pos]);
+      }
+      remainingForEx.sort((a, b) {
+        final bySet = ((a['set_number'] as num?)?.toInt() ?? 0).compareTo(
+          (b['set_number'] as num?)?.toInt() ?? 0,
+        );
+        if (bySet != 0) return bySet;
+        return ((a['drop_index'] as num?)?.toInt() ?? 0).compareTo(
+          (b['drop_index'] as num?)?.toInt() ?? 0,
+        );
+      });
+    } else {
+      final ownerPos = mains.indexWhere((m) => m['id'] == setId);
+      if (ownerPos >= 0) {
+        for (final d in dropsByMainPos[ownerPos]) {
+          idsToRemove.add(d['id'] as String);
+        }
+      }
+      var newNumber = 0;
+      for (var pos = 0; pos < mains.length; pos++) {
+        if (pos == ownerPos) continue;
+        newNumber++;
+        mains[pos]['set_number'] = newNumber;
+        remainingForEx.add(mains[pos]);
+        for (final d in dropsByMainPos[pos]) {
+          d['set_number'] = newNumber;
+          remainingForEx.add(d);
+        }
+      }
+    }
+
+    sets.removeWhere((s) => idsToRemove.contains(s['id']));
+    session['sets'] = sets;
+    return _json(remainingForEx);
+  }
+
+  /// Like the server: only main sets are counted.
+  ResponseBody _finishWorkout(FakeUser user, String sessionId) {
+    workoutFinishCalls.add(sessionId);
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
+    session['status'] = 'completed';
+    if (user.activeSession?['id'] == sessionId) user.activeSession = null;
+    final mains = [
+      for (final s in (session['sets'] as List? ?? const []))
+        if (((s as Map)['drop_index'] as num? ?? 0) == 0) s,
+    ];
+    return _json({
+      'session': session,
+      'sets_logged': finishSetsLogged ?? mains.length,
+      'duration_minutes': 60,
+      'muscle_groups': const ['chest'],
+    });
+  }
+
+  Future<ResponseBody> _patchWorkoutSet(
+    FakeUser user,
+    String sessionId,
+    String setId,
+    RequestOptions options,
+  ) async {
+    final body = Map<String, dynamic>.from(options.data as Map? ?? {});
+    workoutSetUpdateCalls.add((sessionId: sessionId, setId: setId, body: body));
+    final hold = holdWorkoutSetUpdate;
+    if (hold != null) await hold.future;
+    if (failWorkoutSetUpdate) {
+      return _json({
+        'detail': failWorkoutSetUpdateStatus == 404 ? 'Set not found' : 'boom',
+      }, failWorkoutSetUpdateStatus);
+    }
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
+    final sets = [
+      for (final s in (session['sets'] as List? ?? const []))
+        Map<String, dynamic>.from(s as Map),
+    ];
+    final setIdx = sets.indexWhere((s) => s['id'] == setId);
+    if (setIdx < 0) return _json({'detail': 'Set not found'}, 404);
+    final updated = Map<String, dynamic>.from(sets[setIdx]);
+    if (body.containsKey('weight_kg')) {
+      updated['weight_kg'] = (body['weight_kg'] as num).toDouble();
+    }
+    if (body.containsKey('reps')) {
+      updated['reps'] = (body['reps'] as num).toInt();
+    }
+    sets[setIdx] = updated;
+    session['sets'] = sets;
+    return _json(updated);
   }
 
   Future<ResponseBody> _getProfile(FakeUser user) async {
@@ -701,6 +1056,28 @@ class FakeBackend implements HttpClientAdapter {
     user.profile['daily_fat_target_g'] = fat;
 
     return _json({...user.profile, 'floor_applied': calculatePlanFloorApplied});
+  }
+
+  static String _exerciseNameKey(String name) =>
+      name.trim().split(RegExp(r'\s+')).join(' ').toLowerCase();
+
+  ResponseBody _createExercise(RequestOptions options) {
+    final body = Map<String, dynamic>.from(options.data as Map);
+    exerciseCreateBodies.add(body);
+    final name = (body['name'] as String).trim();
+    final key = _exerciseNameKey(name);
+    for (final existing in exercises) {
+      if (_exerciseNameKey(existing['name'] as String) == key) {
+        return _json(Map<String, dynamic>.from(existing), 200);
+      }
+    }
+    final created = <String, dynamic>{
+      'id': 'ex-custom-${_nextExercise++}',
+      'name': name,
+      'muscle_group': body['muscle_group'],
+    };
+    exercises.add(created);
+    return _json(created, 201);
   }
 
   Map<String, dynamic> _catalogue(String exerciseId) {

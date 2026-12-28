@@ -378,4 +378,393 @@ void main() {
       },
     );
   });
+
+  group('dropset counting in active workout logic', () {
+    const ex = RoutineExercise(
+      id: 're-1',
+      exerciseId: 'ex-1',
+      name: 'Bench press',
+      muscleGroup: MuscleGroup.chest,
+      sortOrder: 1,
+      targetSets: 3,
+      targetRepsMin: 8,
+      startWeightKg: 80,
+    );
+
+    test('buildSetTableRows uses main sets only for rows and Best flags', () {
+      final hist = [
+        _point(
+          id: 'h1',
+          date: '2026-12-01',
+          sets: const [LiftSet(setNumber: 1, reps: 8, weightKg: 80)],
+        ),
+      ];
+      final prog = ExerciseProgress(
+        exercise: ex,
+        previous: const PreviousSets(
+          localDate: '2026-12-10',
+          sets: [
+            PreviousSetItem(setNumber: 1, dropIndex: 0, reps: 8, weightKg: 80),
+            PreviousSetItem(setNumber: 1, dropIndex: 1, reps: 6, weightKg: 60),
+          ],
+        ),
+        logged: const [
+          LoggedSet(
+            clientId: 'm1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 82.5,
+          ),
+          // Drop with heavier dummy weight should never trigger Best or extra row.
+          LoggedSet(
+            clientId: 'd1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 1,
+            reps: 6,
+            weightKg: 120,
+          ),
+        ],
+      );
+
+      final rows = buildSetTableRows(
+        progress: prog,
+        currentSet: 2,
+        history: hist,
+      );
+      expect(rows, hasLength(3));
+      // Both cells show a set's drops after its main set.
+      expect(rows[0].lastTimeLabel, '80 × 8 → 60 × 6');
+      expect(rows[0].todayLabel, '82.5 × 8 → 120 × 6');
+      expect(rows[0].isBest, isTrue);
+      expect(rows[1].isCurrent, isTrue);
+      expect(rows[1].isDone, isFalse);
+    });
+
+    test(
+      'buildSetTableRows puts Best mark on the right main set when drops sit between main sets',
+      () {
+        final hist = [
+          _point(
+            id: 'h1',
+            date: '2026-12-01',
+            sets: const [LiftSet(setNumber: 1, reps: 8, weightKg: 80)],
+          ),
+        ];
+        final prog = ExerciseProgress(
+          exercise: ex,
+          logged: const [
+            // Main 1: 82.5 x 8 (1RM 104.5 > 101.33 -> Best)
+            LoggedSet(
+              clientId: 'm1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              dropIndex: 0,
+              reps: 8,
+              weightKg: 82.5,
+            ),
+            // Drop between main 1 and main 2: 60 x 6 (not Best)
+            LoggedSet(
+              clientId: 'd1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              dropIndex: 1,
+              reps: 6,
+              weightKg: 60,
+            ),
+            // Main 2: 85 x 8 (1RM 107.67 > 104.5 -> Best)
+            LoggedSet(
+              clientId: 'm2',
+              exerciseId: 'ex-1',
+              setNumber: 2,
+              dropIndex: 0,
+              reps: 8,
+              weightKg: 85,
+            ),
+          ],
+        );
+
+        final rows = buildSetTableRows(
+          progress: prog,
+          currentSet: 3,
+          history: hist,
+        );
+        expect(rows, hasLength(3));
+        expect(rows[0].isBest, isTrue);
+        expect(rows[1].isBest, isTrue);
+        expect(rows[2].isBest, isFalse);
+      },
+    );
+
+    test('buildVolumeSummary includes drops in volume and total reps', () {
+      final hist = [
+        _point(
+          id: 'h1',
+          date: '2026-12-01',
+          sets: const [LiftSet(setNumber: 1, reps: 8, weightKg: 80)],
+          volumeKg: 640,
+        ),
+      ];
+      final summary = buildVolumeSummary(
+        exerciseName: 'Bench press',
+        todaySets: const [
+          LoggedSet(
+            clientId: 'm1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 100,
+          ),
+          LoggedSet(
+            clientId: 'd1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 1,
+            reps: 6,
+            weightKg: 80,
+          ),
+        ],
+        history: hist,
+        today: DateTime(2026, 12, 28),
+      );
+      expect(summary!.todayValue, 1280.0);
+    });
+  });
+
+  group('superset progression (nextExerciseAfterSet, landing, resume)', () {
+    List<SupersetStepExercise> makeList(
+      List<int?> groups,
+      List<int> targets,
+      List<int> counts,
+    ) => [
+      for (var i = 0; i < groups.length; i++)
+        SupersetStepExercise(
+          supersetGroup: groups[i],
+          targetSets: targets[i],
+          mainSetsDone: counts[i],
+        ),
+    ];
+
+    test('3+3 superset followed by another exercise', () {
+      final counts = [0, 0, 0];
+      final groups = [1, 1, null];
+      final targets = [3, 3, 2];
+      final steps = <(int, bool)>[];
+      var idx = 0;
+      for (var i = 0; i < 6; i++) {
+        counts[idx]++;
+        final r = nextExerciseAfterSet(
+          exercises: makeList(groups, targets, counts),
+          loggedIndex: idx,
+        );
+        steps.add((r.index, r.shouldRest));
+        idx = r.index;
+      }
+      expect(steps, [
+        (1, false),
+        (0, true),
+        (1, false),
+        (0, true),
+        (1, false),
+        (2, true),
+      ]);
+    });
+
+    test(
+      'three members with targets 3, 2, 3 follow A B C rest A B C rest A C rest next',
+      () {
+        final counts = [0, 0, 0, 0];
+        final groups = [1, 1, 1, null];
+        final targets = [3, 2, 3, 2];
+        final steps = <(int, bool)>[];
+        var idx = 0;
+        for (var i = 0; i < 8; i++) {
+          counts[idx]++;
+          final r = nextExerciseAfterSet(
+            exercises: makeList(groups, targets, counts),
+            loggedIndex: idx,
+          );
+          steps.add((r.index, r.shouldRest));
+          idx = r.index;
+        }
+        expect(steps, [
+          (1, false), // after A1 -> B
+          (2, false), // after B1 -> C
+          (0, true), // after C1 -> rest, A
+          (1, false), // after A2 -> B
+          (2, false), // after B2 -> C
+          (0, true), // after C2 -> rest, A
+          (2, false), // after A3 -> C (B done)
+          (3, true), // after C3 -> rest, next
+        ]);
+      },
+    );
+
+    test(
+      'one member done twice first: A, tap A, A again -> B no rest, B rest, B rest, A',
+      () {
+        final groups = [1, 1];
+        final targets = [3, 3];
+
+        // Log A (1, 0) -> B, no rest
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList(groups, targets, [1, 0]),
+            loggedIndex: 0,
+          ),
+          const NextExerciseResult(index: 1, shouldRest: false),
+        );
+        // Tap A, log A again (2, 0) -> B, no rest
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList(groups, targets, [2, 0]),
+            loggedIndex: 0,
+          ),
+          const NextExerciseResult(index: 1, shouldRest: false),
+        );
+        // Log B (2, 1) -> B, rest
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList(groups, targets, [2, 1]),
+            loggedIndex: 1,
+          ),
+          const NextExerciseResult(index: 1, shouldRest: true),
+        );
+        // Log B (2, 2) -> A, rest
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList(groups, targets, [2, 2]),
+            loggedIndex: 1,
+          ),
+          const NextExerciseResult(index: 0, shouldRest: true),
+        );
+      },
+    );
+
+    test('extra set on a finished member moves on properly', () {
+      // All finished -> go to next exercise with rest
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([1, 1, null], [2, 2, 2], [3, 2, 0]),
+          loggedIndex: 0,
+        ),
+        const NextExerciseResult(index: 2, shouldRest: true),
+      );
+      // Partner still open -> go to partner with no rest
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([1, 1, null], [2, 2, 2], [3, 1, 0]),
+          loggedIndex: 0,
+        ),
+        const NextExerciseResult(index: 1, shouldRest: false),
+      );
+    });
+
+    test(
+      'superset as the last thing in the routine stays on logged index with rest',
+      () {
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList([1, 1], [2, 2], [2, 2]),
+            loggedIndex: 1,
+          ),
+          const NextExerciseResult(index: 1, shouldRest: true),
+        );
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList([1, 1], [2, 2], [2, 2]),
+            loggedIndex: 0,
+          ),
+          const NextExerciseResult(index: 0, shouldRest: true),
+        );
+      },
+    );
+
+    test(
+      'two supersets directly after each other land on open member with fewest sets',
+      () {
+        // Finishing superset 1 (indices 0,1) lands on superset 2 (indices 2,3).
+        // Since index 2 already has 1 set and index 3 has 0, land on 3.
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList([1, 1, 2, 2], [2, 2, 2, 2], [2, 2, 1, 0]),
+            loggedIndex: 1,
+          ),
+          const NextExerciseResult(index: 3, shouldRest: true),
+        );
+        // Non-superset before a superset also applies landing.
+        expect(
+          nextExerciseAfterSet(
+            exercises: makeList([null, 1, 1], [2, 2, 2], [2, 1, 0]),
+            loggedIndex: 0,
+          ),
+          const NextExerciseResult(index: 2, shouldRest: true),
+        );
+      },
+    );
+
+    test('routine without supersets behaves exactly as before', () {
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([null, null], [3, 3], [1, 0]),
+          loggedIndex: 0,
+        ),
+        const NextExerciseResult(index: 0, shouldRest: true),
+      );
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([null, null], [3, 3], [3, 0]),
+          loggedIndex: 0,
+        ),
+        const NextExerciseResult(index: 1, shouldRest: true),
+      );
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([null, null], [3, 3], [3, 3]),
+          loggedIndex: 1,
+        ),
+        const NextExerciseResult(index: 1, shouldRest: true),
+      );
+    });
+
+    test('lone group number is not treated as a superset', () {
+      expect(
+        nextExerciseAfterSet(
+          exercises: makeList([1, null, 1], [2, 2, 2], [1, 0, 0]),
+          loggedIndex: 0,
+        ),
+        const NextExerciseResult(index: 0, shouldRest: true),
+      );
+    });
+
+    test(
+      'resumeExerciseIndex picks first open exercise then applies landing',
+      () {
+        // Mid-round in superset
+        expect(
+          resumeExerciseIndex(
+            makeList([1, 1, 1, null], [3, 2, 3, 2], [1, 0, 0, 0]),
+          ),
+          1,
+        );
+        // Between rounds
+        expect(
+          resumeExerciseIndex(
+            makeList([1, 1, 1, null], [3, 2, 3, 2], [1, 1, 1, 0]),
+          ),
+          0,
+        );
+        // All done
+        expect(resumeExerciseIndex(makeList([1, 1], [2, 2], [2, 2])), 0);
+        // First exercise done, second is superset with B behind A
+        expect(
+          resumeExerciseIndex(makeList([null, 1, 1], [2, 3, 3], [2, 1, 0])),
+          2,
+        );
+      },
+    );
+  });
 }

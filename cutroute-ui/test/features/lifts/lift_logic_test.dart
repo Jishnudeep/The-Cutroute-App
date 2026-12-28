@@ -164,6 +164,83 @@ void main() {
     });
   });
 
+  group('formatSetGroups with drops', () {
+    // `~` stands for the non-breaking space inside a dropset.
+    String nb(String text) => text.replaceAll('~', '\u00a0');
+
+    test('a set with drops stands on its own between plain sets', () {
+      const sets = [
+        LiftSet(setNumber: 1, reps: 8, weightKg: 80),
+        LiftSet(setNumber: 2, reps: 8, weightKg: 80),
+        LiftSet(setNumber: 3, reps: 8, weightKg: 100),
+        LiftSet(setNumber: 3, dropIndex: 1, reps: 6, weightKg: 80),
+        LiftSet(setNumber: 3, dropIndex: 2, reps: 6, weightKg: 60),
+        LiftSet(setNumber: 4, reps: 7, weightKg: 75),
+      ];
+      expect(
+        formatSetGroups(sets, isBodyweight: false),
+        nb('80 kg × 8, 8; 100~kg~×~8 →~80~kg~×~6 →~60~kg~×~6; 75 kg × 7'),
+      );
+      expect(
+        formatSetGroupsSpoken(sets, isBodyweight: false),
+        '80 kg × 8, 8; 100 kilograms times 8, drop to 80 kilograms times 6, '
+        'drop to 60 kilograms times 6; 75 kg × 7',
+      );
+    });
+
+    test('plain sets never merge across a dropset of the same weight', () {
+      const sets = [
+        LiftSet(setNumber: 1, reps: 8, weightKg: 80),
+        LiftSet(setNumber: 2, reps: 8, weightKg: 80),
+        LiftSet(setNumber: 2, dropIndex: 1, reps: 6, weightKg: 60),
+        LiftSet(setNumber: 3, reps: 7, weightKg: 80),
+      ];
+      expect(
+        formatSetGroups(sets, isBodyweight: false),
+        nb('80 kg × 8; 80~kg~×~8 →~60~kg~×~6; 80 kg × 7'),
+      );
+    });
+
+    test('one drop with decimals', () {
+      const sets = [
+        LiftSet(setNumber: 1, reps: 8, weightKg: 82.5),
+        LiftSet(setNumber: 1, dropIndex: 1, reps: 6, weightKg: 67.5),
+      ];
+      expect(
+        formatSetGroups(sets, isBodyweight: false),
+        nb('82.5~kg~×~8 →~67.5~kg~×~6'),
+      );
+    });
+
+    test('bodyweight keeps one reps list', () {
+      const sets = [
+        LiftSet(setNumber: 1, reps: 12, weightKg: 0),
+        LiftSet(setNumber: 2, reps: 10, weightKg: 0),
+        LiftSet(setNumber: 2, dropIndex: 1, reps: 6, weightKg: 0),
+        LiftSet(setNumber: 3, reps: 8, weightKg: 0),
+      ];
+      expect(
+        formatSetGroups(sets, isBodyweight: true),
+        nb('12, 10 →~6, 8 reps'),
+      );
+      expect(
+        formatSetGroupsSpoken(sets, isBodyweight: true),
+        '12, 10, drop to 6, 8 reps',
+      );
+    });
+
+    test('spoken text without drops is the written text', () {
+      const sets = [
+        LiftSet(setNumber: 1, reps: 8, weightKg: 80),
+        LiftSet(setNumber: 2, reps: 7, weightKg: 75),
+      ];
+      expect(
+        formatSetGroupsSpoken(sets, isBodyweight: false),
+        formatSetGroups(sets, isBodyweight: false),
+      );
+    });
+  });
+
   group('isBodyweightHistory', () {
     test('true only when every set is 0 kg', () {
       final bw = [

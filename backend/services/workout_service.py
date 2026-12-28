@@ -1,8 +1,10 @@
 import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from fastapi import HTTPException, status
 from supabase import AsyncClient
 
+from backend.services.dropsets import drop_index_of, group_dropsets, is_main_set, main_sets_only
 from backend.services.query import MAX_QUERY_ROWS, fetch_all_rows
 from backend.services.workout_stats import (
     estimate_1rm,
@@ -25,6 +27,8 @@ __all__ = [
     "get_workout_detail",
     "compute_workout_stats",
     "build_lifts_list",
+    "update_logged_set",
+    "delete_logged_set",
 ]
 
 
@@ -44,13 +48,14 @@ def parse_datetime(dt_str: str) -> datetime:
 
 
 def sort_sets_logged(sets: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Sort logged sets by logged_at ascending (rows without logged_at last), then set_number."""
-    def _key(s: dict[str, Any]) -> tuple[bool, float, int]:
+    """Sort logged sets by logged_at ascending (rows without logged_at last), then set_number, then drop_index."""
+    def _key(s: dict[str, Any]) -> tuple[bool, float, int, int]:
         la = s.get("logged_at")
         set_num = int(s.get("set_number") or 0)
+        drop_idx = drop_index_of(s)
         if la is None:
-            return (True, 0.0, set_num)
-        return (False, parse_datetime(str(la)).timestamp(), set_num)
+            return (True, 0.0, set_num, drop_idx)
+        return (False, parse_datetime(str(la)).timestamp(), set_num, drop_idx)
 
     return sorted(sets, key=_key)
 
@@ -138,7 +143,7 @@ async def compute_record_exercise_ids(
         return []
 
     current_best: dict[str, float] = {}
-    for s in sets:
+    for s in main_sets_only(sets):
         ex_id = s.get("exercise_id")
         if not ex_id:
             continue
@@ -177,7 +182,7 @@ async def compute_record_exercise_ids(
     all_sets = await fetch_all_rows(
         lambda: (
             supabase_client.table("workout_sets_logged")
-            .select("session_id, exercise_id, reps, weight_kg")
+            .select("session_id, exercise_id, reps, weight_kg, drop_index")
             .eq("user_id", user_id)
             .in_("exercise_id", exercise_ids)
             .order("logged_at")
@@ -186,7 +191,7 @@ async def compute_record_exercise_ids(
     )
 
     earlier_best: dict[str, float] = {}
-    for row in all_sets:
+    for row in main_sets_only(all_sets):
         sid = row.get("session_id")
         if not sid or str(sid) not in earlier_session_ids:
             continue
@@ -279,7 +284,7 @@ async def compute_workout_stats(
     completed_sets = await fetch_all_rows(
         lambda: (
             supabase_client.table("workout_sets_logged")
-            .select("id, session_id, exercise_id, reps, weight_kg, completed")
+            .select("id, session_id, exercise_id, reps, weight_kg, completed, drop_index")
             .eq("user_id", user_id)
             .eq("completed", True)
             .order("id")
@@ -336,8 +341,9 @@ async def compute_workout_stats(
 
         sid = str(sess["id"])
         s_sets = sets_by_session.get(sid, [])
+        s_main_sets = main_sets_only(s_sets)
         vol = session_volume(s_sets)
-        set_count = len(s_sets)
+        set_count = len(s_main_sets)
         minutes = compute_duration_minutes(sess["start_time"], sess.get("end_time")) or 0
 
         ws = ld - timedelta(days=ld.weekday())
@@ -353,14 +359,14 @@ async def compute_workout_stats(
             last_7_totals["sets"] += set_count
             last_7_totals["minutes"] += minutes
             last_7_totals["sessions"] += 1
-            for st in s_sets:
+            for st in s_main_sets:
                 ex_id = st.get("exercise_id")
                 muscle = muscle_by_exercise.get(str(ex_id)) if ex_id else None
                 if muscle:
                     sets_7d_by_muscle[muscle] = sets_7d_by_muscle.get(muscle, 0) + 1
 
         if last_28_start <= ld <= today:
-            for st in s_sets:
+            for st in s_main_sets:
                 ex_id = st.get("exercise_id")
                 muscle = muscle_by_exercise.get(str(ex_id)) if ex_id else None
                 if muscle:
@@ -441,7 +447,7 @@ async def build_lifts_list(
     all_sets = await fetch_all_rows(
         lambda: (
             supabase_client.table("workout_sets_logged")
-            .select("id, session_id, exercise_id, reps, weight_kg, logged_at")
+            .select("id, session_id, exercise_id, reps, weight_kg, logged_at, drop_index")
             .eq("user_id", user_id)
             .order("logged_at")
             .order("id")
@@ -481,7 +487,10 @@ async def build_lifts_list(
         recent_points: list[dict[str, Any]] = []
         for sess in ordered_sessions:
             sid = str(sess["id"])
-            top_weight, top_reps = top_weight_and_reps(by_sess[sid])
+            main_sets = main_sets_only(by_sess[sid])
+            if not main_sets:
+                continue
+            top_weight, top_reps = top_weight_and_reps(main_sets)
             point = {
                 "session_id": sid,
                 "local_date": str(sess["local_date"]),
@@ -492,6 +501,8 @@ async def build_lifts_list(
             if date.fromisoformat(str(sess["local_date"])) >= window_start:
                 recent_points.append(point)
 
+        if not all_points:
+            continue
         points = recent_points if recent_points else [all_points[-1]]
         latest_ts = parse_datetime(str(ordered_sessions[-1]["start_time"])).timestamp()
         ex = exercise_by_id[ex_id]
@@ -512,3 +523,261 @@ async def build_lifts_list(
 
     lifts.sort(key=lambda item: (-item[0], item[1]))
     return [item[2] for item in lifts]
+
+
+def _set_group_key(row: dict[str, Any]) -> tuple[int, bool, float]:
+    """Order sets by (set_number, logged_at), preserving list order for ties without logged_at."""
+    set_num = int(row.get("set_number") or 0)
+    la = row.get("logged_at")
+    if la is None:
+        return (set_num, True, 0.0)
+    return (set_num, False, parse_datetime(str(la)).timestamp())
+
+
+def _set_display_order_key(row: dict[str, Any]) -> tuple[int, int, bool, float]:
+    """Order sets by (set_number, drop_index, logged_at)."""
+    set_num = int(row.get("set_number") or 0)
+    drop_idx = drop_index_of(row)
+    la = row.get("logged_at")
+    if la is None:
+        return (set_num, drop_idx, True, 0.0)
+    return (set_num, drop_idx, False, parse_datetime(str(la)).timestamp())
+
+
+async def _get_owned_workout_session(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+) -> dict[str, Any]:
+    sess_res = await (
+        supabase_client.table("workout_sessions")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("id", session_id)
+        .execute()
+    )
+    if not sess_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workout not found",
+        )
+    return sess_res.data[0]
+
+
+async def _get_owned_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+) -> dict[str, Any]:
+    set_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("id", set_id)
+        .execute()
+    )
+    if not set_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+    return set_res.data[0]
+
+
+async def update_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+    *,
+    reps: int | None,
+    weight_kg: float | None,
+) -> dict[str, Any]:
+    """Update reps and/or weight_kg on an owned logged set in an active or completed workout."""
+    session = await _get_owned_workout_session(supabase_client, user_id, session_id)
+    session_status = session.get("status")
+    if session_status not in ("in_progress", "completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This workout was cancelled, so its sets can't be changed",
+        )
+
+    updates: dict[str, Any] = {}
+    if reps is not None:
+        updates["reps"] = reps
+    if weight_kg is not None:
+        updates["weight_kg"] = weight_kg
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Provide reps or weight_kg.",
+        )
+
+    await _get_owned_logged_set(supabase_client, user_id, session_id, set_id)
+
+    upd_res = await (
+        supabase_client.table("workout_sets_logged")
+        .update(updates)
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("id", set_id)
+        .execute()
+    )
+    if not upd_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+    return upd_res.data[0]
+
+
+async def delete_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+) -> list[dict[str, Any]]:
+    """Delete an owned logged set from an in-progress workout and renumber that exercise's remaining sets."""
+    session = await _get_owned_workout_session(supabase_client, user_id, session_id)
+    session_status = session.get("status")
+    if session_status != "in_progress":
+        detail = (
+            "This workout is finished, so its sets can't be deleted"
+            if session_status == "completed"
+            else "This workout was cancelled, so its sets can't be deleted"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=detail,
+        )
+
+    existing_set = await _get_owned_logged_set(supabase_client, user_id, session_id, set_id)
+    exercise_id = existing_set["exercise_id"]
+
+    all_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("exercise_id", exercise_id)
+        .execute()
+    )
+    all_rows = sorted(all_res.data or [], key=_set_group_key)
+    groups = group_dropsets(all_rows)
+    set_id_str = str(set_id)
+
+    if not is_main_set(existing_set):
+        del_res = await (
+            supabase_client.table("workout_sets_logged")
+            .delete()
+            .eq("user_id", user_id)
+            .eq("session_id", session_id)
+            .eq("id", set_id)
+            .execute()
+        )
+        if not del_res.data:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Set not found",
+            )
+
+        updated_by_id: dict[str, dict[str, Any]] = {}
+        vanished_ids: set[str] = set()
+        for _, drops in groups:
+            if any(str(d.get("id")) == set_id_str for d in drops):
+                kept_drops = [d for d in drops if str(d.get("id")) != set_id_str]
+                for new_drop_index, drop_row in enumerate(kept_drops, start=1):
+                    if drop_index_of(drop_row) != new_drop_index:
+                        upd_res = await (
+                            supabase_client.table("workout_sets_logged")
+                            .update({"drop_index": new_drop_index})
+                            .eq("user_id", user_id)
+                            .eq("session_id", session_id)
+                            .eq("id", drop_row["id"])
+                            .execute()
+                        )
+                        if upd_res.data:
+                            updated_by_id[str(drop_row["id"])] = upd_res.data[0]
+                        else:
+                            vanished_ids.add(str(drop_row["id"]))
+                            logger.warning(
+                                "Set vanished while renumbering in session %s for user %s",
+                                session_id,
+                                user_id,
+                            )
+                break
+
+        remaining = [
+            updated_by_id.get(str(r.get("id")), r)
+            for r in all_rows
+            if str(r.get("id")) != set_id_str and str(r.get("id")) not in vanished_ids
+        ]
+        return sorted(remaining, key=_set_display_order_key)
+
+    owner_group_idx: int | None = None
+    for idx, (main_row, _) in enumerate(groups):
+        if str(main_row.get("id")) == set_id_str:
+            owner_group_idx = idx
+            break
+
+    ids_to_delete = [set_id]
+    if owner_group_idx is not None:
+        _, owner_drops = groups[owner_group_idx]
+        ids_to_delete.extend(d["id"] for d in owner_drops)
+
+    del_query = (
+        supabase_client.table("workout_sets_logged")
+        .delete()
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+    )
+    if len(ids_to_delete) == 1:
+        del_res = await del_query.eq("id", ids_to_delete[0]).execute()
+    else:
+        del_res = await del_query.in_("id", ids_to_delete).execute()
+    if not del_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+
+    remaining_groups = [
+        group for idx, group in enumerate(groups) if idx != owner_group_idx
+    ]
+    result: list[dict[str, Any]] = []
+    for new_number, (main_row, drops) in enumerate(remaining_groups, start=1):
+        group_rows = [main_row, *drops]
+        ids_to_move = [
+            row["id"] for row in group_rows if row.get("set_number") != new_number
+        ]
+        updated_by_id: dict[str, dict[str, Any]] = {}
+        if ids_to_move:
+            upd_query = (
+                supabase_client.table("workout_sets_logged")
+                .update({"set_number": new_number})
+                .eq("user_id", user_id)
+                .eq("session_id", session_id)
+            )
+            if len(ids_to_move) == 1:
+                upd_res = await upd_query.eq("id", ids_to_move[0]).execute()
+            else:
+                upd_res = await upd_query.in_("id", ids_to_move).execute()
+            for updated_row in upd_res.data or []:
+                updated_by_id[str(updated_row.get("id"))] = updated_row
+            if len(updated_by_id) < len(ids_to_move):
+                logger.warning(
+                    "Set vanished while renumbering in session %s for user %s",
+                    session_id,
+                    user_id,
+                )
+
+        for row in group_rows:
+            rid = str(row.get("id"))
+            if row.get("set_number") != new_number:
+                if rid in updated_by_id:
+                    result.append(updated_by_id[rid])
+            else:
+                result.append(row)
+    return result

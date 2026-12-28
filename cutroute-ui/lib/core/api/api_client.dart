@@ -463,6 +463,25 @@ class ApiClient {
     }
   }
 
+  Future<Map<String, dynamic>> patchJson(String path, Object? body) async {
+    try {
+      final res = await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: body != null,
+        call: (cancelToken) =>
+            dio.patch<dynamic>(path, data: body, cancelToken: cancelToken),
+      );
+      if (res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      } else if (res.data is Map) {
+        return Map<String, dynamic>.from(res.data as Map);
+      }
+      return <String, dynamic>{'data': res.data};
+    } catch (e) {
+      throw _extractApiException(e);
+    }
+  }
+
   Future<void> delete(String path) async {
     try {
       await _runWithDeadline<dynamic>(
@@ -471,6 +490,20 @@ class ApiClient {
         call: (cancelToken) =>
             dio.delete<dynamic>(path, cancelToken: cancelToken),
       );
+    } catch (e) {
+      throw _extractApiException(e);
+    }
+  }
+
+  Future<dynamic> deleteJson(String path) async {
+    try {
+      final res = await _runWithDeadline<dynamic>(
+        dio.options,
+        hasBody: false,
+        call: (cancelToken) =>
+            dio.delete<dynamic>(path, cancelToken: cancelToken),
+      );
+      return res.data;
     } catch (e) {
       throw _extractApiException(e);
     }

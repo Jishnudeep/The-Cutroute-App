@@ -1,5 +1,8 @@
 import '../../core/utils/date_formatting.dart';
 import '../../core/utils/pluralize.dart';
+import '../workouts/active_workout_logic.dart'
+    show formatDropsetParts, formatDropsetSpoken;
+import '../workouts/dropset_logic.dart';
 import 'lift_models.dart';
 
 enum LiftRange {
@@ -86,25 +89,79 @@ bool isBodyweightHistory(List<LiftHistoryPoint> points) {
 /// - Bodyweight: `"12, 10, 8 reps"` (or `"1 rep"` for a single rep)
 /// - Weighted: `"80 kg × 8, 8, 7, 6"`, grouping neighbours when weights differ
 ///   (`"80 kg × 8, 8; 75 kg × 7"`).
-String formatSetGroups(List<LiftSet> sets, {required bool isBodyweight}) {
+///
+/// A set with drops stands on its own (`"100 kg × 8 → 80 kg × 6"`), or inside
+/// the reps list at bodyweight (`"12, 10 → 6, 8 reps"`). Its spaces do not
+/// break, so a narrow screen wraps it at the arrows only. [loggedAtOf] settles
+/// which set a drop follows when two have the same number.
+String formatSetGroups<T extends SetEntry>(
+  List<T> sets, {
+  required bool isBodyweight,
+  DateTime? Function(T set)? loggedAtOf,
+}) => _writeSetGroups(sets, isBodyweight, loggedAtOf, spoken: false);
+
+/// [formatSetGroups] for screen readers: a dropset is read with `drop to`
+/// where the arrow is. Without drops it is the same text.
+String formatSetGroupsSpoken<T extends SetEntry>(
+  List<T> sets, {
+  required bool isBodyweight,
+  DateTime? Function(T set)? loggedAtOf,
+}) => _writeSetGroups(sets, isBodyweight, loggedAtOf, spoken: true);
+
+const _nonBreakingSpace = '\u00a0';
+
+String _withUnit(double weightKg, int reps) =>
+    '${formatWeight(weightKg)} kg × $reps';
+
+String _writeSetGroups<T extends SetEntry>(
+  List<T> sets,
+  bool isBodyweight,
+  DateTime? Function(T set)? loggedAtOf, {
+  required bool spoken,
+}) {
   if (sets.isEmpty) return '';
+  final dropsets = groupDropsets<T>(sets, loggedAtOf: loggedAtOf);
+  const arrow = ' →$_nonBreakingSpace';
   if (isBodyweight) {
     if (sets.length == 1 && sets.first.reps == 1) {
       return '1 rep';
     }
-    return '${sets.map((s) => s.reps).join(', ')} reps';
+    final reps = [
+      for (final d in dropsets)
+        d.all.map((s) => s.reps).join(spoken ? ', drop to ' : arrow),
+    ];
+    return '${reps.join(', ')} reps';
   }
-  final groups = <(double, List<int>)>[];
-  for (final s in sets) {
-    if (groups.isNotEmpty && groups.last.$1 == s.weightKg) {
-      groups.last.$2.add(s.reps);
-    } else {
-      groups.add((s.weightKg, [s.reps]));
+
+  final segments = <String>[];
+  double? runWeight;
+  final runReps = <int>[];
+  void endRun() {
+    if (runWeight == null) return;
+    segments.add('${formatWeight(runWeight!)} kg × ${runReps.join(', ')}');
+    runWeight = null;
+    runReps.clear();
+  }
+
+  for (final dropset in dropsets) {
+    final rows = dropset.all;
+    if (rows.length == 1) {
+      if (runWeight != rows.first.weightKg) endRun();
+      runWeight = rows.first.weightKg;
+      runReps.add(rows.first.reps);
+      continue;
     }
+    endRun();
+    segments.add(
+      spoken
+          ? formatDropsetSpoken(rows)
+          : formatDropsetParts(rows, format: _withUnit)
+                .map((part) => part.replaceAll(' ', _nonBreakingSpace))
+                .join(arrow),
+    );
   }
-  return groups
-      .map((g) => '${formatWeight(g.$1)} kg × ${g.$2.join(', ')}')
-      .join('; ');
+  endRun();
+  return segments.join('; ');
 }
 
 int sessionTotalReps(List<LiftSet> sets) =>
