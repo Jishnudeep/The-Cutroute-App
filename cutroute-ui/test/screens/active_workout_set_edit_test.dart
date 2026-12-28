@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:cutroute/core/api/api_exception.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
+import 'package:cutroute/core/theme/orange_theme.dart';
 import 'package:cutroute/features/lifts/lift_models.dart';
 import 'package:cutroute/features/lifts/lift_providers.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
@@ -289,7 +290,12 @@ void main() {
 
         // Tap outside barrier while saving.
         await tester.tapAt(const Offset(10, 10));
-        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(SetEditSheet), findsOneWidget);
+
+        // System back button while saving.
+        await tester.binding.handlePopRoute();
+        await tester.pump(const Duration(seconds: 1));
         expect(find.byType(SetEditSheet), findsOneWidget);
 
         hold.complete(
@@ -343,7 +349,12 @@ void main() {
         await tester.tap(find.widgetWithText(TextButton, 'Delete set'));
         await tester.pumpAndSettle();
         expect(find.text('Delete set 1?'), findsOneWidget);
-        expect(find.textContaining('80 × 8'), findsWidgets);
+        expect(
+          find.text(
+            "This removes 80 kg × 8 from Bench press. This can't be undone.",
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
         await tester.pumpAndSettle();
         verifyNever(() => workoutRepo.deleteSet(any(), any()));
@@ -446,13 +457,21 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(SetEditSheet), findsNothing);
 
-        // Start logging set 3; while isLogging is true, row with server id does nothing.
+        // Start logging set 3; while isLogging is true, row with server id does nothing
+        // and the pencil icon stays at OrangeColors.textSecondary (does not dim).
         await tester.tap(find.widgetWithText(ElevatedButton, 'Log set 3'));
         await tester.pump();
         expect(
           container.read(activeWorkoutControllerProvider).value!.isLogging,
           isTrue,
         );
+        final editIcons = tester.widgetList<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('set-row-2')),
+            matching: find.byIcon(Icons.edit_outlined),
+          ),
+        );
+        expect(editIcons.single.color, OrangeColors.textSecondary);
         await tester.tap(find.byKey(const Key('set-row-2')));
         await tester.pump();
         expect(find.byType(SetEditSheet), findsNothing);
@@ -521,6 +540,41 @@ void main() {
         expect(find.byType(SetEditSheet), findsNothing);
       },
     );
+
+    testWidgets('bodyweight delete confirm message omits weight unit', (
+      tester,
+    ) async {
+      await pumpAtScale(
+        tester,
+        Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showSetEditSheet(
+                context: ctx,
+                setNumber: 1,
+                exerciseName: 'Pull up',
+                initialWeightKg: 0,
+                initialReps: 8,
+                onSave: (_, _) async => true,
+                onDelete: () async => true,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+        width: 390,
+        height: 844,
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Delete set'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text("This removes 8 reps from Pull up. This can't be undone."),
+        findsOneWidget,
+      );
+    });
 
     testWidgets(
       'edit sheet checks double-tap does not miss error state and keeps values on delete failure',

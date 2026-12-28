@@ -602,22 +602,30 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       final latest = state.value;
       if (latest == null || latest.session.id != sessionId) return false;
 
-      final latestFound = _findSetByClientId(latest.exercises, clientId);
-      if (latestFound == null) {
+      var foundAny = false;
+      final exList = <ExerciseProgress>[];
+      for (final ep in latest.exercises) {
+        var changed = false;
+        final nextLogged = <LoggedSet>[];
+        for (final s in ep.logged) {
+          if (s.clientId == clientId) {
+            changed = true;
+            foundAny = true;
+            nextLogged.add(updated);
+          } else {
+            nextLogged.add(s);
+          }
+        }
+        exList.add(changed ? ep.copyWith(logged: nextLogged) : ep);
+      }
+      if (!foundAny) {
         state = AsyncData(latest.copyWith(isSavingSet: false));
         return false;
       }
 
-      final exIdx = latestFound.exerciseIndex;
-      final setIdx = latestFound.setIndex;
-      final exList = [...latest.exercises];
-      final exProg = exList[exIdx];
-      final newLogged = [...exProg.logged];
-      newLogged[setIdx] = updated;
-      exList[exIdx] = exProg.copyWith(logged: newLogged);
-
+      final currentLogged = latest.exercises[latest.currentIndex].logged;
       final isLastOfCurrent =
-          exIdx == latest.currentIndex && setIdx == exProg.logged.length - 1;
+          currentLogged.isNotEmpty && currentLogged.last.clientId == clientId;
       final steppersMatchOld =
           latest.weightKg == oldWeight && latest.reps == oldReps;
       final followSteppers = isLastOfCurrent && steppersMatchOld;
@@ -770,6 +778,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
           isSavingSet: false,
         ),
       );
+      if (activeSession.sets.any((s) => s.id == setId)) {
+        rethrow;
+      }
       return true;
     } catch (_) {
       clearBusyIfSame();

@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/theme/orange_theme.dart';
+import '../../core/utils/pluralize.dart';
 import '../../core/widgets/confirm_destructive.dart';
 import '../../core/widgets/error_banner.dart';
 import '../../core/widgets/number_stepper.dart';
-import 'active_workout_logic.dart';
+import '../lifts/lift_logic.dart';
 
 /// Opens [SetEditSheet] using [showOrangeModalBottomSheet].
 Future<void> showSetEditSheet({
@@ -116,14 +117,14 @@ class _SetEditSheetState extends State<SetEditSheet> {
     _confirming = true;
     final bool confirmed;
     try {
-      final setValues = formatSetDisplay(
-        widget.initialWeightKg,
-        widget.initialReps,
-      );
+      final setValues = widget.initialWeightKg == 0
+          ? pluralize(widget.initialReps, 'rep')
+          : '${formatWeight(widget.initialWeightKg)} kg × ${widget.initialReps}';
       confirmed = await confirmDestructive(
         context,
         title: 'Delete set ${widget.setNumber}?',
-        message: 'This removes $setValues from ${widget.exerciseName}.',
+        message:
+            "This removes $setValues from ${widget.exerciseName}. This can't be undone.",
         confirmLabel: 'Delete set',
       );
     } finally {

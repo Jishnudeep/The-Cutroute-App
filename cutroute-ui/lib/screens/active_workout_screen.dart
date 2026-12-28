@@ -1124,12 +1124,10 @@ class _SetTableRow extends StatelessWidget {
           color: OrangeColors.accent,
         ),
         const SizedBox(width: 4),
-        Icon(
+        const Icon(
           Icons.edit_outlined,
           size: 18,
-          color: canEdit
-              ? OrangeColors.textSecondary
-              : OrangeColors.textSecondary.withValues(alpha: 0.4),
+          color: OrangeColors.textSecondary,
         ),
       ],
     );

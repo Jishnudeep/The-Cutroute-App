@@ -1063,6 +1063,137 @@ void main() {
       );
 
       test(
+        'deleteSet 404 applies reloaded sets and rethrows when reloaded session still holds the set',
+        () async {
+          when(
+            () => mockRepo.deleteSet('sess-1', 'srv-1'),
+          ).thenThrow(const ApiException(404, 'Not found'));
+          when(() => mockRepo.active()).thenAnswer(
+            (_) async => sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+              LoggedSet(
+                id: 'srv-2',
+                clientId: 'c2',
+                exerciseId: 'ex-1',
+                setNumber: 2,
+                reps: 7,
+                weightKg: 65,
+              ),
+            ]),
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          await expectLater(
+            controller.deleteSet('c1'),
+            throwsA(
+              isA<ApiException>().having(
+                (e) => e.statusCode,
+                'statusCode',
+                404,
+              ),
+            ),
+          );
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.isSavingSet, isFalse);
+          expect(after.exercises[0].logged.map((s) => s.id), [
+            'srv-1',
+            'srv-2',
+          ]);
+          expect(after.currentSet, 3);
+        },
+      );
+
+      test(
+        'updateSet replaces the set in every entry of a repeated exercise and updates steppers for current entry',
+        () async {
+          const repeatedEx = RoutineExercise(
+            id: 're-repeat',
+            exerciseId: 'ex-1',
+            name: 'Bench Press',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 2,
+            targetSets: 3,
+            targetRepsMin: 8,
+            targetRepsMax: 12,
+            startWeightKg: 40.0,
+          );
+          const repeatedRoutine = Routine(
+            id: 'rot-1',
+            name: 'Double Bench',
+            exercises: [testExercise, repeatedEx],
+          );
+
+          when(
+            () => mockRepo.updateSet('sess-1', 'srv-1', weightKg: 70, reps: 10),
+          ).thenAnswer(
+            (_) async => const LoggedSet(
+              id: 'srv-1',
+              clientId: 'c1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              reps: 10,
+              weightKg: 70,
+            ),
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            repeatedRoutine,
+            sessionWithSets(const [
+              LoggedSet(
+                id: 'srv-1',
+                clientId: 'c1',
+                exerciseId: 'ex-1',
+                setNumber: 1,
+                reps: 8,
+                weightKg: 60,
+              ),
+            ]),
+          );
+
+          controller.jumpTo(1);
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.currentIndex,
+            1,
+          );
+          expect(await controller.updateSet('c1', 70, 10), isTrue);
+
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.exercises[0].logged.single.weightKg, 70);
+          expect(after.exercises[0].logged.single.reps, 10);
+          expect(after.exercises[1].logged.single.weightKg, 70);
+          expect(after.exercises[1].logged.single.reps, 10);
+          expect(after.weightKg, 70);
+          expect(after.reps, 10);
+        },
+      );
+
+      test(
         'steppers follow edited last set only when current exercise and both match old values',
         () async {
           when(
