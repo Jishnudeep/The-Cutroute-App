@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Annotated
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from backend.schemas.common import MuscleGroup, Notes, Reps, Rpe, SetWeightKg
 from backend.services.workout_stats import HistoryPoint
 
@@ -19,6 +19,8 @@ class SetIn(BaseModel):
     client_id: str
     exercise_id: str
     set_number: int
+    drop_index: int = Field(default=0, ge=0, le=20)
+    superset_group: int | None = Field(default=None, ge=1, le=100)
     reps: Reps
     weight_kg: SetWeightKg
     rest_seconds: Annotated[int, Field(ge=0, le=3600)] | None = None
@@ -43,6 +45,8 @@ class SetOut(BaseModel):
     exercise_id: str
     exercise_name: str
     set_number: int
+    drop_index: int = 0
+    superset_group: int | None = None
     reps: int | None = None
     weight_kg: float | None = None
     rest_seconds: int | None = None
@@ -51,6 +55,11 @@ class SetOut(BaseModel):
     logged_at: datetime | str | None = None
     created_at: datetime | str | None = None
     updated_at: datetime | str | None = None
+
+    @field_validator("drop_index", mode="before")
+    @classmethod
+    def _default_drop_index(cls, value: int | None) -> int:
+        return 0 if value is None else value
 
 
 WorkoutSetCreate = SetIn
@@ -92,8 +101,14 @@ class FinishOut(BaseModel):
 
 class PreviousSetOut(BaseModel):
     set_number: int
+    drop_index: int = 0
     reps: int
     weight_kg: float
+
+    @field_validator("drop_index", mode="before")
+    @classmethod
+    def _default_drop_index(cls, value: int | None) -> int:
+        return 0 if value is None else value
 
 
 class PreviousOut(BaseModel):

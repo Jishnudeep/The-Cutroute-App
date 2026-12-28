@@ -1364,5 +1364,333 @@ void main() {
         },
       );
     });
+
+    group('superset timer rollback edge cases', () {
+      const pairRoutine = Routine(
+        id: 'rot-pair',
+        name: 'Pair',
+        exercises: [
+          RoutineExercise(
+            id: 're-1',
+            exerciseId: 'ex-1',
+            name: 'Bench',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 1,
+            targetSets: 3,
+            targetRepsMin: 8,
+            startWeightKg: 80,
+            supersetGroup: 1,
+          ),
+          RoutineExercise(
+            id: 're-2',
+            exerciseId: 'ex-2',
+            name: 'Row',
+            muscleGroup: MuscleGroup.back,
+            sortOrder: 2,
+            targetSets: 3,
+            targetRepsMin: 8,
+            startWeightKg: 70,
+            supersetGroup: 1,
+          ),
+        ],
+      );
+
+      test(
+        'failing at end of round with no prior rest stops the rest it started',
+        () async {
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+            final s = inv.positionalArguments[1] as LoggedSet;
+            if (s.exerciseId == 'ex-2') throw Exception('boom');
+            return s;
+          });
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          await controller.logSet(); // A1 -> B1, no rest
+          expect(container.read(restTimerProvider).isActive, isFalse);
+
+          await controller.logSet(); // B1 fails (would have started rest)
+          expect(container.read(restTimerProvider).isActive, isFalse);
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.currentIndex,
+            1,
+          );
+        },
+      );
+
+      test(
+        'user skipping rest during a failing log keeps rest stopped',
+        () async {
+          final hold = Completer<LoggedSet>();
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => hold.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          container.read(restTimerProvider).start(40);
+
+          final pending = controller.logSet(); // A1 -> stops rest
+          controller.skipRest(); // user explicitly skipped
+          hold.completeError(Exception('boom'));
+          await pending;
+
+          expect(container.read(restTimerProvider).isActive, isFalse);
+        },
+      );
+
+      test(
+        'failing mid-round after prior rest would have ended leaves rest stopped',
+        () async {
+          final hold = Completer<LoggedSet>();
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => hold.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          container.read(restTimerProvider).start(2);
+
+          final pending = controller.logSet(); // A1 -> stops rest
+          await Future<void>.delayed(const Duration(milliseconds: 2200));
+          hold.completeError(Exception('boom'));
+          await pending;
+
+          expect(container.read(restTimerProvider).isActive, isFalse);
+        },
+      );
+
+      test(
+        'failing mid-round subtracts elapsed time from restored rest timer',
+        () async {
+          final hold = Completer<LoggedSet>();
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => hold.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          container.read(restTimerProvider).start(10);
+
+          final pending = controller.logSet(); // A1 -> stops rest
+          await Future<void>.delayed(const Duration(milliseconds: 2200));
+          hold.completeError(Exception('boom'));
+          await pending;
+
+          final timer = container.read(restTimerProvider);
+          expect(timer.isActive, isTrue);
+          expect(timer.remainingSeconds, lessThanOrEqualTo(8));
+          expect(timer.remainingSeconds, greaterThanOrEqualTo(6));
+          controller.skipRest();
+        },
+      );
+    });
+
+    group('dropset counting in controller', () {
+      WorkoutSession sessionWithSets(List<LoggedSet> sets) => WorkoutSession(
+        id: 'sess-1',
+        routineId: 'rot-1',
+        startTime: DateTime(2026, 10, 23, 10, 0),
+        status: 'in_progress',
+        localDate: '2026-10-23',
+        sets: sets,
+      );
+
+      setUp(() {
+        when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+      });
+
+      test(
+        'deleteSet normal path uses main set count for currentSet when exercise has drops',
+        () async {
+          const main1 = LoggedSet(
+            id: 'srv-1',
+            clientId: 'c1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 80,
+          );
+          const drop1 = LoggedSet(
+            id: 'srv-d1',
+            clientId: 'cd1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 1,
+            reps: 6,
+            weightKg: 60,
+          );
+          const main2 = LoggedSet(
+            id: 'srv-2',
+            clientId: 'c2',
+            exerciseId: 'ex-1',
+            setNumber: 2,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 80,
+          );
+          when(
+            () => mockRepo.deleteSet('sess-1', 'srv-2'),
+          ).thenAnswer((_) async => const [main1, drop1]);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [main1, drop1, main2]),
+          );
+
+          expect(await controller.deleteSet('c2'), isTrue);
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.currentSet, 2);
+        },
+      );
+
+      test(
+        'deleteSet 404 path uses main set count for currentSet when exercise has drops',
+        () async {
+          const main1 = LoggedSet(
+            id: 'srv-1',
+            clientId: 'c1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 80,
+          );
+          const drop1 = LoggedSet(
+            id: 'srv-d1',
+            clientId: 'cd1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 1,
+            reps: 6,
+            weightKg: 60,
+          );
+          const main2 = LoggedSet(
+            id: 'srv-2',
+            clientId: 'c2',
+            exerciseId: 'ex-1',
+            setNumber: 2,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 80,
+          );
+          when(
+            () => mockRepo.deleteSet('sess-1', 'srv-2'),
+          ).thenThrow(const ApiException(404, 'Not found'));
+          when(
+            () => mockRepo.active(),
+          ).thenAnswer((_) async => sessionWithSets(const [main1, drop1]));
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [main1, drop1, main2]),
+          );
+
+          expect(await controller.deleteSet('c2'), isTrue);
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.currentSet, 2);
+        },
+      );
+
+      test(
+        'updateSet moves steppers when editing last main set of exercise whose last set has a drop',
+        () async {
+          const main1 = LoggedSet(
+            id: 'srv-1',
+            clientId: 'c1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 0,
+            reps: 8,
+            weightKg: 80,
+          );
+          const drop1 = LoggedSet(
+            id: 'srv-d1',
+            clientId: 'cd1',
+            exerciseId: 'ex-1',
+            setNumber: 1,
+            dropIndex: 1,
+            reps: 6,
+            weightKg: 60,
+          );
+          when(
+            () => mockRepo.updateSet('sess-1', 'srv-1', weightKg: 85, reps: 9),
+          ).thenAnswer(
+            (_) async => const LoggedSet(
+              id: 'srv-1',
+              clientId: 'c1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              dropIndex: 0,
+              reps: 9,
+              weightKg: 85,
+            ),
+          );
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.resume(
+            testRoutine,
+            sessionWithSets(const [main1, drop1]),
+          );
+          final before = container.read(activeWorkoutControllerProvider).value!;
+          expect(before.weightKg, 80);
+          expect(before.reps, 8);
+
+          expect(await controller.updateSet('c1', 85, 9), isTrue);
+          final after = container.read(activeWorkoutControllerProvider).value!;
+          expect(after.weightKg, 85);
+          expect(after.reps, 9);
+        },
+      );
+    });
   });
 }

@@ -1,25 +1,36 @@
 import '../../core/models/muscle_group.dart';
 import '../../core/utils/date_formatting.dart';
+import 'dropset_logic.dart';
 
-class LoggedSet {
+class LoggedSet implements SetEntry {
   final String? id;
   final String clientId;
   final String exerciseId;
+  @override
   final int setNumber;
+  @override
+  final int dropIndex;
+  final int? supersetGroup;
+  @override
   final int reps;
+  @override
   final double weightKg;
   final int? restSeconds;
   final bool completed;
+  final DateTime? loggedAt;
 
   const LoggedSet({
     this.id,
     required this.clientId,
     required this.exerciseId,
     required this.setNumber,
+    this.dropIndex = 0,
+    this.supersetGroup,
     required this.reps,
     required this.weightKg,
     this.restSeconds,
     this.completed = true,
+    this.loggedAt,
   });
 
   factory LoggedSet.fromJson(Map<String, dynamic> json) {
@@ -28,10 +39,15 @@ class LoggedSet {
       clientId: json['client_id'] as String? ?? json['id'] as String? ?? '',
       exerciseId: json['exercise_id'] as String,
       setNumber: json['set_number'] as int,
+      dropIndex: (json['drop_index'] as num?)?.toInt() ?? 0,
+      supersetGroup: (json['superset_group'] as num?)?.toInt(),
       reps: (json['reps'] as num?)?.toInt() ?? 0,
       weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0.0,
       restSeconds: json['rest_seconds'] as int?,
       completed: json['completed'] as bool? ?? true,
+      loggedAt: json['logged_at'] != null
+          ? DateTime.parse(json['logged_at'] as String)
+          : null,
     );
   }
 
@@ -40,6 +56,8 @@ class LoggedSet {
       'client_id': clientId,
       'exercise_id': exerciseId,
       'set_number': setNumber,
+      'drop_index': dropIndex,
+      'superset_group': ?supersetGroup,
       'reps': reps,
       'weight_kg': weightKg,
       'rest_seconds': ?restSeconds,
@@ -104,12 +122,18 @@ class WorkoutSession {
   }
 }
 
-class WorkoutDetailSet {
+class WorkoutDetailSet implements SetEntry {
   final String id;
   final String exerciseId;
   final String exerciseName;
+  @override
   final int setNumber;
+  @override
+  final int dropIndex;
+  final int? supersetGroup;
+  @override
   final int reps;
+  @override
   final double weightKg;
   final int? restSeconds;
   final bool completed;
@@ -120,6 +144,8 @@ class WorkoutDetailSet {
     required this.exerciseId,
     required this.exerciseName,
     required this.setNumber,
+    this.dropIndex = 0,
+    this.supersetGroup,
     required this.reps,
     required this.weightKg,
     this.restSeconds,
@@ -133,6 +159,8 @@ class WorkoutDetailSet {
       exerciseId: json['exercise_id'] as String,
       exerciseName: json['exercise_name'] as String? ?? 'Exercise',
       setNumber: (json['set_number'] as num?)?.toInt() ?? 0,
+      dropIndex: (json['drop_index'] as num?)?.toInt() ?? 0,
+      supersetGroup: (json['superset_group'] as num?)?.toInt(),
       reps: (json['reps'] as num?)?.toInt() ?? 0,
       weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0.0,
       restSeconds: (json['rest_seconds'] as num?)?.toInt(),
@@ -200,13 +228,19 @@ class WorkoutDetail {
   }
 }
 
-class PreviousSetItem {
+class PreviousSetItem implements SetEntry {
+  @override
   final int setNumber;
+  @override
+  final int dropIndex;
+  @override
   final int reps;
+  @override
   final double weightKg;
 
   const PreviousSetItem({
     required this.setNumber,
+    this.dropIndex = 0,
     required this.reps,
     required this.weightKg,
   });
@@ -214,13 +248,19 @@ class PreviousSetItem {
   factory PreviousSetItem.fromJson(Map<String, dynamic> json) {
     return PreviousSetItem(
       setNumber: json['set_number'] as int,
+      dropIndex: (json['drop_index'] as num?)?.toInt() ?? 0,
       reps: (json['reps'] as num).toInt(),
       weightKg: (json['weight_kg'] as num).toDouble(),
     );
   }
 
   Map<String, dynamic> toJson() {
-    return {'set_number': setNumber, 'reps': reps, 'weight_kg': weightKg};
+    return {
+      'set_number': setNumber,
+      'drop_index': dropIndex,
+      'reps': reps,
+      'weight_kg': weightKg,
+    };
   }
 }
 

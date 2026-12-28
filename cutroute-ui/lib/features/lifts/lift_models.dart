@@ -1,12 +1,19 @@
 import '../../core/utils/date_formatting.dart';
+import '../workouts/dropset_logic.dart';
 
-class LiftSet {
+class LiftSet implements SetEntry {
+  @override
   final int setNumber;
+  @override
+  final int dropIndex;
+  @override
   final int reps;
+  @override
   final double weightKg;
 
   const LiftSet({
     required this.setNumber,
+    this.dropIndex = 0,
     required this.reps,
     required this.weightKg,
   });
@@ -14,6 +21,7 @@ class LiftSet {
   factory LiftSet.fromJson(Map<String, dynamic> json) {
     return LiftSet(
       setNumber: (json['set_number'] as num?)?.toInt() ?? 0,
+      dropIndex: (json['drop_index'] as num?)?.toInt() ?? 0,
       reps: (json['reps'] as num?)?.toInt() ?? 0,
       weightKg: (json['weight_kg'] as num?)?.toDouble() ?? 0.0,
     );

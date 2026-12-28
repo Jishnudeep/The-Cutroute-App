@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,6 +16,7 @@ import '../features/routines/routine_models.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_repository.dart';
 import '../features/routines/routine_validation.dart';
+import '../features/routines/superset_logic.dart';
 
 class RoutineEditorScreen extends ConsumerStatefulWidget {
   final String? routineId;
@@ -110,16 +112,32 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 
   Future<void> _showExercisePicker() async {
+    final existingIds = ref
+        .read(routineEditorControllerProvider)
+        .exercises
+        .map((e) => e.exerciseId)
+        .toSet();
     final selectedExercise = await showOrangeModalBottomSheet<Exercise>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => const _ExercisePickerSheet(),
+      builder: (context) =>
+          _ExercisePickerSheet(disabledExerciseIds: existingIds),
     );
 
-    if (mounted && selectedExercise != null) {
-      ref
-          .read(routineEditorControllerProvider.notifier)
-          .addExercise(selectedExercise);
+    if (!mounted || selectedExercise == null) return;
+    final status = ref
+        .read(routineEditorControllerProvider.notifier)
+        .addExercise(selectedExercise);
+    if (status == AddExerciseStatus.duplicate) {
+      final messenger = ScaffoldMessenger.of(context);
+      _changeSnackBarController = null;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('${selectedExercise.name} is already in this routine'),
+          duration: const Duration(seconds: 6),
+        ),
+      );
     }
   }
 
@@ -200,23 +218,66 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 
   /// Removes at once, then offers Undo, which puts the exercise back in the
-  /// same position with the same targets.
+  /// same position with the same targets and neighbouring superset links.
   void _removeExercise(int index) {
     final notifier = ref.read(routineEditorControllerProvider.notifier);
-    final removed = notifier.removeAt(index);
+    final removed = notifier.removeCardAt(index);
     if (removed == null) return;
     final messenger = ScaffoldMessenger.of(context);
     _changeSnackBarController = null;
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(
+    final controller = messenger.showSnackBar(
       SnackBar(
-        content: Text('Removed ${removed.name ?? 'exercise'}'),
+        content: Text('Removed ${removed.exercise.name ?? 'exercise'}'),
         duration: const Duration(seconds: 6),
+        persist: false,
         action: SnackBarAction(
           label: 'Undo',
-          onPressed: () => notifier.insertAt(index, removed),
+          onPressed: () {
+            if (!mounted) return;
+            final status = notifier.undoRemove(removed);
+            if (status == UndoRemoveStatus.duplicate) {
+              _changeSnackBarController = null;
+              messenger.hideCurrentSnackBar();
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '${removed.exercise.name ?? 'That exercise'} is already in this routine',
+                  ),
+                  duration: const Duration(seconds: 6),
+                ),
+              );
+            }
+          },
         ),
       ),
+    );
+    _changeSnackBarController = controller;
+    controller.closed.then((_) {
+      if (identical(_changeSnackBarController, controller)) {
+        _changeSnackBarController = null;
+      }
+    });
+  }
+
+  void _toggleSupersetLink({
+    required int cardId,
+    required String upperName,
+    required String lowerName,
+    required bool currentlyLinked,
+  }) {
+    final notifier = ref.read(routineEditorControllerProvider.notifier);
+    final changed = currentlyLinked
+        ? notifier.unlinkFromNext(cardId)
+        : notifier.linkWithNext(cardId);
+    if (!changed || !mounted) return;
+    final message = currentlyLinked
+        ? '$upperName and $lowerName are no longer linked'
+        : '$upperName and $lowerName are now a superset';
+    SemanticsService.sendAnnouncement(
+      View.of(context),
+      message,
+      Directionality.of(context),
     );
   }
 
@@ -393,29 +454,70 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
                   ),
                 )
               else
-                ReorderableListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: draft.exercises.length,
-                  // ignore: deprecated_member_use
-                  onReorder: (oldIndex, newIndex) {
-                    if (oldIndex < newIndex) newIndex -= 1;
-                    ref
-                        .read(routineEditorControllerProvider.notifier)
-                        .reorder(oldIndex, newIndex);
-                  },
-                  itemBuilder: (context, index) {
-                    final item = draft.exercises[index];
-                    final cardId = item.cardId!;
-                    return _RoutineExerciseItemCard(
-                      key: ValueKey(cardId),
-                      index: index,
-                      exercise: item,
-                      onChange: () => _showChangeExercisePicker(cardId),
-                      onDelete: () => _removeExercise(index),
-                      onFieldChanged: (field, text) => ref
-                          .read(routineEditorControllerProvider.notifier)
-                          .setTargetText(index, field, text),
+                Builder(
+                  builder: (context) {
+                    final groups = [
+                      for (final e in draft.exercises) e.supersetGroup,
+                    ];
+                    final labels = supersetLabels(groups);
+                    return ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: draft.exercises.length,
+                      proxyDecorator: (child, index, animation) {
+                        return _DragProxyScope(
+                          child: Material(
+                            color: Colors.transparent,
+                            child: child,
+                          ),
+                        );
+                      },
+                      // ignore: deprecated_member_use
+                      onReorder: (oldIndex, newIndex) {
+                        if (oldIndex < newIndex) newIndex -= 1;
+                        ref
+                            .read(routineEditorControllerProvider.notifier)
+                            .reorder(oldIndex, newIndex);
+                      },
+                      itemBuilder: (context, index) {
+                        final item = draft.exercises[index];
+                        final cardId = item.cardId!;
+                        final label = labels[index];
+                        final group = item.supersetGroup;
+                        final linkedToPrev =
+                            group != null &&
+                            index > 0 &&
+                            draft.exercises[index - 1].supersetGroup == group;
+                        final nextItem = index < draft.exercises.length - 1
+                            ? draft.exercises[index + 1]
+                            : null;
+                        final linkedToNext =
+                            group != null &&
+                            nextItem != null &&
+                            nextItem.supersetGroup == group;
+                        return _RoutineExerciseItemCard(
+                          key: ValueKey(cardId),
+                          index: index,
+                          exercise: item,
+                          supersetLabel: label,
+                          linkedToPrev: linkedToPrev,
+                          linkedToNext: linkedToNext,
+                          nextExerciseName: nextItem?.name,
+                          onToggleLinkWithNext: nextItem == null
+                              ? null
+                              : () => _toggleSupersetLink(
+                                  cardId: cardId,
+                                  upperName: item.name ?? 'Exercise',
+                                  lowerName: nextItem.name ?? 'Exercise',
+                                  currentlyLinked: linkedToNext,
+                                ),
+                          onChange: () => _showChangeExercisePicker(cardId),
+                          onDelete: () => _removeExercise(index),
+                          onFieldChanged: (field, text) => ref
+                              .read(routineEditorControllerProvider.notifier)
+                              .setTargetText(index, field, text),
+                        );
+                      },
                     );
                   },
                 ),
@@ -441,9 +543,24 @@ class _RoutineEditorScreenState extends ConsumerState<RoutineEditorScreen> {
   }
 }
 
+class _DragProxyScope extends InheritedWidget {
+  const _DragProxyScope({required super.child});
+
+  static bool isDragging(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_DragProxyScope>() != null;
+
+  @override
+  bool updateShouldNotify(covariant InheritedWidget oldWidget) => false;
+}
+
 class _RoutineExerciseItemCard extends StatelessWidget {
   final int index;
   final RoutineExerciseDraft exercise;
+  final String? supersetLabel;
+  final bool linkedToPrev;
+  final bool linkedToNext;
+  final String? nextExerciseName;
+  final VoidCallback? onToggleLinkWithNext;
   final VoidCallback onChange;
   final VoidCallback onDelete;
   final void Function(RoutineNumberField field, String text) onFieldChanged;
@@ -452,6 +569,11 @@ class _RoutineExerciseItemCard extends StatelessWidget {
     super.key,
     required this.index,
     required this.exercise,
+    this.supersetLabel,
+    this.linkedToPrev = false,
+    this.linkedToNext = false,
+    this.nextExerciseName,
+    this.onToggleLinkWithNext,
     required this.onChange,
     required this.onDelete,
     required this.onFieldChanged,
@@ -472,185 +594,292 @@ class _RoutineExerciseItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return KineticCard(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final isDragging = _DragProxyScope.isDragging(context);
+    final isLinked = supersetLabel != null;
+    final showBar = isLinked && !isDragging;
+    final displayName = exercise.name ?? 'Exercise';
+    final cardId = exercise.cardId;
+    final cardRadius = showBar
+        ? BorderRadius.only(
+            topLeft: Radius.circular(linkedToPrev ? 0 : 16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(linkedToNext ? 0 : 16),
+            bottomRight: const Radius.circular(16),
+          )
+        : BorderRadius.circular(16);
+
+    final card = ClipRRect(
+      borderRadius: cardRadius,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Text(
-                '${index + 1}.',
-                style: OrangeTypography.cardTitle.copyWith(
-                  color: OrangeColors.accent,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Builder(
-                  builder: (context) {
-                    final displayName = exercise.name ?? 'Exercise';
-                    final muscleLabel = exercise.muscleGroup?.label;
-                    return Semantics(
-                      button: true,
-                      label: 'Change $displayName',
-                      child: Tooltip(
-                        message: 'Change $displayName',
-                        excludeFromSemantics: true,
-                        child: InkWell(
-                          onTap: onChange,
-                          borderRadius: BorderRadius.circular(8),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 4,
-                                horizontal: 2,
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ExcludeSemantics(
-                                    child: Text(
-                                      displayName,
-                                      style: OrangeTypography.cardTitle,
-                                    ),
+          KineticCard(
+            margin: EdgeInsets.zero,
+            padding: showBar
+                ? const EdgeInsets.fromLTRB(20, 16, 16, 16)
+                : const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: OrangeColors.card,
+              borderRadius: cardRadius,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      isLinked ? supersetLabel! : '${index + 1}.',
+                      style: OrangeTypography.cardTitle.copyWith(
+                        color: OrangeColors.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final muscleLabel = exercise.muscleGroup?.label;
+                          final changeLabel = isLinked
+                              ? 'Superset $supersetLabel, change $displayName'
+                              : 'Change $displayName';
+                          final subtitle = isLinked
+                              ? (muscleLabel != null
+                                    ? 'Superset · $muscleLabel'
+                                    : 'Superset')
+                              : muscleLabel;
+                          return Semantics(
+                            button: true,
+                            label: changeLabel,
+                            child: Tooltip(
+                              message: changeLabel,
+                              excludeFromSemantics: true,
+                              child: InkWell(
+                                onTap: onChange,
+                                borderRadius: BorderRadius.circular(8),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
                                   ),
-                                  const SizedBox(height: 2),
-                                  Row(
-                                    children: [
-                                      if (muscleLabel != null) ...[
-                                        Flexible(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 4,
+                                      horizontal: 2,
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        ExcludeSemantics(
                                           child: Text(
-                                            muscleLabel,
-                                            style: OrangeTypography.chartAxis,
+                                            displayName,
+                                            style: OrangeTypography.cardTitle,
                                           ),
                                         ),
-                                        const SizedBox(width: 6),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          children: [
+                                            if (subtitle != null) ...[
+                                              Flexible(
+                                                child: Text(
+                                                  subtitle,
+                                                  style: OrangeTypography
+                                                      .chartAxis,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                            ],
+                                            const Icon(
+                                              Icons.swap_horiz,
+                                              size: 16,
+                                              color: OrangeColors.accent,
+                                            ),
+                                          ],
+                                        ),
                                       ],
-                                      const Icon(
-                                        Icons.swap_horiz,
-                                        size: 16,
-                                        color: OrangeColors.accent,
-                                      ),
-                                    ],
+                                    ),
                                   ),
-                                ],
+                                ),
                               ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: OrangeColors.error,
+                        size: 20,
+                      ),
+                      tooltip: 'Remove exercise',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: onDelete,
+                    ),
+                    ReorderableDragStartListener(
+                      index: index,
+                      child: const Tooltip(
+                        message: 'Reorder',
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Center(
+                            child: Icon(
+                              Icons.drag_handle,
+                              color: OrangeColors.textSecondary,
                             ),
                           ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
-              ),
-              IconButton(
-                icon: const Icon(
-                  Icons.delete_outline,
-                  color: OrangeColors.error,
-                  size: 20,
-                ),
-                tooltip: 'Remove exercise',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: onDelete,
-              ),
-              ReorderableDragStartListener(
-                index: index,
-                child: const Tooltip(
-                  message: 'Reorder',
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Center(
-                      child: Icon(
-                        Icons.drag_handle,
-                        color: OrangeColors.textSecondary,
+                const SizedBox(height: 16),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _NumberField(
+                        label: 'Sets',
+                        accessibleName: 'Sets for $displayName',
+                        initialValue: _textFor(
+                          RoutineNumberField.sets,
+                          exercise.targetSets.toString(),
+                        ),
+                        errorText: _errorFor(RoutineNumberField.sets),
+                        digitsOnly: true,
+                        onChanged: (val) =>
+                            onFieldChanged(RoutineNumberField.sets, val),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _NumberField(
+                        label: 'Min reps',
+                        accessibleName: 'Minimum reps for $displayName',
+                        initialValue: _textFor(
+                          RoutineNumberField.repsMin,
+                          (exercise.targetRepsMin ?? 8).toString(),
+                        ),
+                        errorText: _errorFor(RoutineNumberField.repsMin),
+                        digitsOnly: true,
+                        onChanged: (val) =>
+                            onFieldChanged(RoutineNumberField.repsMin, val),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _NumberField(
+                        label: 'Max reps',
+                        accessibleName: 'Maximum reps for $displayName',
+                        initialValue: _textFor(
+                          RoutineNumberField.repsMax,
+                          (exercise.targetRepsMax ?? 12).toString(),
+                        ),
+                        errorText: _errorFor(RoutineNumberField.repsMax),
+                        digitsOnly: true,
+                        onChanged: (val) =>
+                            onFieldChanged(RoutineNumberField.repsMax, val),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _NumberField(
+                        label: 'Start (kg)',
+                        accessibleName:
+                            'Starting weight in kilograms for $displayName',
+                        initialValue: _textFor(
+                          RoutineNumberField.startWeight,
+                          _weightText(),
+                        ),
+                        errorText: _errorFor(RoutineNumberField.startWeight),
+                        digitsOnly: false,
+                        onChanged: (val) =>
+                            onFieldChanged(RoutineNumberField.startWeight, val),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _NumberField(
-                  label: 'Sets',
-                  accessibleName: 'Sets for ${exercise.name ?? 'exercise'}',
-                  initialValue: _textFor(
-                    RoutineNumberField.sets,
-                    exercise.targetSets.toString(),
-                  ),
-                  errorText: _errorFor(RoutineNumberField.sets),
-                  digitsOnly: true,
-                  onChanged: (val) =>
-                      onFieldChanged(RoutineNumberField.sets, val),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _NumberField(
-                  label: 'Min reps',
-                  accessibleName:
-                      'Minimum reps for ${exercise.name ?? 'exercise'}',
-                  initialValue: _textFor(
-                    RoutineNumberField.repsMin,
-                    (exercise.targetRepsMin ?? 8).toString(),
-                  ),
-                  errorText: _errorFor(RoutineNumberField.repsMin),
-                  digitsOnly: true,
-                  onChanged: (val) =>
-                      onFieldChanged(RoutineNumberField.repsMin, val),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _NumberField(
-                  label: 'Max reps',
-                  accessibleName:
-                      'Maximum reps for ${exercise.name ?? 'exercise'}',
-                  initialValue: _textFor(
-                    RoutineNumberField.repsMax,
-                    (exercise.targetRepsMax ?? 12).toString(),
-                  ),
-                  errorText: _errorFor(RoutineNumberField.repsMax),
-                  digitsOnly: true,
-                  onChanged: (val) =>
-                      onFieldChanged(RoutineNumberField.repsMax, val),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _NumberField(
-                  label: 'Start (kg)',
-                  accessibleName:
-                      'Starting weight in kilograms for ${exercise.name ?? 'exercise'}',
-                  initialValue: _textFor(
-                    RoutineNumberField.startWeight,
-                    _weightText(),
-                  ),
-                  errorText: _errorFor(RoutineNumberField.startWeight),
-                  digitsOnly: false,
-                  onChanged: (val) =>
-                      onFieldChanged(RoutineNumberField.startWeight, val),
-                ),
-              ),
-            ],
-          ),
+          if (showBar)
+            Positioned(
+              key: ValueKey('superset-bar-$cardId'),
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 4,
+              child: const ColoredBox(color: OrangeColors.accent),
+            ),
         ],
       ),
+    );
+
+    if (onToggleLinkWithNext == null) {
+      return card;
+    }
+
+    final nextName = nextExerciseName ?? 'Exercise';
+    final gapLabel = linkedToNext
+        ? 'Unlink $displayName and $nextName'
+        : 'Link $displayName and $nextName as a superset';
+    final gapColor = linkedToNext
+        ? OrangeColors.accent
+        : OrangeColors.textSecondary;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        if (isDragging)
+          const SizedBox(height: 12)
+        else
+          Stack(
+            children: [
+              if (linkedToNext)
+                Positioned(
+                  key: ValueKey('superset-gap-bar-$cardId'),
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 4,
+                  child: const ColoredBox(color: OrangeColors.accent),
+                ),
+              Center(
+                child: Semantics(
+                  button: true,
+                  label: gapLabel,
+                  excludeSemantics: true,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: gapColor,
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                    ),
+                    onPressed: onToggleLinkWithNext,
+                    icon: Icon(
+                      linkedToNext ? Icons.link_off : Icons.link,
+                      size: 18,
+                    ),
+                    label: Text(linkedToNext ? 'Unlink' : 'Link as superset'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }

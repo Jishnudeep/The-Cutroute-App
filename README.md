@@ -82,7 +82,7 @@ Dark theme only. Weights are in kg.
 
 - `cutroute-ui/`: Flutter app.
 - `backend/`: FastAPI backend.
-  - `backend/migrations/`: Numbered SQL migrations (`001` to `007`).
+  - `backend/migrations/`: Numbered SQL migrations (`001` to `008`).
   - `backend/tests/`: Pytest suite.
 - `index.py`, `vercel.json`, `requirements.txt`, `.vercelignore`: Root Vercel deployment files.
 

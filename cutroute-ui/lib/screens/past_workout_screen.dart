@@ -53,6 +53,7 @@ class _PastWorkoutScreenState extends ConsumerState<PastWorkoutScreen> {
       exerciseName: set.exerciseName,
       initialWeightKg: set.weightKg,
       initialReps: set.reps,
+      dropNumber: set.dropIndex > 0 ? set.dropIndex : null,
       onSave: (weightKg, reps) => updateFinishedWorkoutSet(
         container: container,
         workoutId: widget.workoutId,
@@ -390,9 +391,13 @@ class _ExerciseRow extends StatelessWidget {
         ? pluralize(group.totalReps, 'rep')
         : '${formatVolume(group.totalVolumeKg)} kg';
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final superset = group.supersetLabel == null
+        ? null
+        : 'Superset ${group.supersetLabel}';
     final semanticParts = <String>[
       group.exerciseName,
-      group.setsLabel,
+      ?superset,
+      group.spokenSetsLabel,
       valueText,
       if (group.isRecord) 'Best',
     ];
@@ -432,6 +437,15 @@ class _ExerciseRow extends StatelessWidget {
                         style: OrangeTypography.rowTitle,
                       ),
                       const SizedBox(height: 2),
+                      if (superset != null) ...[
+                        Text(
+                          superset,
+                          style: OrangeTypography.rowSubtitle.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
                       Text(
                         group.setsLabel,
                         style: OrangeTypography.rowSubtitle,
@@ -518,13 +532,19 @@ class _EditableSetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final display = formatSetDisplay(set.weightKg, set.reps);
     final spoken = formatSetSpoken(set.weightKg, set.reps);
+    // A drop sits under its set, a step in.
+    final isDrop = set.dropIndex > 0;
+    final name = isDrop ? 'Drop ${set.dropIndex}' : 'Set ${set.setNumber}';
+    final spokenName = isDrop
+        ? 'Set ${set.setNumber}, drop ${set.dropIndex}'
+        : name;
 
     return Semantics(
       key: Key('past-set-row-${set.id}'),
       container: true,
       button: true,
       excludeSemantics: true,
-      label: 'Set ${set.setNumber}, $spoken',
+      label: '$spokenName, $spoken',
       onTapHint: 'edit this set',
       onTap: onTap,
       child: Material(
@@ -535,7 +555,7 @@ class _EditableSetRow extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: EdgeInsets.fromLTRB(isDrop ? 26 : 10, 8, 10, 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -546,7 +566,7 @@ class _EditableSetRow extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          'Set ${set.setNumber}',
+                          name,
                           style: OrangeTypography.rowSubtitle.copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),

@@ -20,6 +20,7 @@ from backend.schemas.workouts import (
     WorkoutStatsOut,
 )
 from backend.services.dates import get_user_timezone, local_date, month_bounds, today_in, window_start_date
+from backend.services.dropsets import drop_index_of, is_main_set, main_sets_only
 from backend.services.idempotency import idempotent_insert
 from backend.services.query import fetch_all_rows
 from backend.services.recovery_service import (
@@ -87,6 +88,7 @@ async def start_workout(
             .eq("user_id", user_id)
             .eq("session_id", session["id"])
             .order("set_number")
+            .order("drop_index")
             .execute()
         )
         session["sets"] = sets_res.data or []
@@ -122,6 +124,7 @@ async def get_active_workout(
         .eq("user_id", user_id)
         .eq("session_id", session["id"])
         .order("set_number")
+        .order("drop_index")
         .execute()
     )
     session["sets"] = sets_res.data or []
@@ -141,6 +144,8 @@ def _sets_match(stored: dict[str, Any], payload: SetIn) -> bool:
     return (
         str(stored.get("exercise_id")) == str(payload.exercise_id)
         and stored.get("set_number") == payload.set_number
+        and drop_index_of(stored) == payload.drop_index
+        and stored.get("superset_group") == payload.superset_group
         and stored.get("reps") == payload.reps
         and weight_matches
         and stored.get("rest_seconds") == payload.rest_seconds
@@ -197,6 +202,31 @@ async def log_set(
         raise HTTPException(status_code=404, detail="Exercise not found in user's catalog")
     exercise = ex_res.data[0]
 
+    if payload.drop_index > 0:
+        main_res = await (
+            supabase_client.table("workout_sets_logged")
+            .select("id, client_id, drop_index")
+            .eq("user_id", user_id)
+            .eq("session_id", id)
+            .eq("exercise_id", payload.exercise_id)
+            .eq("set_number", payload.set_number)
+            .execute()
+        )
+        has_other_main = any(
+            is_main_set(r)
+            and not (
+                payload.client_id
+                and r.get("client_id") is not None
+                and str(r.get("client_id")) == str(payload.client_id)
+            )
+            for r in (main_res.data or [])
+        )
+        if not has_other_main:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Log the main set before its drop.",
+            )
+
     set_data = {
         "user_id": user_id,
         "session_id": id,
@@ -204,6 +234,8 @@ async def log_set(
         "exercise_id": payload.exercise_id,
         "exercise_name": exercise["name"],
         "set_number": payload.set_number,
+        "drop_index": payload.drop_index,
+        "superset_group": payload.superset_group,
         "reps": payload.reps,
         "weight_kg": payload.weight_kg,
         "rest_seconds": payload.rest_seconds,
@@ -238,6 +270,8 @@ async def log_set(
                 "exercise_id": payload.exercise_id,
                 "exercise_name": exercise["name"],
                 "set_number": payload.set_number,
+                "drop_index": payload.drop_index,
+                "superset_group": payload.superset_group,
                 "reps": payload.reps,
                 "weight_kg": payload.weight_kg,
                 "rest_seconds": payload.rest_seconds,
@@ -309,11 +343,12 @@ async def finish_workout(
         .eq("user_id", user_id)
         .eq("session_id", id)
         .order("set_number")
+        .order("drop_index")
         .execute()
     )
     sets = sets_res.data or []
     completed_sets = [s for s in sets if s.get("completed") is True]
-    sets_logged = len(completed_sets)
+    sets_logged = len(main_sets_only(completed_sets))
 
     exercise_ids = list({s["exercise_id"] for s in completed_sets if s.get("exercise_id")})
     muscle_groups = []

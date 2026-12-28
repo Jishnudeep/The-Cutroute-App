@@ -4,6 +4,7 @@ from supabase import AsyncClient
 
 from backend.schemas.common import Goal, ReviewType
 from backend.services.dates import local_day_end_utc
+from backend.services.dropsets import drop_index_of, group_dropsets, main_sets_only
 from backend.services.workout_stats import filter_counted_sessions_and_sets, session_volume
 
 # PostgREST caps responses at 1,000 rows per request, so history queries order newest-first within this limit.
@@ -56,17 +57,28 @@ def _build_set_summary(sets: list[dict[str, Any]]) -> tuple[list[dict[str, Any]]
     for s in sets:
         reps = s.get("reps")
         weight = s.get("weight_kg")
-        clean_weight = _clean_num(weight) if weight is not None else None
-        formatted_sets.append(
-            {
-                "reps": int(reps) if reps is not None else None,
-                "weight_kg": clean_weight,
-            }
-        )
-        if weight is not None:
-            weights.append(float(weight))
         if reps is not None and weight is not None:
             total_lifted += int(reps) * float(weight)
+
+    for main_set, drops in group_dropsets(sets):
+        reps = main_set.get("reps")
+        weight = main_set.get("weight_kg")
+        clean_weight = _clean_num(weight) if weight is not None else None
+        entry: dict[str, Any] = {
+            "reps": int(reps) if reps is not None else None,
+            "weight_kg": clean_weight,
+        }
+        if drops:
+            entry["drops"] = [
+                {
+                    "reps": int(d["reps"]) if d.get("reps") is not None else None,
+                    "weight_kg": _clean_num(d["weight_kg"]) if d.get("weight_kg") is not None else None,
+                }
+                for d in drops
+            ]
+        formatted_sets.append(entry)
+        if weight is not None:
+            weights.append(float(weight))
 
     heaviest = _clean_num(max(weights)) if weights else None
     return formatted_sets, heaviest, _clean_num(total_lifted)
@@ -105,7 +117,7 @@ async def _build_daily_workout_snapshot(
     today_ids = [str(s["id"]) for s in today_completed]
     today_sets_res = await (
         supabase_client.table("workout_sets_logged")
-        .select("session_id, exercise_id, exercise_name, set_number, reps, weight_kg, completed, logged_at, created_at")
+        .select("session_id, exercise_id, exercise_name, set_number, drop_index, superset_group, reps, weight_kg, completed, logged_at, created_at")
         .eq("user_id", user_id)
         .in_("session_id", today_ids)
         .execute()
@@ -178,7 +190,7 @@ async def _build_daily_workout_snapshot(
         day_end_utc = local_day_end_utc(target_date, tz_name)
         hist_res = await (
             supabase_client.table("workout_sets_logged")
-            .select("session_id, exercise_id, set_number, reps, weight_kg, completed, logged_at, created_at")
+            .select("session_id, exercise_id, set_number, drop_index, reps, weight_kg, completed, logged_at, created_at")
             .eq("user_id", user_id)
             .in_("exercise_id", list(today_exercise_ids))
             .eq("completed", True)
@@ -221,7 +233,7 @@ async def _build_daily_workout_snapshot(
         fb = feedback_by_session.get(sid)
         sess_sets = sorted(
             today_sets_by_session[sid],
-            key=lambda s: (str(s.get("logged_at") or s.get("created_at") or ""), int(s.get("set_number") or 0)),
+            key=lambda s: (str(s.get("logged_at") or s.get("created_at") or ""), int(s.get("set_number") or 0), drop_index_of(s)),
         )
 
         # Group by exercise in order of first appearance.
@@ -238,6 +250,15 @@ async def _build_daily_workout_snapshot(
                 exercise_names[key] = ex_name
             grouped_sets[key].append(s)
 
+        groups_by_key: dict[tuple[str, str], set[int]] = {
+            key: {
+                int(s["superset_group"])
+                for s in grouped_sets[key]
+                if s.get("superset_group") is not None
+            }
+            for key in exercise_order
+        }
+
         exercises_out: list[dict[str, Any]] = []
         sess_total_sets = 0
         sess_total_lifted = 0.0
@@ -245,10 +266,10 @@ async def _build_daily_workout_snapshot(
         for key in exercise_order:
             ex_sets = sorted(
                 grouped_sets[key],
-                key=lambda s: (int(s.get("set_number") or 0), str(s.get("logged_at") or s.get("created_at") or "")),
+                key=lambda s: (int(s.get("set_number") or 0), str(s.get("logged_at") or s.get("created_at") or ""), drop_index_of(s)),
             )
             sets_formatted, heaviest, total_lifted = _build_set_summary(ex_sets)
-            sess_total_sets += len(ex_sets)
+            sess_total_sets += len(sets_formatted)
             sess_total_lifted += float(total_lifted)
 
             last_time_out: dict[str, Any] | None = None
@@ -273,7 +294,7 @@ async def _build_daily_workout_snapshot(
                     prev_sid = str(best_prev_sess["id"])
                     prev_sets = sorted(
                         history_sets_by_ex_session[(ex_id_str, prev_sid)],
-                        key=lambda s: (int(s.get("set_number") or 0), str(s.get("logged_at") or s.get("created_at") or "")),
+                        key=lambda s: (int(s.get("set_number") or 0), str(s.get("logged_at") or s.get("created_at") or ""), drop_index_of(s)),
                     )
                     prev_formatted, prev_heaviest, prev_total = _build_set_summary(prev_sets)
                     prev_local = date_type.fromisoformat(str(best_prev_sess["local_date"]))
@@ -293,16 +314,23 @@ async def _build_daily_workout_snapshot(
                         "total_lifted_diff_kg": total_diff,
                     }
 
-            exercises_out.append(
-                {
-                    "name": exercise_names[key],
-                    "sets": sets_formatted,
-                    "sets_count": len(ex_sets),
-                    "heaviest_weight_kg": heaviest,
-                    "total_lifted_kg": total_lifted,
-                    "last_time": last_time_out,
-                }
-            )
+            ex_entry: dict[str, Any] = {
+                "name": exercise_names[key],
+                "sets": sets_formatted,
+                "sets_count": len(sets_formatted),
+                "heaviest_weight_kg": heaviest,
+                "total_lifted_kg": total_lifted,
+                "last_time": last_time_out,
+            }
+            my_groups = groups_by_key[key]
+            superset_with = [
+                exercise_names[other_key]
+                for other_key in exercise_order
+                if other_key != key and my_groups and (my_groups & groups_by_key[other_key])
+            ]
+            if superset_with:
+                ex_entry["superset_with"] = superset_with
+            exercises_out.append(ex_entry)
 
         day_exercise_keys.update(exercise_order)
         day_total_sets += sess_total_sets
@@ -488,7 +516,7 @@ async def _build_weekly_snapshot(
     if completed_ids:
         sets_res = await (
             supabase_client.table("workout_sets_logged")
-            .select("session_id, reps, weight_kg, completed")
+            .select("session_id, reps, weight_kg, completed, drop_index")
             .eq("user_id", user_id)
             .in_("session_id", completed_ids)
             .execute()
@@ -596,7 +624,7 @@ async def _build_weekly_snapshot(
         for s in day_sess:
             sid = str(s["id"])
             s_sets = sets_by_session.get(sid, [])
-            day_sets_count += len(s_sets)
+            day_sets_count += len(main_sets_only(s_sets))
             day_lifted += session_volume(s_sets)
             if sid in feedback_by_session:
                 day_efforts.append(feedback_by_session[sid])

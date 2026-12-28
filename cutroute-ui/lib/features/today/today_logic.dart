@@ -9,6 +9,7 @@ import '../recovery/recovery_logic.dart';
 import '../routines/routine_models.dart';
 import '../weight/weight_logic.dart';
 import '../weight/weight_models.dart';
+import '../workouts/dropset_logic.dart';
 import '../workouts/workout_models.dart';
 
 const int maxTodayLookbackDays = 29;
@@ -425,7 +426,7 @@ TodayWorkoutNextData? buildTodayWorkoutNext({
     }
     final title =
         match?.name ?? activeSession.routineName ?? 'Workout in progress';
-    final setsCount = activeSession.sets.length;
+    final setsCount = countMainSets(activeSession.sets);
     final subtitle = setsCount > 0
         ? '${pluralize(setsCount, 'set')} logged'
         : 'In progress';
@@ -640,7 +641,7 @@ List<TodayLoggedItem> buildTodayLoggedItems({
       final detail = workoutDetails[session.id];
       final title = (detail?.routineName ?? session.routineName)?.trim();
       final duration = detail?.durationMinutes ?? session.durationMinutes;
-      final setsCount = detail?.sets.length;
+      final setsCount = detail == null ? null : countMainSets(detail.sets);
       final effort = detail?.effort;
 
       final parts = <String>[

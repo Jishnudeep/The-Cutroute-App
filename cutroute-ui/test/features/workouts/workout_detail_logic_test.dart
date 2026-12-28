@@ -28,6 +28,93 @@ WorkoutDetail _detail({
 }
 
 void main() {
+  group('dropsets and supersets', () {
+    String nb(String text) => text.replaceAll('~', '\u00a0');
+
+    WorkoutDetailSet set(
+      String id,
+      String exerciseId,
+      int number, {
+      int drop = 0,
+      int? group,
+      double weight = 80,
+      int reps = 8,
+      DateTime? loggedAt,
+    }) => WorkoutDetailSet(
+      id: id,
+      exerciseId: exerciseId,
+      exerciseName: exerciseId,
+      setNumber: number,
+      dropIndex: drop,
+      supersetGroup: group,
+      reps: reps,
+      weightKg: weight,
+      loggedAt: loggedAt,
+    );
+
+    test('counts main sets and adds up every row', () {
+      final summary = summarizeWorkoutDetail(
+        _detail(
+          sets: [
+            set('1', 'a', 1, weight: 100),
+            set('2', 'a', 1, drop: 1, weight: 80, reps: 6),
+          ],
+        ),
+      );
+      expect(summary.setCount, 1);
+      expect(summary.totalVolumeKg, 1280);
+      expect(summary.totalReps, 14);
+      expect(summary.exercises.single.totalReps, 14);
+      expect(summary.exercises.single.setsLabel, nb('100~kg~×~8 →~80~kg~×~6'));
+      expect(
+        summary.exercises.single.spokenSetsLabel,
+        '100 kilograms times 8, drop to 80 kilograms times 6',
+      );
+    });
+
+    test('rows follow their main set, also with the same exercise twice', () {
+      DateTime at(int minute) => DateTime.utc(2026, 12, 15, 17, minute);
+      // Two entries of one exercise both have a set 1; the server sends the
+      // rows in the order they were logged.
+      final summary = summarizeWorkoutDetail(
+        _detail(
+          sets: [
+            set('m1', 'a', 1, weight: 100, loggedAt: at(1)),
+            set('m2', 'a', 1, weight: 60, loggedAt: at(3)),
+            set('d1', 'a', 1, drop: 1, weight: 40, loggedAt: at(4)),
+            set('d0', 'a', 1, drop: 1, weight: 80, loggedAt: at(2)),
+          ],
+        ),
+      );
+      final group = summary.exercises.single;
+      expect([for (final s in group.sets) s.id], ['m1', 'd0', 'm2', 'd1']);
+      expect(
+        group.setsLabel,
+        nb('100~kg~×~8 →~80~kg~×~8; 60~kg~×~8 →~40~kg~×~8'),
+      );
+    });
+
+    test('superset labels follow the order the exercises appear in', () {
+      final summary = summarizeWorkoutDetail(
+        _detail(
+          sets: [
+            set('1', 'a', 1, group: 2),
+            set('2', 'b', 1),
+            set('3', 'c', 1, group: 1),
+            set('4', 'd', 1, group: 2),
+            set('5', 'e', 1, group: 1),
+            set('6', 'f', 1, group: 3),
+          ],
+        ),
+      );
+      expect(
+        [for (final e in summary.exercises) e.supersetLabel],
+        // Group 3 has one exercise here, so it is not a superset.
+        ['A1', null, 'A2', 'B1', 'B2', null],
+      );
+    });
+  });
+
   group('summarizeWorkoutDetail', () {
     test(
       'groups exercises in logged order and computes totals and records',

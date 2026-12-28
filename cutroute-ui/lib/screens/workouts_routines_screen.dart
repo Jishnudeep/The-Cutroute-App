@@ -16,9 +16,11 @@ import '../features/routines/routine_editor_controller.dart';
 import '../features/routines/routine_list_controller.dart';
 import '../features/routines/routine_models.dart';
 import '../features/routines/routine_repository.dart';
+import '../features/routines/superset_logic.dart';
 import '../features/today/today_logic.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/calendar_strip.dart';
+import '../features/workouts/dropset_logic.dart';
 import '../features/workouts/workout_day_picker.dart';
 import '../features/workouts/workout_detail_providers.dart';
 import '../features/workouts/workout_models.dart';
@@ -631,6 +633,12 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.sizeOf(context).height * 0.9;
+    final ordered = [...widget.routine.exercises]
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final normalizedGroups = normalizeSupersetGroups([
+      for (final e in ordered) e.supersetGroup,
+    ]);
+    final labels = supersetLabels(normalizedGroups);
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
       child: SafeArea(
@@ -669,25 +677,106 @@ class _RoutinePreviewSheetState extends ConsumerState<_RoutinePreviewSheet> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      for (final e in widget.routine.exercises)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  e.name,
-                                  style: OrangeTypography.body,
+                      for (var i = 0; i < ordered.length; i++)
+                        Builder(
+                          builder: (context) {
+                            final e = ordered[i];
+                            final label = labels[i];
+                            final setsText = pluralize(e.targetSets, 'set');
+                            if (label == null) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
                                 ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        e.name,
+                                        style: OrangeTypography.body,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      setsText,
+                                      style: OrangeTypography.cardSubtitle,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+                            final group = normalizedGroups[i];
+                            final linkedToPrev =
+                                i > 0 && normalizedGroups[i - 1] == group;
+                            final linkedToNext =
+                                i < ordered.length - 1 &&
+                                normalizedGroups[i + 1] == group;
+                            return Semantics(
+                              container: true,
+                              excludeSemantics: true,
+                              label: 'superset $label, ${e.name}, $setsText',
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    key: ValueKey(
+                                      'preview-superset-bar-${e.id}',
+                                    ),
+                                    left: 0,
+                                    top: linkedToPrev ? 0 : 4,
+                                    bottom: linkedToNext ? 0 : 4,
+                                    width: 4,
+                                    child: Container(
+                                      decoration: BoxDecoration(
+                                        color: OrangeColors.accent,
+                                        borderRadius: BorderRadius.vertical(
+                                          top: linkedToPrev
+                                              ? Radius.zero
+                                              : const Radius.circular(2),
+                                          bottom: linkedToNext
+                                              ? Radius.zero
+                                              : const Radius.circular(2),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      left: 12,
+                                      top: 4,
+                                      bottom: 4,
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          label,
+                                          style: OrangeTypography.body.copyWith(
+                                            color: OrangeColors.accent,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            e.name,
+                                            style: OrangeTypography.body,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          setsText,
+                                          style: OrangeTypography.cardSubtitle,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 12),
-                              Text(
-                                pluralize(e.targetSets, 'set'),
-                                style: OrangeTypography.cardSubtitle,
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                       if (_deleteError != null) ...[
                         const SizedBox(height: 12),
@@ -772,7 +861,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
 
   Future<void> _confirmAndDiscard() async {
     if (_isDiscarding) return;
-    final setCount = widget.session.sets.length;
+    final setCount = countMainSets(widget.session.sets);
     final logged = setCount == 0
         ? "You haven't logged any sets."
         : 'You have logged ${pluralize(setCount, 'set')}.';
@@ -862,7 +951,7 @@ class _ResumeCardState extends ConsumerState<_ResumeCard> {
   @override
   Widget build(BuildContext context) {
     final routinesAsync = ref.watch(routineListControllerProvider);
-    final setCount = widget.session.sets.length;
+    final setCount = countMainSets(widget.session.sets);
     final setLabel = '${pluralize(setCount, 'set')} logged';
     final routines = routinesAsync.value;
     final routinesFailed = routinesAsync.hasError;
