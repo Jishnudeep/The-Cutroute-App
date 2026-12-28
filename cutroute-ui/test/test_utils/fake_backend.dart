@@ -687,9 +687,41 @@ class FakeBackend implements HttpClientAdapter {
         Map<String, dynamic>.from(s as Map),
     ];
     final clientId = body['client_id'] as String? ?? '';
+    final dropIndex = (body['drop_index'] as num?)?.toInt() ?? 0;
+
+    if (dropIndex > 0) {
+      final hasOtherMain = sets.any(
+        (s) =>
+            s['exercise_id'] == body['exercise_id'] &&
+            s['set_number'] == body['set_number'] &&
+            ((s['drop_index'] as num?)?.toInt() ?? 0) == 0 &&
+            !(clientId.isNotEmpty && s['client_id'] == clientId),
+      );
+      if (!hasOtherMain) {
+        return _json({'detail': 'Log the main set before its drop.'}, 409);
+      }
+    }
+
     final existingIdx = sets.indexWhere((s) => s['client_id'] == clientId);
     if (existingIdx >= 0 && clientId.isNotEmpty) {
-      return _json(sets[existingIdx], 200);
+      final updated = <String, dynamic>{
+        ...sets[existingIdx],
+        'exercise_id': body['exercise_id'],
+        'set_number': body['set_number'],
+        'drop_index': dropIndex,
+        'reps': body['reps'],
+        'weight_kg': (body['weight_kg'] as num).toDouble(),
+        'rest_seconds': body['rest_seconds'],
+        'completed': body['completed'] ?? true,
+      };
+      if (body.containsKey('superset_group')) {
+        updated['superset_group'] = body['superset_group'];
+      } else {
+        updated.remove('superset_group');
+      }
+      sets[existingIdx] = updated;
+      session['sets'] = sets;
+      return _json(updated, 200);
     }
     final row = <String, dynamic>{
       'id': 'set-fake-${_nextWorkoutSet++}',
@@ -697,7 +729,7 @@ class FakeBackend implements HttpClientAdapter {
       'client_id': clientId,
       'exercise_id': body['exercise_id'],
       'set_number': body['set_number'],
-      'drop_index': body['drop_index'] ?? 0,
+      'drop_index': dropIndex,
       'superset_group': ?body['superset_group'],
       'reps': body['reps'],
       'weight_kg': (body['weight_kg'] as num).toDouble(),
@@ -734,19 +766,135 @@ class FakeBackend implements HttpClientAdapter {
     ];
     final idx = sets.indexWhere((s) => s['id'] == setId);
     if (idx < 0) return _json({'detail': 'Set not found'}, 404);
-    final removed = sets.removeAt(idx);
-    final exId = removed['exercise_id'];
-    var nextMain = 0;
-    final remainingForEx = <Map<String, dynamic>>[];
-    for (final s in sets) {
-      if (s['exercise_id'] == exId) {
-        if ((s['drop_index'] ?? 0) == 0) {
-          nextMain++;
-          s['set_number'] = nextMain;
-        }
-        remainingForEx.add(s);
+    final existing = sets[idx];
+    final exId = existing['exercise_id'];
+
+    // Match backend grouping & renumbering for the exercise.
+    final exRows = [
+      for (final s in sets)
+        if (s['exercise_id'] == exId) s,
+    ];
+    exRows.sort((a, b) {
+      final bySet = ((a['set_number'] as num?)?.toInt() ?? 0).compareTo(
+        (b['set_number'] as num?)?.toInt() ?? 0,
+      );
+      if (bySet != 0) return bySet;
+      final aLa = a['logged_at'] as String?;
+      final bLa = b['logged_at'] as String?;
+      if (aLa == null && bLa == null) return 0;
+      if (aLa == null) return 1;
+      if (bLa == null) return -1;
+      return DateTime.parse(aLa).compareTo(DateTime.parse(bLa));
+    });
+
+    final mains = <Map<String, dynamic>>[];
+    final mainsByNum = <int, List<int>>{};
+    final dropsByMainPos = <List<Map<String, dynamic>>>[];
+    final pendingDrops = <({int idx, Map<String, dynamic> row})>[];
+
+    for (var i = 0; i < exRows.length; i++) {
+      final r = exRows[i];
+      final dIdx = (r['drop_index'] as num?)?.toInt() ?? 0;
+      if (dIdx == 0) {
+        final pos = mains.length;
+        mains.add(r);
+        final setNum = (r['set_number'] as num?)?.toInt() ?? 0;
+        mainsByNum.putIfAbsent(setNum, () => []).add(pos);
+        dropsByMainPos.add([]);
+      } else {
+        pendingDrops.add((idx: i, row: r));
       }
     }
+
+    for (final d in pendingDrops) {
+      final setNum = (d.row['set_number'] as num?)?.toInt() ?? 0;
+      final candidates = mainsByNum[setNum];
+      if (candidates == null || candidates.isEmpty) continue;
+      if (candidates.length == 1) {
+        dropsByMainPos[candidates.first].add(d.row);
+        continue;
+      }
+      final dLa = d.row['logged_at'] as String?;
+      final dTs = dLa != null ? DateTime.parse(dLa).toUtc() : null;
+      int? chosen;
+      if (dTs != null) {
+        DateTime? bestTs;
+        for (final pos in candidates) {
+          final mLa = mains[pos]['logged_at'] as String?;
+          if (mLa == null) continue;
+          final mTs = DateTime.parse(mLa).toUtc();
+          if (mTs.isAfter(dTs)) continue;
+          if (bestTs == null || !mTs.isBefore(bestTs)) {
+            bestTs = mTs;
+            chosen = pos;
+          }
+        }
+      }
+      chosen ??= candidates.first;
+      dropsByMainPos[chosen].add(d.row);
+    }
+
+    for (final drops in dropsByMainPos) {
+      drops.sort(
+        (a, b) => ((a['drop_index'] as num?)?.toInt() ?? 0).compareTo(
+          (b['drop_index'] as num?)?.toInt() ?? 0,
+        ),
+      );
+    }
+
+    final existingDropIdx = (existing['drop_index'] as num?)?.toInt() ?? 0;
+    final idsToRemove = <String>{setId};
+    final remainingForEx = <Map<String, dynamic>>[];
+
+    if (existingDropIdx > 0) {
+      for (var pos = 0; pos < mains.length; pos++) {
+        final drops = dropsByMainPos[pos];
+        if (drops.any((d) => d['id'] == setId)) {
+          final kept = [
+            for (final d in drops)
+              if (d['id'] != setId) d,
+          ];
+          for (var i = 0; i < kept.length; i++) {
+            kept[i]['drop_index'] = i + 1;
+          }
+          dropsByMainPos[pos] = kept;
+          break;
+        }
+      }
+      for (var pos = 0; pos < mains.length; pos++) {
+        remainingForEx.add(mains[pos]);
+        remainingForEx.addAll(dropsByMainPos[pos]);
+      }
+      remainingForEx.sort((a, b) {
+        final bySet = ((a['set_number'] as num?)?.toInt() ?? 0).compareTo(
+          (b['set_number'] as num?)?.toInt() ?? 0,
+        );
+        if (bySet != 0) return bySet;
+        return ((a['drop_index'] as num?)?.toInt() ?? 0).compareTo(
+          (b['drop_index'] as num?)?.toInt() ?? 0,
+        );
+      });
+    } else {
+      final ownerPos = mains.indexWhere((m) => m['id'] == setId);
+      if (ownerPos >= 0) {
+        for (final d in dropsByMainPos[ownerPos]) {
+          idsToRemove.add(d['id'] as String);
+        }
+      }
+      var newNumber = 0;
+      for (var pos = 0; pos < mains.length; pos++) {
+        if (pos == ownerPos) continue;
+        newNumber++;
+        mains[pos]['set_number'] = newNumber;
+        remainingForEx.add(mains[pos]);
+        for (final d in dropsByMainPos[pos]) {
+          d['set_number'] = newNumber;
+          remainingForEx.add(d);
+        }
+      }
+    }
+
+    sets.removeWhere((s) => idsToRemove.contains(s['id']));
     session['sets'] = sets;
     return _json(remainingForEx);
   }
@@ -766,11 +914,8 @@ class FakeBackend implements HttpClientAdapter {
         'detail': failWorkoutSetUpdateStatus == 404 ? 'Set not found' : 'boom',
       }, failWorkoutSetUpdateStatus);
     }
-    final sessionIdx = user.workoutSessions.indexWhere(
-      (s) => s['id'] == sessionId,
-    );
-    if (sessionIdx < 0) return _json({'detail': 'Workout not found'}, 404);
-    final session = Map<String, dynamic>.from(user.workoutSessions[sessionIdx]);
+    final session = _findSession(user, sessionId);
+    if (session == null) return _json({'detail': 'Workout not found'}, 404);
     final sets = [
       for (final s in (session['sets'] as List? ?? const []))
         Map<String, dynamic>.from(s as Map),
@@ -786,7 +931,6 @@ class FakeBackend implements HttpClientAdapter {
     }
     sets[setIdx] = updated;
     session['sets'] = sets;
-    user.workoutSessions[sessionIdx] = session;
     return _json(updated);
   }
 

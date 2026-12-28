@@ -128,21 +128,42 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  void _openEditSetSheet(SetTableRowData row, String exerciseName) {
-    final loggedSet = row.loggedSet;
-    if (loggedSet == null || loggedSet.id == null) return;
+  /// Editing a set leaves any drop setup first. A set with drops asks which
+  /// part to change.
+  Future<void> _openEditSetSheet(
+    SetTableRowData row,
+    String exerciseName,
+  ) async {
+    final main = row.loggedSet;
+    if (main == null || main.id == null) return;
+    final controller = ref.read(activeWorkoutControllerProvider.notifier);
+    controller.cancelDrop();
     final current = ref.read(activeWorkoutControllerProvider).value;
     if (current == null || current.isLogging || current.isSavingSet) return;
-    final controller = ref.read(activeWorkoutControllerProvider.notifier);
-    showSetEditSheet(
+
+    var part = main;
+    if (row.dropSets.isNotEmpty) {
+      final parts = [main, ...row.dropSets];
+      final index = await showSetPartSheet(
+        context: context,
+        setNumber: row.setNumber,
+        parts: parts,
+      );
+      if (index == null || !mounted) return;
+      part = parts[index];
+    }
+    final isDrop = part.dropIndex > 0;
+    await showSetEditSheet(
       context: context,
       setNumber: row.setNumber,
       exerciseName: exerciseName,
-      initialWeightKg: loggedSet.weightKg,
-      initialReps: loggedSet.reps,
+      initialWeightKg: part.weightKg,
+      initialReps: part.reps,
+      dropNumber: isDrop ? part.dropIndex : null,
+      dropCount: isDrop ? 0 : row.dropSets.length,
       onSave: (weightKg, reps) =>
-          controller.updateSet(loggedSet.clientId, weightKg, reps),
-      onDelete: () => controller.deleteSet(loggedSet.clientId),
+          controller.updateSet(part.clientId, weightKg, reps),
+      onDelete: () => controller.deleteSet(part.clientId),
     );
   }
 
@@ -404,6 +425,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       currentSet: state.currentSet,
       history: history,
       currentSessionId: state.session.id,
+      dropTargetMainClientId: state.dropDraft?.mainClientId,
     );
     final volumeSummary = buildVolumeSummary(
       exerciseName: exercise.name,
@@ -456,7 +478,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _confirmLeave();
+        if (didPop) return;
+        // While a drop is being set up, back is the same as Cancel.
+        if (ref.read(activeWorkoutControllerProvider).value?.dropDraft !=
+            null) {
+          ref.read(activeWorkoutControllerProvider.notifier).cancelDrop();
+        } else {
+          _confirmLeave();
+        }
       },
       child: Scaffold(
         backgroundColor: OrangeColors.background,
@@ -924,6 +953,81 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
+  /// The row at the top of the panel: "+ Drop" for the last main set, or what
+  /// is being set up with a Cancel button. Null when there is neither.
+  Widget? _buildDropRow(ActiveWorkoutState state) {
+    final draft = state.dropDraft;
+    final offer = draft == null ? state.dropOffer : null;
+    if (draft == null && offer == null) return null;
+
+    final controller = ref.read(activeWorkoutControllerProvider.notifier);
+    final exercise =
+        state.exercises[offer?.exerciseIndex ?? state.currentIndex].exercise;
+    final target =
+        '${exercise.name}, set ${draft?.setNumber ?? offer!.main.setNumber}';
+    final busy = state.isLogging || state.isSavingSet;
+
+    final label = Text(
+      draft == null ? target : 'Drop ${draft.dropIndex} for $target',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: OrangeColors.onAccent,
+      ),
+    );
+
+    final onPressed = draft != null
+        ? controller.cancelDrop
+        : (busy ? null : controller.startDrop);
+    Widget button = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: OrangeColors.onAccent,
+        disabledForegroundColor: OrangeColors.onAccent.withValues(alpha: 0.5),
+        side: BorderSide(
+          color: OrangeColors.onAccent.withValues(
+            alpha: onPressed == null ? 0.5 : 1,
+          ),
+          width: 1.5,
+        ),
+        shape: const StadiumBorder(),
+        minimumSize: const Size(64, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        textStyle: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      onPressed: onPressed,
+      child: Text(draft == null ? '+ Drop' : 'Cancel'),
+    );
+    if (draft == null) {
+      button = Semantics(
+        button: true,
+        enabled: onPressed != null,
+        label: 'Add a drop to $target',
+        excludeSemantics: true,
+        onTap: onPressed,
+        child: button,
+      );
+    }
+
+    return ConstrainedBox(
+      key: const Key('drop-offer-row'),
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Expanded(
+            child: draft == null
+                ? label
+                : Semantics(liveRegion: true, child: label),
+          ),
+          const SizedBox(width: 12),
+          button,
+        ],
+      ),
+    );
+  }
+
   Widget _buildOrangePanel({
     required ActiveWorkoutState state,
     required bool isShort,
@@ -933,6 +1037,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }) {
     final rest = state.rest;
     final buttonHeight = isShort ? 56.0 : 60.0;
+    final dropRow = _buildDropRow(state);
 
     return Container(
       padding: EdgeInsets.fromLTRB(20, isShort ? 4 : 8, 20, 0),
@@ -949,6 +1054,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (dropRow != null) ...[
+              dropRow,
+              if (rest.isActive || includeSteppers)
+                const Divider(
+                  color: OrangeColors.dividerOnAccent,
+                  thickness: 1,
+                  height: 1,
+                ),
+            ],
             if (rest.isActive) ...[
               _RestRow(
                 remainingSeconds: rest.remainingSeconds,
@@ -1020,7 +1134,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         ),
                       )
                     : Text(
-                        'Log set ${state.currentSet}',
+                        state.dropDraft != null
+                            ? 'Log drop'
+                            : 'Log set ${state.currentSet}',
                         style: GoogleFonts.inter(
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
@@ -1131,36 +1247,33 @@ class _SetTable extends StatelessWidget {
         }
         setColWidth = (setColWidth + 4.0).ceilToDouble();
 
-        if (stacked) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final row in rows)
-                _SetTableRow(
-                  row: row,
-                  minHeight: row.isDone ? 48.0 : rowMinHeight,
-                  compact: compact,
-                  stacked: true,
-                  setColWidth: setColWidth,
-                  lastColWidth: 0,
-                  colGap: colGap,
-                  iconsColWidth: iconsColWidth,
-                  horizontalPad: horizontalPad,
-                  editingDisabled: editingDisabled,
-                  onEdit: () => onEditRow(row),
-                ),
-            ],
-          );
-        }
+        Widget stackedTable(double setColWidth) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final row in rows)
+              _SetTableRow(
+                row: row,
+                minHeight: row.isDone ? 48.0 : rowMinHeight,
+                compact: compact,
+                stacked: true,
+                setColWidth: setColWidth,
+                lastColWidth: 0,
+                colGap: colGap,
+                iconsColWidth: iconsColWidth,
+                horizontalPad: horizontalPad,
+                editingDisabled: editingDisabled,
+                onEdit: () => onEditRow(row),
+              ),
+          ],
+        );
+        if (stacked) return stackedTable(setColWidth);
 
         var lastColWidth = lastHeadingWidth;
         for (final row in rows) {
-          final w = _measureTextWidth(
-            row.lastTimeLabel,
-            effectiveNumStyle,
-            textScaler,
-          );
-          if (w > lastColWidth) lastColWidth = w;
+          for (final part in _shownParts(row.lastTimeParts, ifNone: 'None')) {
+            final w = _measureTextWidth(part, effectiveNumStyle, textScaler);
+            if (w > lastColWidth) lastColWidth = w;
+          }
         }
         // Keep room for Today and the status icons, while never squeezing the
         // "Last time" heading onto two lines.
@@ -1184,6 +1297,28 @@ class _SetTable extends StatelessWidget {
         if (lastColWidth < minLastCol) {
           lastColWidth = minLastCol;
         }
+
+        // A dropset wraps at its arrows only, so when one part is wider than
+        // the Today column the rows stack instead.
+        final todayColWidth =
+            innerWidth -
+            setColWidth -
+            lastColWidth -
+            iconsColWidth -
+            colGap * 3;
+        final todayStyle = effectiveNumStyle.copyWith(
+          fontWeight: FontWeight.w600,
+        );
+        final partTooWide = rows.any(
+          (row) =>
+              row.todayParts.length > 1 &&
+              _shownParts(row.todayParts).any(
+                (part) =>
+                    _measureTextWidth(part, todayStyle, textScaler) >
+                    todayColWidth,
+              ),
+        );
+        if (partTooWide) return stackedTable(setColWidth);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1232,6 +1367,16 @@ class _SetTable extends StatelessWidget {
     );
   }
 }
+
+/// The texts of one cell: the first part, then each drop with its arrow.
+/// [prefix] goes before the first part; [ifNone] is used when there are none.
+List<String> _shownParts(
+  List<String> parts, {
+  String prefix = '',
+  String? ifNone,
+}) => parts.isEmpty
+    ? [if (ifNone != null) '$prefix$ifNone']
+    : ['$prefix${parts.first}', for (final p in parts.skip(1)) '→ $p'];
 
 class _SetTableRow extends StatelessWidget {
   final SetTableRowData row;
@@ -1310,6 +1455,21 @@ class _SetTableRow extends StatelessWidget {
       ],
     );
 
+    // The Best mark sits with the main set, before any drops.
+    Widget todayCell({String prefix = ''}) {
+      final parts = _shownParts(row.todayParts, prefix: prefix);
+      return Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(parts.first, style: todayStyle),
+          if (row.isBest) bestBadge,
+          for (final part in parts.skip(1)) Text(part, style: todayStyle),
+        ],
+      );
+    }
+
     final rowContent = Container(
       constraints: BoxConstraints(minHeight: minHeight),
       padding: EdgeInsets.symmetric(
@@ -1336,18 +1496,20 @@ class _SetTableRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Last ${row.lastTimeLabel}', style: numStyle),
-                      if (row.todayLabel.isNotEmpty) ...[
+                      Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final part in _shownParts(
+                            row.lastTimeParts,
+                            prefix: 'Last ',
+                            ifNone: 'None',
+                          ))
+                            Text(part, style: numStyle),
+                        ],
+                      ),
+                      if (row.todayParts.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text('Today ${row.todayLabel}', style: todayStyle),
-                            if (row.isBest) bestBadge,
-                          ],
-                        ),
+                        todayCell(prefix: 'Today '),
                       ],
                     ],
                   ),
@@ -1371,21 +1533,22 @@ class _SetTableRow extends StatelessWidget {
                 SizedBox(width: colGap),
                 SizedBox(
                   width: lastColWidth,
-                  child: Text(row.lastTimeLabel, style: numStyle),
+                  child: Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final part in _shownParts(
+                        row.lastTimeParts,
+                        ifNone: 'None',
+                      ))
+                        Text(part, style: numStyle),
+                    ],
+                  ),
                 ),
                 SizedBox(width: colGap),
                 Expanded(
-                  child: row.todayLabel.isEmpty
+                  child: row.todayParts.isEmpty
                       ? const SizedBox.shrink()
-                      : Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(row.todayLabel, style: todayStyle),
-                            if (row.isBest) bestBadge,
-                          ],
-                        ),
+                      : todayCell(),
                 ),
                 SizedBox(width: colGap),
                 SizedBox(

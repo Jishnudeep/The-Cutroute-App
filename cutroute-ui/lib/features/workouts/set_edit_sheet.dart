@@ -7,6 +7,8 @@ import '../../core/widgets/confirm_destructive.dart';
 import '../../core/widgets/error_banner.dart';
 import '../../core/widgets/number_stepper.dart';
 import '../lifts/lift_logic.dart';
+import 'active_workout_logic.dart';
+import 'dropset_logic.dart';
 
 /// Opens [SetEditSheet] using [showOrangeModalBottomSheet].
 Future<void> showSetEditSheet({
@@ -17,6 +19,8 @@ Future<void> showSetEditSheet({
   required int initialReps,
   required Future<bool> Function(double weightKg, int reps) onSave,
   Future<bool> Function()? onDelete,
+  int? dropNumber,
+  int dropCount = 0,
 }) {
   return showOrangeModalBottomSheet<void>(
     context: context,
@@ -29,8 +33,130 @@ Future<void> showSetEditSheet({
       initialReps: initialReps,
       onSave: onSave,
       onDelete: onDelete,
+      dropNumber: dropNumber,
+      dropCount: dropCount,
     ),
   );
+}
+
+/// Asks which part of a dropset to change. [parts] is the main set followed by
+/// its drops; returns the chosen index, or null when closed.
+Future<int?> showSetPartSheet({
+  required BuildContext context,
+  required int setNumber,
+  required List<SetEntry> parts,
+}) {
+  return showOrangeModalBottomSheet<int>(
+    context: context,
+    isScrollControlled: true,
+    builder: (sheetContext) =>
+        _SetPartSheet(setNumber: setNumber, parts: parts),
+  );
+}
+
+class _SetPartSheet extends StatelessWidget {
+  final int setNumber;
+  final List<SetEntry> parts;
+
+  const _SetPartSheet({required this.setNumber, required this.parts});
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            'Set $setNumber',
+                            style: OrangeTypography.screenTitle,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Choose which part to change',
+                          style: OrangeTypography.bodyMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: OrangeColors.text),
+                    tooltip: 'Close',
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (var i = 0; i < parts.length; i++) _partRow(context, i),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _partRow(BuildContext context, int index) {
+    final part = parts[index];
+    final name = index == 0 ? 'Main set' : 'Drop ${part.dropIndex}';
+    void choose() => Navigator.of(context).pop(index);
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: '$name, ${formatSetSpoken(part.weightKg, part.reps)}',
+      onTap: choose,
+      child: InkWell(
+        key: Key('set-part-$index'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: choose,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: const BoxDecoration(
+            border: Border(top: BorderSide(color: OrangeColors.divider)),
+          ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              Text(name, style: OrangeTypography.body),
+              Text(
+                formatSetDisplay(part.weightKg, part.reps),
+                style: OrangeTypography.body.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 enum _EditAction { save, delete }
@@ -45,6 +171,12 @@ class SetEditSheet extends StatefulWidget {
   final Future<bool> Function(double weightKg, int reps) onSave;
   final Future<bool> Function()? onDelete;
 
+  /// The drop number when the row is a drop, null when it is a main set.
+  final int? dropNumber;
+
+  /// How many drops a main set has; they are deleted with it.
+  final int dropCount;
+
   const SetEditSheet({
     super.key,
     required this.setNumber,
@@ -53,6 +185,8 @@ class SetEditSheet extends StatefulWidget {
     required this.initialReps,
     required this.onSave,
     this.onDelete,
+    this.dropNumber,
+    this.dropCount = 0,
   });
 
   @override
@@ -66,6 +200,9 @@ class _SetEditSheetState extends State<SetEditSheet> {
   _EditAction? _failed;
   String? _errorMessage;
   bool _confirming = false;
+
+  bool get _isDrop => widget.dropNumber != null;
+  String get _noun => _isDrop ? 'drop' : 'set';
 
   void _closeThisSheetOnly(ModalRoute<dynamic>? sheetRoute) {
     if (!mounted) return;
@@ -98,7 +235,8 @@ class _SetEditSheetState extends State<SetEditSheet> {
         setState(() {
           _running = null;
           _failed = _EditAction.save;
-          _errorMessage = "Couldn't save this set right now. Please try again.";
+          _errorMessage =
+              "Couldn't save this $_noun right now. Please try again.";
         });
       }
     } catch (e) {
@@ -120,12 +258,21 @@ class _SetEditSheetState extends State<SetEditSheet> {
       final setValues = widget.initialWeightKg == 0
           ? pluralize(widget.initialReps, 'rep')
           : '${formatWeight(widget.initialWeightKg)} kg × ${widget.initialReps}';
+      final drops = widget.dropCount;
+      final withDrops = drops == 1 ? 'its drop' : 'its $drops drops';
+      final hasDrops = !_isDrop && drops > 0;
+      final title = _isDrop
+          ? 'Delete drop ${widget.dropNumber} of set ${widget.setNumber}?'
+          : hasDrops
+          ? 'Delete set ${widget.setNumber} and $withDrops?'
+          : 'Delete set ${widget.setNumber}?';
+      final removed = hasDrops ? '$setValues and $withDrops' : setValues;
       confirmed = await confirmDestructive(
         context,
-        title: 'Delete set ${widget.setNumber}?',
+        title: title,
         message:
-            "This removes $setValues from ${widget.exerciseName}. This can't be undone.",
-        confirmLabel: 'Delete set',
+            "This removes $removed from ${widget.exerciseName}. This can't be undone.",
+        confirmLabel: 'Delete $_noun',
       );
     } finally {
       _confirming = false;
@@ -152,7 +299,7 @@ class _SetEditSheetState extends State<SetEditSheet> {
           _running = null;
           _failed = _EditAction.delete;
           _errorMessage =
-              "Couldn't delete this set right now. Please try again.";
+              "Couldn't delete this $_noun right now. Please try again.";
         });
       }
     } catch (e) {
@@ -207,7 +354,9 @@ class _SetEditSheetState extends State<SetEditSheet> {
                             Semantics(
                               header: true,
                               child: Text(
-                                'Edit set ${widget.setNumber}',
+                                _isDrop
+                                    ? 'Edit set ${widget.setNumber}, drop ${widget.dropNumber}'
+                                    : 'Edit set ${widget.setNumber}',
                                 style: OrangeTypography.screenTitle,
                               ),
                             ),
@@ -336,7 +485,7 @@ class _SetEditSheetState extends State<SetEditSheet> {
                                 color: OrangeColors.error,
                               ),
                             )
-                          : const Text('Delete set'),
+                          : Text('Delete $_noun'),
                     ),
                   ],
                 ],

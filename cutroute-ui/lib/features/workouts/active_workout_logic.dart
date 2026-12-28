@@ -44,6 +44,20 @@ String formatSetSpoken(double weightKg, int reps) {
   return '${formatWeight(weightKg)} kilograms times $reps';
 }
 
+/// Each row of a dropset (main set first, then its drops) as shown: `"100 × 8"`.
+List<String> formatDropsetParts(Iterable<SetEntry> rows) => [
+  for (final s in rows) formatSetDisplay(s.weightKg, s.reps),
+];
+
+/// A dropset in one line: `"100 × 8 → 80 × 6"`.
+String formatDropsetDisplay(Iterable<SetEntry> rows) =>
+    formatDropsetParts(rows).join(' → ');
+
+/// A dropset for screen readers, with no arrows to read out.
+String formatDropsetSpoken(Iterable<SetEntry> rows) => [
+  for (final s in rows) formatSetSpoken(s.weightKg, s.reps),
+].join(', drop to ');
+
 List<LiftHistoryPoint> _priorCompletedHistory(
   List<LiftHistoryPoint>? history,
   String? currentSessionId,
@@ -76,7 +90,7 @@ List<bool> computeTodayBestFlags({
     if (p.sets.isEmpty) {
       if (p.est1rmKg > bestSoFar) bestSoFar = p.est1rmKg;
     } else {
-      for (final s in p.sets) {
+      for (final s in mainSetsOnly(p.sets)) {
         final e = estimate1rm(s.weightKg, s.reps);
         if (e > bestSoFar) bestSoFar = e;
       }
@@ -102,26 +116,39 @@ List<bool> computeTodayBestFlags({
 
 class SetTableRowData {
   final int setNumber;
-  final String lastTimeLabel;
+
+  /// Last time's set of this number, one entry per part; empty when none.
+  final List<String> lastTimeParts;
   final String lastTimeSpoken;
-  final String todayLabel;
+
+  /// Today's set, one entry per part; "Now" or "now" marks what is up next.
+  final List<String> todayParts;
   final String todaySpoken;
   final bool isDone;
   final bool isCurrent;
   final bool isBest;
+  final bool isAddingDrop;
   final LoggedSet? loggedSet;
+  final List<LoggedSet> dropSets;
 
   const SetTableRowData({
     required this.setNumber,
-    required this.lastTimeLabel,
+    required this.lastTimeParts,
     required this.lastTimeSpoken,
-    required this.todayLabel,
+    required this.todayParts,
     required this.todaySpoken,
     required this.isDone,
     required this.isCurrent,
     required this.isBest,
+    this.isAddingDrop = false,
     this.loggedSet,
+    this.dropSets = const [],
   });
+
+  String get lastTimeLabel =>
+      lastTimeParts.isEmpty ? 'None' : lastTimeParts.join(' → ');
+
+  String get todayLabel => todayParts.join(' → ');
 
   String get semanticLabel {
     final parts = <String>['Set $setNumber', 'last time $lastTimeSpoken'];
@@ -129,6 +156,7 @@ class SetTableRowData {
       parts.add('today $todaySpoken');
       if (isBest) parts.add('Best');
       parts.add('done');
+      if (isAddingDrop) parts.add('adding a drop');
     } else if (isCurrent) {
       parts.add('current set');
     }
@@ -136,65 +164,74 @@ class SetTableRowData {
   }
 }
 
+/// The main sets of [sets] by set number, each with its drops. A later main set
+/// with the same number wins (the same exercise twice in a routine).
+Map<int, DropsetGroup<T>> _bySetNumber<T extends SetEntry>(
+  List<DropsetGroup<T>> groups,
+) => {
+  for (final g in groups)
+    if (g.main != null) g.setNumber: g,
+};
+
+/// The table of one exercise: a row per set, with drops on the row of their
+/// main set. [dropTargetMainClientId] marks the set a drop is being added to as
+/// the only current row.
 List<SetTableRowData> buildSetTableRows({
   required ExerciseProgress progress,
   required int currentSet,
   required List<LiftHistoryPoint>? history,
   String? currentSessionId,
+  String? dropTargetMainClientId,
 }) {
-  final mainLogged = mainSetsOnly(progress.logged);
-  final rowCount = math.max(progress.exercise.targetSets, mainLogged.length);
-  final prevBySet = <int, PreviousSetItem>{
-    for (final s in mainSetsOnly(
-      progress.previous?.sets ?? const <PreviousSetItem>[],
+  final groups = [
+    for (final g in groupDropsets<LoggedSet>(
+      progress.logged,
+      loggedAtOf: (s) => s.loggedAt,
     ))
-      s.setNumber: s,
-  };
+      if (g.main != null) g,
+  ];
+  final mainLogged = [for (final g in groups) g.main!];
+  final rowCount = math.max(progress.exercise.targetSets, mainLogged.length);
+  final prevBySet = _bySetNumber(
+    groupDropsets<PreviousSetItem>(
+      progress.previous?.sets ?? const <PreviousSetItem>[],
+    ),
+  );
   final bestFlags = computeTodayBestFlags(
     todaySets: mainLogged,
     history: history,
     currentSessionId: currentSessionId,
   );
-
-  final loggedBySet = <int, (LoggedSet, bool)>{};
-  for (var i = 0; i < mainLogged.length; i++) {
-    final s = mainLogged[i];
-    loggedBySet[s.setNumber] = (s, bestFlags[i]);
-  }
+  final loggedBySet = _bySetNumber(groups);
+  final addingDrop = dropTargetMainClientId != null;
 
   final rows = <SetTableRowData>[];
   for (var setNumber = 1; setNumber <= rowCount; setNumber++) {
-    final prev = prevBySet[setNumber];
-    final lastTimeLabel = prev == null
-        ? 'None'
-        : formatSetDisplay(prev.weightKg, prev.reps);
-    final lastTimeSpoken = prev == null
-        ? 'none'
-        : formatSetSpoken(prev.weightKg, prev.reps);
-
-    final matched = loggedBySet[setNumber];
-    final indexFallback = matched == null && setNumber - 1 < mainLogged.length
-        ? (mainLogged[setNumber - 1], bestFlags[setNumber - 1])
-        : null;
-    final doneEntry = matched ?? indexFallback;
-    final isDone = doneEntry != null;
-    final isCurrent = !isDone && setNumber == currentSet;
+    final prev = prevBySet[setNumber]?.all ?? const <PreviousSetItem>[];
+    final done =
+        loggedBySet[setNumber] ??
+        (setNumber - 1 < groups.length ? groups[setNumber - 1] : null);
+    final isDone = done != null;
+    final isTarget = isDone && done.main!.clientId == dropTargetMainClientId;
+    final isNext = !addingDrop && !isDone && setNumber == currentSet;
 
     rows.add(
       SetTableRowData(
         setNumber: setNumber,
-        lastTimeLabel: lastTimeLabel,
-        lastTimeSpoken: lastTimeSpoken,
-        todayLabel: isDone
-            ? formatSetDisplay(doneEntry.$1.weightKg, doneEntry.$1.reps)
-            : (isCurrent ? 'Now' : ''),
+        lastTimeParts: formatDropsetParts(prev),
+        lastTimeSpoken: prev.isEmpty ? 'none' : formatDropsetSpoken(prev),
+        todayParts: isDone
+            ? [...formatDropsetParts(done.all), if (isTarget) 'now']
+            : [if (isNext) 'Now'],
         todaySpoken: isDone
-            ? formatSetSpoken(doneEntry.$1.weightKg, doneEntry.$1.reps)
-            : (isCurrent ? 'now' : ''),
+            ? formatDropsetSpoken(done.all)
+            : (isNext ? 'now' : ''),
         isDone: isDone,
-        isCurrent: isCurrent,
-        isBest: isDone && doneEntry.$2,
-        loggedSet: doneEntry?.$1,
+        isCurrent: isTarget || isNext,
+        isBest: isDone && bestFlags[groups.indexOf(done)],
+        isAddingDrop: isTarget,
+        loggedSet: done?.main,
+        dropSets: done?.drops ?? const [],
       ),
     );
   }

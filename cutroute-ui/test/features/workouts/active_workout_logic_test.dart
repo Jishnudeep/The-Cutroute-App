@@ -435,8 +435,9 @@ void main() {
         history: hist,
       );
       expect(rows, hasLength(3));
-      expect(rows[0].lastTimeLabel, '80 × 8');
-      expect(rows[0].todayLabel, '82.5 × 8');
+      // Both cells show a set's drops after its main set.
+      expect(rows[0].lastTimeLabel, '80 × 8 → 60 × 6');
+      expect(rows[0].todayLabel, '82.5 × 8 → 120 × 6');
       expect(rows[0].isBest, isTrue);
       expect(rows[1].isCurrent, isTrue);
       expect(rows[1].isDone, isFalse);

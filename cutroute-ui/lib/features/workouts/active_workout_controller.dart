@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
@@ -61,6 +62,46 @@ class ExerciseProgress {
   }
 }
 
+/// A drop being set up: which main set it goes on, and where to go back to.
+class DropDraft {
+  final String mainClientId;
+  final int setNumber;
+  final int dropIndex;
+
+  /// The exercise, set number and steppers that were on screen before.
+  final int returnIndex;
+  final int returnSet;
+  final double returnWeightKg;
+  final int returnReps;
+
+  /// Seconds the running rest had left when it was paused, or null.
+  final int? pausedRestSeconds;
+
+  const DropDraft({
+    required this.mainClientId,
+    required this.setNumber,
+    required this.dropIndex,
+    required this.returnIndex,
+    required this.returnSet,
+    required this.returnWeightKg,
+    required this.returnReps,
+    this.pausedRestSeconds,
+  });
+}
+
+/// The main set the "+ Drop" offer is for.
+class DropOffer {
+  final int exerciseIndex;
+  final LoggedSet main;
+  final List<LoggedSet> drops;
+
+  const DropOffer({
+    required this.exerciseIndex,
+    required this.main,
+    required this.drops,
+  });
+}
+
 class ActiveWorkoutState {
   final WorkoutSession session;
   final List<ExerciseProgress> exercises;
@@ -73,6 +114,10 @@ class ActiveWorkoutState {
   final bool isSavingSet;
   final Object? error;
 
+  /// Client id of the last logged main set, the one a drop can be added to.
+  final String? lastMainClientId;
+  final DropDraft? dropDraft;
+
   const ActiveWorkoutState({
     required this.session,
     required this.exercises,
@@ -84,7 +129,30 @@ class ActiveWorkoutState {
     this.isLogging = false,
     this.isSavingSet = false,
     this.error,
+    this.lastMainClientId,
+    this.dropDraft,
   });
+
+  /// Where a drop would go now, or null when there is no last main set or it
+  /// already has [maxDropsPerSet] drops.
+  DropOffer? get dropOffer {
+    final clientId = lastMainClientId;
+    if (clientId == null) return null;
+    for (var i = 0; i < exercises.length; i++) {
+      final groups = groupDropsets<LoggedSet>(
+        exercises[i].logged,
+        loggedAtOf: (s) => s.loggedAt,
+      );
+      for (final group in groups) {
+        final main = group.main;
+        if (main == null || main.clientId != clientId) continue;
+        final full = group.drops.any((d) => d.dropIndex >= maxDropsPerSet);
+        if (full || group.drops.length >= maxDropsPerSet) return null;
+        return DropOffer(exerciseIndex: i, main: main, drops: group.drops);
+      }
+    }
+    return null;
+  }
 
   ActiveWorkoutState copyWith({
     WorkoutSession? session,
@@ -97,6 +165,8 @@ class ActiveWorkoutState {
     bool? isLogging,
     bool? isSavingSet,
     Object? error = _sentinel,
+    Object? lastMainClientId = _sentinel,
+    Object? dropDraft = _sentinel,
   }) {
     return ActiveWorkoutState(
       session: session ?? this.session,
@@ -109,6 +179,12 @@ class ActiveWorkoutState {
       isLogging: isLogging ?? this.isLogging,
       isSavingSet: isSavingSet ?? this.isSavingSet,
       error: identical(error, _sentinel) ? this.error : error,
+      lastMainClientId: identical(lastMainClientId, _sentinel)
+          ? this.lastMainClientId
+          : lastMainClientId as String?,
+      dropDraft: identical(dropDraft, _sentinel)
+          ? this.dropDraft
+          : dropDraft as DropDraft?,
     );
   }
 }
@@ -368,13 +444,29 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
         currentSet: currentSet,
         weightKg: prefill.weight,
         reps: prefill.reps,
-        rest: RestState(
-          isActive: _timer.isActive,
-          remainingSeconds: _timer.remainingSeconds,
-          totalSeconds: _timer.totalSeconds,
-        ),
+        rest: _restNow(),
+        lastMainClientId: _latestMainClientId(progressList),
       ),
     );
+  }
+
+  RestState _restNow() => RestState(
+    isActive: _timer.isActive,
+    remainingSeconds: _timer.remainingSeconds,
+    totalSeconds: _timer.totalSeconds,
+  );
+
+  /// The main set logged most recently, or null when none has a time.
+  String? _latestMainClientId(List<ExerciseProgress> exercises) {
+    LoggedSet? latest;
+    for (final ep in exercises) {
+      for (final s in mainSetsOnly(ep.logged)) {
+        final at = s.loggedAt;
+        if (at == null) continue;
+        if (latest == null || at.isAfter(latest.loggedAt!)) latest = s;
+      }
+    }
+    return latest?.clientId;
   }
 
   ({double weight, int reps}) _calculatePrefill(ExerciseProgress prog) {
@@ -426,6 +518,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   }
 
   void jumpTo(int index) {
+    cancelDrop();
     final current = state.value;
     if (current == null || index < 0 || index >= current.exercises.length) {
       return;
@@ -454,6 +547,191 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _timer.stop();
   }
 
+  /// Starts setting up a drop on the last main set: its exercise comes on
+  /// screen, a running rest is paused and the steppers show a lighter weight.
+  void startDrop() {
+    final current = state.value;
+    if (current == null ||
+        current.isLogging ||
+        current.isSavingSet ||
+        current.dropDraft != null) {
+      return;
+    }
+    final offer = current.dropOffer;
+    if (offer == null) return;
+
+    final lastRow = offer.drops.isEmpty ? offer.main : offer.drops.last;
+    final pausedSeconds = _timer.isActive ? _timer.remainingSeconds : null;
+    _timer.stop();
+
+    state = AsyncData(
+      current.copyWith(
+        currentIndex: offer.exerciseIndex,
+        currentSet:
+            countMainSets(current.exercises[offer.exerciseIndex].logged) + 1,
+        weightKg: suggestDropWeight(lastRow.weightKg),
+        reps: lastRow.reps,
+        rest: _restNow(),
+        error: null,
+        dropDraft: DropDraft(
+          mainClientId: offer.main.clientId,
+          setNumber: offer.main.setNumber,
+          dropIndex: offer.drops.fold(0, (i, d) => max(i, d.dropIndex)) + 1,
+          returnIndex: current.currentIndex,
+          returnSet: current.currentSet,
+          returnWeightKg: current.weightKg,
+          returnReps: current.reps,
+          pausedRestSeconds: pausedSeconds,
+        ),
+      ),
+    );
+  }
+
+  /// Leaves the drop setup: back to the exercise and numbers from before, and
+  /// the paused rest goes on.
+  void cancelDrop() {
+    final current = state.value;
+    final draft = current?.dropDraft;
+    if (current == null || draft == null) return;
+
+    final paused = draft.pausedRestSeconds;
+    if (paused != null && paused > 0) _timer.start(paused);
+
+    state = AsyncData(
+      current.copyWith(
+        currentIndex: draft.returnIndex,
+        currentSet: draft.returnSet,
+        weightKg: draft.returnWeightKg,
+        reps: draft.returnReps,
+        rest: _restNow(),
+        error: null,
+        dropDraft: null,
+      ),
+    );
+  }
+
+  Future<void> _logDrop(ActiveWorkoutState current, DropDraft draft) async {
+    final found = _findSetByClientId(current.exercises, draft.mainClientId);
+    if (found == null) {
+      cancelDrop();
+      return;
+    }
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final exerciseIndex = found.exerciseIndex;
+    final main = found.set;
+    final repo = ref.read(workoutRepositoryProvider);
+
+    final setClientId = _pendingSetClientId ?? generateUuidV4();
+    _pendingSetClientId = setClientId;
+
+    // A drop rests only when its round is finished.
+    final step = nextExerciseAfterSet(
+      exercises: _toStepList(current.exercises),
+      loggedIndex: exerciseIndex,
+    );
+    final drop = LoggedSet(
+      clientId: setClientId,
+      exerciseId: main.exerciseId,
+      setNumber: main.setNumber,
+      dropIndex: draft.dropIndex,
+      supersetGroup: main.supersetGroup,
+      reps: current.reps,
+      weightKg: current.weightKg,
+      restSeconds: step.shouldRest ? 60 : 0,
+    );
+    final updatedExercises = [...current.exercises];
+    final prog = updatedExercises[exerciseIndex];
+    updatedExercises[exerciseIndex] = prog.copyWith(
+      logged: [...prog.logged, drop],
+    );
+
+    final timerGenAtLog = _timerUserActionGen;
+    if (step.shouldRest) {
+      _timer.start(60);
+    } else {
+      _timer.stop();
+    }
+
+    state = AsyncData(
+      current.copyWith(
+        exercises: updatedExercises,
+        currentIndex: draft.returnIndex,
+        currentSet: draft.returnSet,
+        weightKg: draft.returnWeightKg,
+        reps: draft.returnReps,
+        rest: _restNow(),
+        isLogging: true,
+        error: null,
+        dropDraft: null,
+      ),
+    );
+
+    try {
+      final savedSet = await repo.logSet(sessionId, drop);
+      if (!_isMounted || gen != _buildGen) return;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return;
+      _pendingSetClientId = null;
+      state = AsyncData(
+        latest.copyWith(
+          exercises: _replaceSet(latest.exercises, setClientId, savedSet),
+          isLogging: false,
+          error: null,
+        ),
+      );
+    } catch (e) {
+      debugPrint('Log drop failed: $e');
+      if (!_isMounted || gen != _buildGen) return;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return;
+
+      // A rest the person skipped during the request stays skipped.
+      final skipped = _timerUserActionGen != timerGenAtLog && !_timer.isActive;
+      _timer.stop();
+
+      // Back into the setup. Wherever they are now is the place to go back to.
+      state = AsyncData(
+        latest.copyWith(
+          exercises: _replaceSet(latest.exercises, setClientId, null),
+          currentIndex: exerciseIndex,
+          currentSet: countMainSets(latest.exercises[exerciseIndex].logged) + 1,
+          weightKg: current.weightKg,
+          reps: current.reps,
+          rest: _restNow(),
+          isLogging: false,
+          error: e,
+          dropDraft: DropDraft(
+            mainClientId: draft.mainClientId,
+            setNumber: draft.setNumber,
+            dropIndex: draft.dropIndex,
+            returnIndex: latest.currentIndex,
+            returnSet: latest.currentSet,
+            returnWeightKg: latest.weightKg,
+            returnReps: latest.reps,
+            pausedRestSeconds: skipped ? null : draft.pausedRestSeconds,
+          ),
+        ),
+      );
+    }
+  }
+
+  /// [exercises] with the set [clientId] replaced, or removed when
+  /// [replacement] is null.
+  List<ExerciseProgress> _replaceSet(
+    List<ExerciseProgress> exercises,
+    String clientId,
+    LoggedSet? replacement,
+  ) => [
+    for (final ep in exercises)
+      ep.copyWith(
+        logged: [
+          for (final s in ep.logged)
+            if (s.clientId != clientId) s else ?replacement,
+        ],
+      ),
+  ];
+
   ({int exerciseIndex, int setIndex, LoggedSet set})? _findSetByClientId(
     List<ExerciseProgress> exercises,
     String clientId,
@@ -473,6 +751,8 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     if (!_isMounted) return;
     final current = state.value;
     if (current == null || current.isLogging || current.isSavingSet) return;
+    final draft = current.dropDraft;
+    if (draft != null) return _logDrop(current, draft);
 
     final gen = _buildGen;
     final sessionId = current.session.id;
@@ -570,6 +850,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
         ),
         isLogging: true,
         error: null,
+        lastMainClientId: setClientId,
       ),
     );
 
@@ -580,17 +861,12 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       if (updatedState == null || updatedState.session.id != sessionId) return;
       // Success! Clear pending client_id and reflect what the server stored.
       _pendingSetClientId = null;
-      final exList = [
-        for (final ep in updatedState.exercises)
-          ep.copyWith(
-            logged: [
-              for (final s in ep.logged)
-                if (s.clientId == setClientId) savedSet else s,
-            ],
-          ),
-      ];
       state = AsyncData(
-        updatedState.copyWith(exercises: exList, isLogging: false, error: null),
+        updatedState.copyWith(
+          exercises: _replaceSet(updatedState.exercises, setClientId, savedSet),
+          isLogging: false,
+          error: null,
+        ),
       );
     } catch (e) {
       debugPrint('Log set failed: $e');
@@ -629,15 +905,11 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       }
 
       // Roll back only our own optimistic set against the latest state.
-      final rolledBackExercises = [
-        for (final ep in latest.exercises)
-          ep.copyWith(
-            logged: [
-              for (final s in ep.logged)
-                if (s.clientId != setClientId) s,
-            ],
-          ),
-      ];
+      final rolledBackExercises = _replaceSet(
+        latest.exercises,
+        setClientId,
+        null,
+      );
       final keepLatestSteppers = latest.currentIndex == loggedExIndex;
       state = AsyncData(
         latest.copyWith(
@@ -649,6 +921,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
           rest: nextRest,
           isLogging: false,
           error: e,
+          lastMainClientId: current.lastMainClientId,
         ),
       );
     }
@@ -782,6 +1055,8 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       };
       final knownIds = <String>{};
 
+      // The answer lists every row the server still has of this exercise.
+      final exerciseId = latestFound.set.exerciseId;
       final updatedExercises = <ExerciseProgress>[];
       for (var i = 0; i < latest.exercises.length; i++) {
         final ep = latest.exercises[i];
@@ -792,7 +1067,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
           if (sId != null && byId.containsKey(sId)) {
             knownIds.add(sId);
             nextLogged.add(byId[sId]!);
-          } else {
+          } else if (sId == null || s.exerciseId != exerciseId) {
             nextLogged.add(s);
           }
         }

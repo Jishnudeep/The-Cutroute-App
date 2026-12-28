@@ -2,6 +2,19 @@
 /// active workout, and history views.
 library;
 
+/// The most drops one main set can have, matching the server's limit.
+const int maxDropsPerSet = 20;
+
+/// The weight to offer for a drop after a row of [previousKg]: 80% of it,
+/// rounded to the nearest 2.5 kg, always lower than the row before and never
+/// below 0.
+double suggestDropWeight(double previousKg) {
+  if (previousKg <= 0) return 0;
+  var next = (previousKg * 0.8 / 2.5).round() * 2.5;
+  if (next >= previousKg) next -= 2.5;
+  return next < 0 ? 0 : next;
+}
+
 /// Shared interface for logged, detail, previous, and lift history sets.
 abstract interface class SetEntry {
   int get setNumber;
