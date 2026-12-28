@@ -6,7 +6,7 @@ typedef PhotoConsentStore = ConsentStore;
 class SecurePhotoConsentStore extends SecureConsentStore {
   SecurePhotoConsentStore({super.storage})
     : super(
-        storageKey: 'nutrition_photo_gemini_notice_accepted_v2',
+        storageKey: 'nutrition_photo_gemini_notice_accepted',
         logLabel: 'photo consent',
       );
 }

@@ -95,9 +95,6 @@ class InvalidEstimateInput(ValueError):
 class NoFoodFoundError(Exception):
     """Raised when the model found no food or drink."""
 
-    # Which estimator answered, for the safe log line.
-    path: str = "unknown"
-
 
 def strip_image_metadata(data: bytes, mime_type: str) -> bytes:
     """Walk JPEG or PNG structure and remove metadata segments/chunks.
@@ -321,11 +318,18 @@ def _parse_macro_grams(value: object) -> float:
     return rounded
 
 
-def build_estimate_response(
-    raw: object,
-    image: ImageInput | None = None,
+async def estimate_meal(
+    *,
+    provider: AIProvider,
+    text: str | None,
+    image: ImageInput | None,
 ) -> MealEstimateResponse:
-    """Validate raw model output and compute server-side totals."""
+    raw = await provider.generate_json(
+        instructions=MEAL_ESTIMATE_INSTRUCTIONS,
+        text=text,
+        image=image,
+        schema=MEAL_ESTIMATE_SCHEMA,
+    )
     if not isinstance(raw, dict):
         raise AIUnavailable("AI output must be an object.")
 
@@ -385,18 +389,3 @@ def build_estimate_response(
         confidence=confidence,  # type: ignore[arg-type]
         source=MealSource.PHOTO if image is not None else MealSource.TEXT,
     )
-
-
-async def estimate_meal(
-    *,
-    provider: AIProvider,
-    text: str | None,
-    image: ImageInput | None,
-) -> MealEstimateResponse:
-    raw = await provider.generate_json(
-        instructions=MEAL_ESTIMATE_INSTRUCTIONS,
-        text=text,
-        image=image,
-        schema=MEAL_ESTIMATE_SCHEMA,
-    )
-    return build_estimate_response(raw, image)

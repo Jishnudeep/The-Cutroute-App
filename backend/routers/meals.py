@@ -17,20 +17,14 @@ from backend.schemas.meals import (
     MealTargets,
     MealUpdate,
 )
-from backend.services.ai import (
-    AIProvider,
-    MealSearchEstimator,
-    get_ai_provider,
-    get_meal_search_estimator,
-)
+from backend.services.ai import AIProvider, AIUnavailable, get_ai_provider
 from backend.services.ai.meal_estimate import (
     MAX_ESTIMATE_REQUEST_BYTES,
     InvalidEstimateInput,
     NoFoodFoundError,
+    estimate_meal,
     validate_estimate_request,
 )
-from backend.services.ai.meal_search_estimate import estimate_meal_with_fallback
-from backend.services.ai.provider import AIUnavailable
 from backend.services.ai.rate_limit import EstimateRateLimiter, RateLimitExceeded
 from backend.services.dates import get_user_timezone, today_in, utc_now, window_start_date
 from backend.services.exercise_names import name_key
@@ -225,7 +219,6 @@ async def estimate_meal_endpoint(
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
     ai_provider: AIProvider = Depends(get_ai_provider),
-    search_estimator: MealSearchEstimator | None = Depends(get_meal_search_estimator),
     rate_limiter: EstimateRateLimiter = Depends(get_estimate_rate_limiter),
 ):
     started = time.monotonic()
@@ -288,38 +281,18 @@ async def estimate_meal_endpoint(
         raise HTTPException(status_code=429, detail=exc.detail) from None
 
     try:
-        result, path = await estimate_meal_with_fallback(
-            search_estimator=search_estimator,
-            provider=ai_provider,
-            text=text,
-            image=image,
-        )
+        result = await estimate_meal(provider=ai_provider, text=text, image=image)
     except NoFoodFoundError as exc:
-        logger.info(
-            "Meal estimate no food outcome=no_food status=422 path=%s sources=0 model=%s elapsed_ms=%d",
-            exc.path,
-            settings.GEMINI_MODEL,
-            round((time.monotonic() - started) * 1000),
-        )
+        logger.info("Meal estimate no food outcome=no_food status=422 model=%s elapsed_ms=%d", settings.GEMINI_MODEL, round((time.monotonic() - started) * 1000))
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except AIUnavailable:
-        logger.warning(
-            "Meal estimate unavailable outcome=provider_unavailable status=503 path=fallback sources=0 model=%s elapsed_ms=%d",
-            settings.GEMINI_MODEL,
-            round((time.monotonic() - started) * 1000),
-        )
+        logger.warning("Meal estimate unavailable outcome=provider_unavailable status=503 model=%s elapsed_ms=%d", settings.GEMINI_MODEL, round((time.monotonic() - started) * 1000))
         raise HTTPException(
             status_code=503,
             detail="Estimates aren't available right now. You can still type the numbers in.",
         ) from None
 
-    logger.info(
-        "Meal estimate succeeded outcome=ok status=200 path=%s sources=%d model=%s elapsed_ms=%d",
-        path,
-        len(result.sources),
-        settings.GEMINI_MODEL,
-        round((time.monotonic() - started) * 1000),
-    )
+    logger.info("Meal estimate succeeded outcome=ok status=200 model=%s elapsed_ms=%d", settings.GEMINI_MODEL, round((time.monotonic() - started) * 1000))
     return result
 
 

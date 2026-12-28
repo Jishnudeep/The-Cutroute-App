@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger("cutroute.config")
@@ -34,7 +34,6 @@ class Settings(BaseSettings):
     SUPABASE_JWKS_URL: str | None = None
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    GEMINI_SEARCH_MODEL: str = "gemini-2.5-flash-lite"
     ESTIMATE_DAILY_CAP: int = Field(default=30, ge=1)
     ESTIMATE_PER_MINUTE: int = Field(default=6, ge=1)
     REVIEW_DAILY_CAP: int = Field(default=10, ge=1)
@@ -94,17 +93,15 @@ class Settings(BaseSettings):
         stripped = value.strip()
         return stripped or None
 
-    @field_validator("GEMINI_MODEL", "GEMINI_SEARCH_MODEL", mode="before")
+    @field_validator("GEMINI_MODEL", mode="before")
     @classmethod
-    def _normalize_gemini_model(cls, value: str | None, info: ValidationInfo) -> str:
-        field_name = info.field_name or "GEMINI_MODEL"
-        default = str(cls.model_fields[field_name].default)
+    def _normalize_gemini_model(cls, value: str | None) -> str:
         if value is None:
-            return default
+            return "gemini-3.5-flash-lite"
         if not isinstance(value, str):
-            raise ValueError(f"{field_name} must be a string")
+            raise ValueError("GEMINI_MODEL must be a string")
         stripped = value.strip()
-        return stripped or default
+        return stripped or "gemini-3.5-flash-lite"
 
     @model_validator(mode="after")
     def _require_token_verifier(self) -> "Settings":

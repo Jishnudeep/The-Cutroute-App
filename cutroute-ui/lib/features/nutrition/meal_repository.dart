@@ -23,8 +23,6 @@ abstract class MealRepository {
 }
 
 class DefaultMealRepository implements MealRepository {
-  static const Duration estimateTimeout = Duration(seconds: 45);
-
   final ApiClient _client;
 
   DefaultMealRepository({required ApiClient client}) : _client = client;
@@ -117,7 +115,7 @@ class DefaultMealRepository implements MealRepository {
       '/api/meals/estimate',
       body,
       cancelToken: cancelToken,
-      timeout: estimateTimeout,
+      timeout: const Duration(seconds: 20),
     );
     return MealEstimate.fromJson(res);
   }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../theme/orange_theme.dart';
 
 class KineticInput extends StatefulWidget {
@@ -25,9 +24,6 @@ class KineticInput extends StatefulWidget {
   final FocusNode? focusNode;
   final ValueChanged<bool>? onFocusChange;
   final bool enabled;
-  final int? maxLines;
-  final int? minLines;
-  final List<TextInputFormatter>? inputFormatters;
 
   const KineticInput({
     super.key,
@@ -46,9 +42,6 @@ class KineticInput extends StatefulWidget {
     this.focusNode,
     this.onFocusChange,
     this.enabled = true,
-    this.maxLines = 1,
-    this.minLines,
-    this.inputFormatters,
   });
 
   @override
@@ -114,9 +107,6 @@ class _KineticInputState extends State<KineticInput> {
             enabled: widget.enabled,
             keyboardType: widget.keyboardType,
             obscureText: _obscured,
-            maxLines: widget.obscureText ? 1 : widget.maxLines,
-            minLines: widget.obscureText ? null : widget.minLines,
-            inputFormatters: widget.inputFormatters,
             validator: widget.validator,
             onChanged: widget.onChanged,
             autofillHints: widget.autofillHints,
