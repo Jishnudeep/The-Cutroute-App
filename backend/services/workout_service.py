@@ -542,7 +542,7 @@ async def _get_owned_workout_session(
     if not sess_res.data:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workout not found.",
+            detail="Workout not found",
         )
     return sess_res.data[0]
 
@@ -564,7 +564,7 @@ async def _get_owned_logged_set(
     if not set_res.data:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Set not found.",
+            detail="Set not found",
         )
     return set_res.data[0]
 
@@ -584,7 +584,7 @@ async def update_logged_set(
     if session_status not in ("in_progress", "completed"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot change a set in a workout with status '{session_status}'.",
+            detail="This workout was cancelled, so its sets can't be changed",
         )
 
     updates: dict[str, Any] = {}
@@ -611,7 +611,7 @@ async def update_logged_set(
     if not upd_res.data:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Set not found.",
+            detail="Set not found",
         )
     return upd_res.data[0]
 
@@ -626,9 +626,14 @@ async def delete_logged_set(
     session = await _get_owned_workout_session(supabase_client, user_id, session_id)
     session_status = session.get("status")
     if session_status != "in_progress":
+        detail = (
+            "This workout is finished, so its sets can't be deleted"
+            if session_status == "completed"
+            else "This workout was cancelled, so its sets can't be deleted"
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot delete a set from a workout with status '{session_status}'.",
+            detail=detail,
         )
 
     existing_set = await _get_owned_logged_set(supabase_client, user_id, session_id, set_id)
@@ -645,7 +650,7 @@ async def delete_logged_set(
     if not del_res.data:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Set not found.",
+            detail="Set not found",
         )
 
     remaining_res = await (

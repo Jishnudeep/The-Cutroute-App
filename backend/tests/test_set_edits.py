@@ -197,6 +197,10 @@ async def test_patch_set_allowed_on_completed_and_409_on_cancelled(client, fake_
         json={"reps": 10},
     )
     assert res_cancelled.status_code == 409
+    assert (
+        res_cancelled.json()["detail"]
+        == "This workout was cancelled, so its sets can't be changed"
+    )
     assert _get_set_row(fake_db, "set-cancelled")["reps"] == 5
 
 
@@ -234,19 +238,19 @@ async def test_patch_set_404_ownership_and_mismatch_cases(client, fake_db, as_us
     # Another user's workout
     r_other_sess = await client.patch("/api/workouts/sess-b1/sets/set-b1", json={"reps": 1})
     assert r_other_sess.status_code == 404
-    assert r_other_sess.json()["detail"] == "Workout not found."
+    assert r_other_sess.json()["detail"] == "Workout not found"
     # Another user's set reached through own workout id
     r_other_set = await client.patch("/api/workouts/sess-a1/sets/set-b1", json={"reps": 1})
     assert r_other_set.status_code == 404
-    assert r_other_set.json()["detail"] == "Set not found."
+    assert r_other_set.json()["detail"] == "Set not found"
     # Set belonging to own other workout
     r_wrong_sess = await client.patch("/api/workouts/sess-a1/sets/set-a2", json={"reps": 1})
     assert r_wrong_sess.status_code == 404
-    assert r_wrong_sess.json()["detail"] == "Set not found."
+    assert r_wrong_sess.json()["detail"] == "Set not found"
     # Unknown set
     r_unknown = await client.patch("/api/workouts/sess-a1/sets/no-such-set", json={"reps": 1})
     assert r_unknown.status_code == 404
-    assert r_unknown.json()["detail"] == "Set not found."
+    assert r_unknown.json()["detail"] == "Set not found"
 
     assert _get_set_row(fake_db, "set-b1")["reps"] == 12
     assert _get_set_row(fake_db, "set-a2")["reps"] == 10
@@ -400,13 +404,22 @@ async def test_delete_set_orders_ties_by_logged_at(client, fake_db):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", ["completed", "cancelled"])
-async def test_delete_set_409_on_completed_and_cancelled_keeps_row(client, fake_db, status):
+@pytest.mark.parametrize(
+    ("status", "expected_detail"),
+    [
+        ("completed", "This workout is finished, so its sets can't be deleted"),
+        ("cancelled", "This workout was cancelled, so its sets can't be deleted"),
+    ],
+)
+async def test_delete_set_409_on_completed_and_cancelled_keeps_row(
+    client, fake_db, status, expected_detail
+):
     await _seed_user_exercise_and_session(fake_db, session_id="sess-locked", status=status)
     _seed_set(fake_db, set_id="set-locked", session_id="sess-locked", set_number=1, reps=5)
 
     res = await client.delete("/api/workouts/sess-locked/sets/set-locked")
     assert res.status_code == 409
+    assert res.json()["detail"] == expected_detail
     assert _get_set_row(fake_db, "set-locked") is not None
 
 
@@ -435,16 +448,16 @@ async def test_delete_set_404_ownership_and_mismatch_cases(client, fake_db, as_u
     as_user("user-a")
     r_other_sess = await client.delete("/api/workouts/sess-b1/sets/set-b1")
     assert r_other_sess.status_code == 404
-    assert r_other_sess.json()["detail"] == "Workout not found."
+    assert r_other_sess.json()["detail"] == "Workout not found"
     r_other_set = await client.delete("/api/workouts/sess-a1/sets/set-b1")
     assert r_other_set.status_code == 404
-    assert r_other_set.json()["detail"] == "Set not found."
+    assert r_other_set.json()["detail"] == "Set not found"
     r_wrong_sess = await client.delete("/api/workouts/sess-a1/sets/set-a2")
     assert r_wrong_sess.status_code == 404
-    assert r_wrong_sess.json()["detail"] == "Set not found."
+    assert r_wrong_sess.json()["detail"] == "Set not found"
     r_unknown = await client.delete("/api/workouts/sess-a1/sets/no-such-set")
     assert r_unknown.status_code == 404
-    assert r_unknown.json()["detail"] == "Set not found."
+    assert r_unknown.json()["detail"] == "Set not found"
 
     assert _get_set_row(fake_db, "set-b1") is not None
     assert _get_set_row(fake_db, "set-a2") is not None
