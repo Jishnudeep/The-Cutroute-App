@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/utils/uuid.dart';
 import '../routines/routine_models.dart';
+import '../routines/superset_logic.dart';
+import 'active_workout_logic.dart';
+import 'dropset_logic.dart';
 import 'rest_timer.dart';
 import 'workout_models.dart';
 import 'workout_repository.dart';
@@ -147,6 +150,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   String? _pendingDiscardSessionId;
   bool _active = false;
   int _buildGen = 0;
+  int _timerUserActionGen = 0;
 
   bool get _isMounted => ref.mounted && _active;
 
@@ -285,6 +289,15 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     return start(routine);
   }
 
+  List<SupersetStepExercise> _toStepList(List<ExerciseProgress> exercises) => [
+    for (final ep in exercises)
+      SupersetStepExercise(
+        supersetGroup: ep.exercise.supersetGroup,
+        targetSets: ep.exercise.targetSets,
+        mainSetsDone: countMainSets(ep.logged),
+      ),
+  ];
+
   Future<void> _activateSession(
     WorkoutRepository repo,
     Routine routine, {
@@ -340,13 +353,9 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       throw StateError('Routine has no exercises');
     }
 
-    var currentIdx = progressList.indexWhere(
-      (p) => p.logged.length < p.exercise.targetSets,
-    );
-    if (currentIdx == -1) currentIdx = 0;
-
+    final currentIdx = resumeExerciseIndex(_toStepList(progressList));
     final currentProg = progressList[currentIdx];
-    final currentSet = currentProg.logged.length + 1;
+    final currentSet = countMainSets(currentProg.logged) + 1;
     final prefill = _calculatePrefill(currentProg);
 
     _wireTimer();
@@ -369,13 +378,17 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   }
 
   ({double weight, int reps}) _calculatePrefill(ExerciseProgress prog) {
-    if (prog.logged.isNotEmpty) {
-      final last = prog.logged.last;
+    final loggedMains = mainSetsOnly(prog.logged);
+    if (loggedMains.isNotEmpty) {
+      final last = loggedMains.last;
       return (weight: last.weightKg, reps: last.reps);
     }
-    if (prog.previous != null && prog.previous!.sets.isNotEmpty) {
-      final lastPrev = prog.previous!.sets.last;
-      return (weight: lastPrev.weightKg, reps: lastPrev.reps);
+    if (prog.previous != null) {
+      final prevMains = mainSetsOnly(prog.previous!.sets);
+      if (prevMains.isNotEmpty) {
+        final lastPrev = prevMains.last;
+        return (weight: lastPrev.weightKg, reps: lastPrev.reps);
+      }
     }
     return (
       weight: prog.exercise.startWeightKg ?? 20.0,
@@ -418,7 +431,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       return;
     }
     final targetProg = current.exercises[index];
-    final currentSet = targetProg.logged.length + 1;
+    final currentSet = countMainSets(targetProg.logged) + 1;
     final prefill = _calculatePrefill(targetProg);
 
     state = AsyncData(
@@ -432,10 +445,12 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   }
 
   void adjustRestTime(int deltaSeconds) {
+    _timerUserActionGen++;
     _timer.add(deltaSeconds);
   }
 
   void skipRest() {
+    _timerUserActionGen++;
     _timer.stop();
   }
 
@@ -475,37 +490,70 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     final setClientId = _pendingSetClientId ?? generateUuidV4();
     _pendingSetClientId = setClientId;
 
-    final loggedSet = LoggedSet(
+    final normalizedGroups = normalizeSupersetGroups([
+      for (final ep in current.exercises) ep.exercise.supersetGroup,
+    ]);
+    final loggedSupersetGroup = normalizedGroups[loggedExIndex];
+
+    final draftSet = LoggedSet(
       clientId: setClientId,
       exerciseId: ex.exerciseId,
       setNumber: loggedSetNumber,
+      dropIndex: 0,
+      supersetGroup: loggedSupersetGroup,
       reps: loggedReps,
       weightKg: loggedWeight,
       restSeconds: 60,
     );
 
-    // Optimistic state calculation
-    final updatedLogged = [...prog.logged, loggedSet];
+    // Optimistic state calculation using post-log main set counts.
+    final updatedLogged = [...prog.logged, draftSet];
     final updatedExercises = [...current.exercises];
     updatedExercises[loggedExIndex] = prog.copyWith(logged: updatedLogged);
 
-    int nextIndex = loggedExIndex;
-    int nextSet = loggedSetNumber + 1;
+    final step = nextExerciseAfterSet(
+      exercises: _toStepList(updatedExercises),
+      loggedIndex: loggedExIndex,
+    );
+    final restSecondsToSend = step.shouldRest ? 60 : 0;
+    final loggedSet = LoggedSet(
+      clientId: setClientId,
+      exerciseId: ex.exerciseId,
+      setNumber: loggedSetNumber,
+      dropIndex: 0,
+      supersetGroup: loggedSupersetGroup,
+      reps: loggedReps,
+      weightKg: loggedWeight,
+      restSeconds: restSecondsToSend,
+    );
+    updatedExercises[loggedExIndex] = prog.copyWith(
+      logged: [...prog.logged, loggedSet],
+    );
+
+    final nextIndex = step.index;
+    final nextProg = updatedExercises[nextIndex];
+    final nextSet = countMainSets(nextProg.logged) + 1;
     double nextWeight = loggedWeight;
     int nextReps = loggedReps;
 
-    if (nextSet > ex.targetSets && nextIndex < updatedExercises.length - 1) {
-      nextIndex++;
-      final nextProg = updatedExercises[nextIndex];
-      nextSet = nextProg.logged.length + 1;
+    if (nextIndex != loggedExIndex) {
       final prefill = _calculatePrefill(nextProg);
       nextWeight = prefill.weight;
       nextReps = prefill.reps;
     }
 
-    // Start rest timer
+    // Start or stop rest timer, capturing enough state to restore on failure.
+    final timerGenAtLog = _timerUserActionGen;
     final wasRestActive = _timer.isActive;
-    _timer.start(60);
+    final prevRemainingSeconds = wasRestActive ? _timer.remainingSeconds : 0;
+    final prevTotalSeconds = wasRestActive ? _timer.totalSeconds : 60;
+    final timerAttemptAt = DateTime.now();
+
+    if (step.shouldRest) {
+      _timer.start(60);
+    } else {
+      _timer.stop();
+    }
 
     // Set optimistic state
     state = AsyncData(
@@ -515,6 +563,11 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
         currentSet: nextSet,
         weightKg: nextWeight,
         reps: nextReps,
+        rest: RestState(
+          isActive: _timer.isActive,
+          remainingSeconds: _timer.remainingSeconds,
+          totalSeconds: _timer.totalSeconds,
+        ),
         isLogging: true,
         error: null,
       ),
@@ -544,9 +597,37 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       if (!_isMounted || gen != _buildGen) return;
       final latest = state.value;
       if (latest == null || latest.session.id != sessionId) return;
-      if (!wasRestActive) {
-        _timer.stop();
+
+      var nextRest = latest.rest;
+      if (_timerUserActionGen == timerGenAtLog) {
+        if (wasRestActive) {
+          final elapsed = DateTime.now().difference(timerAttemptAt).inSeconds;
+          final restored = prevRemainingSeconds - (elapsed > 0 ? elapsed : 0);
+          if (restored > 0) {
+            _timer.start(restored);
+            nextRest = RestState(
+              isActive: _timer.isActive,
+              remainingSeconds: _timer.remainingSeconds,
+              totalSeconds: _timer.totalSeconds,
+            );
+          } else {
+            if (step.shouldRest) {
+              _timer.stop();
+            }
+            nextRest = RestState(
+              isActive: false,
+              remainingSeconds: 0,
+              totalSeconds: prevTotalSeconds,
+            );
+          }
+        } else {
+          if (step.shouldRest) {
+            _timer.stop();
+          }
+          nextRest = loggedRest;
+        }
       }
+
       // Roll back only our own optimistic set against the latest state.
       final rolledBackExercises = [
         for (final ep in latest.exercises)
@@ -565,7 +646,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
           currentSet: loggedSetNumber,
           weightKg: keepLatestSteppers ? latest.weightKg : loggedWeight,
           reps: keepLatestSteppers ? latest.reps : loggedReps,
-          rest: wasRestActive ? latest.rest : loggedRest,
+          rest: nextRest,
           isLogging: false,
           error: e,
         ),
@@ -623,9 +704,11 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
         return false;
       }
 
-      final currentLogged = latest.exercises[latest.currentIndex].logged;
+      final currentMains = mainSetsOnly(
+        latest.exercises[latest.currentIndex].logged,
+      );
       final isLastOfCurrent =
-          currentLogged.isNotEmpty && currentLogged.last.clientId == clientId;
+          currentMains.isNotEmpty && currentMains.last.clientId == clientId;
       final steppersMatchOld =
           latest.weightKg == oldWeight && latest.reps == oldReps;
       final followSteppers = isLastOfCurrent && steppersMatchOld;
@@ -723,12 +806,15 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
       if (extras.isNotEmpty) {
         final target = updatedExercises[deletedExIdx];
         final merged = [...target.logged, ...extras]
-          ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+          ..sort((a, b) {
+            final bySet = a.setNumber.compareTo(b.setNumber);
+            return bySet != 0 ? bySet : a.dropIndex.compareTo(b.dropIndex);
+          });
         updatedExercises[deletedExIdx] = target.copyWith(logged: merged);
       }
 
       final newCurrentSet =
-          updatedExercises[latest.currentIndex].logged.length + 1;
+          countMainSets(updatedExercises[latest.currentIndex].logged) + 1;
       state = AsyncData(
         latest.copyWith(
           exercises: updatedExercises,
@@ -769,7 +855,7 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
           ),
       ];
       final newCurrentSet =
-          updatedExercises[latest.currentIndex].logged.length + 1;
+          countMainSets(updatedExercises[latest.currentIndex].logged) + 1;
       state = AsyncData(
         latest.copyWith(
           session: activeSession,

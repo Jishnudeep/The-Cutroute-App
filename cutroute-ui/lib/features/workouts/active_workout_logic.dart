@@ -4,7 +4,9 @@ import '../../core/utils/pluralize.dart';
 import '../../core/widgets/metric_charts.dart';
 import '../lifts/lift_logic.dart';
 import '../lifts/lift_models.dart';
+import '../routines/superset_logic.dart';
 import 'active_workout_controller.dart';
+import 'dropset_logic.dart';
 import 'workout_models.dart';
 
 double _round2(double value) => (value * 100).roundToDouble() / 100;
@@ -140,23 +142,23 @@ List<SetTableRowData> buildSetTableRows({
   required List<LiftHistoryPoint>? history,
   String? currentSessionId,
 }) {
-  final rowCount = math.max(
-    progress.exercise.targetSets,
-    progress.logged.length,
-  );
+  final mainLogged = mainSetsOnly(progress.logged);
+  final rowCount = math.max(progress.exercise.targetSets, mainLogged.length);
   final prevBySet = <int, PreviousSetItem>{
-    for (final s in progress.previous?.sets ?? const <PreviousSetItem>[])
+    for (final s in mainSetsOnly(
+      progress.previous?.sets ?? const <PreviousSetItem>[],
+    ))
       s.setNumber: s,
   };
   final bestFlags = computeTodayBestFlags(
-    todaySets: progress.logged,
+    todaySets: mainLogged,
     history: history,
     currentSessionId: currentSessionId,
   );
 
   final loggedBySet = <int, (LoggedSet, bool)>{};
-  for (var i = 0; i < progress.logged.length; i++) {
-    final s = progress.logged[i];
+  for (var i = 0; i < mainLogged.length; i++) {
+    final s = mainLogged[i];
     loggedBySet[s.setNumber] = (s, bestFlags[i]);
   }
 
@@ -171,9 +173,8 @@ List<SetTableRowData> buildSetTableRows({
         : formatSetSpoken(prev.weightKg, prev.reps);
 
     final matched = loggedBySet[setNumber];
-    final indexFallback =
-        matched == null && setNumber - 1 < progress.logged.length
-        ? (progress.logged[setNumber - 1], bestFlags[setNumber - 1])
+    final indexFallback = matched == null && setNumber - 1 < mainLogged.length
+        ? (mainLogged[setNumber - 1], bestFlags[setNumber - 1])
         : null;
     final doneEntry = matched ?? indexFallback;
     final isDone = doneEntry != null;
@@ -300,4 +301,139 @@ bool shouldShowVolumeBlock({
   required ExerciseVolumeSummary? summary,
 }) {
   return summary != null && screenHeight >= 700 && textScale <= 1.15;
+}
+
+/// Snapshot of one exercise slot for superset progression decisions.
+class SupersetStepExercise {
+  final int? supersetGroup;
+  final int targetSets;
+  final int mainSetsDone;
+
+  const SupersetStepExercise({
+    required this.supersetGroup,
+    required this.targetSets,
+    required this.mainSetsDone,
+  });
+
+  bool get isOpen => mainSetsDone < targetSets;
+}
+
+/// Target exercise index and whether to run the rest timer after logging a set.
+class NextExerciseResult {
+  final int index;
+  final bool shouldRest;
+
+  const NextExerciseResult({required this.index, required this.shouldRest});
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NextExerciseResult &&
+          index == other.index &&
+          shouldRest == other.shouldRest;
+
+  @override
+  int get hashCode => Object.hash(index, shouldRest);
+
+  @override
+  String toString() =>
+      'NextExerciseResult(index: $index, shouldRest: $shouldRest)';
+}
+
+/// When landing on [index] from a previous exercise or resume, redirects to
+/// the open member of its superset with the fewest main sets (first in order
+/// when equal). Returns [index] itself when not in a superset or none is open.
+int landingExerciseIndex(List<SupersetStepExercise> exercises, int index) {
+  if (exercises.isEmpty) return 0;
+  final safeIndex = index.clamp(0, exercises.length - 1);
+  final groups = normalizeSupersetGroups([
+    for (final e in exercises) e.supersetGroup,
+  ]);
+  final members = supersetMemberIndices(groups, safeIndex);
+  if (members.isEmpty) return safeIndex;
+
+  int? best;
+  for (final m in members) {
+    if (!exercises[m].isOpen) continue;
+    if (best == null ||
+        exercises[m].mainSetsDone < exercises[best].mainSetsDone) {
+      best = m;
+    }
+  }
+  return best ?? safeIndex;
+}
+
+/// Picks the exercise to show on resume: the first open exercise, with
+/// superset landing applied. Returns `0` when all exercises are finished.
+int resumeExerciseIndex(List<SupersetStepExercise> exercises) {
+  final firstOpen = exercises.indexWhere((e) => e.isOpen);
+  if (firstOpen == -1) return 0;
+  return landingExerciseIndex(exercises, firstOpen);
+}
+
+/// Determines which exercise to go to and whether to rest after a main set was
+/// logged at [loggedIndex]. [exercises] must reflect main set counts **after**
+/// the set was added.
+NextExerciseResult nextExerciseAfterSet({
+  required List<SupersetStepExercise> exercises,
+  required int loggedIndex,
+}) {
+  final groups = normalizeSupersetGroups([
+    for (final e in exercises) e.supersetGroup,
+  ]);
+  final members = supersetMemberIndices(groups, loggedIndex);
+
+  if (members.isEmpty) {
+    final logged = exercises[loggedIndex];
+    if (logged.mainSetsDone >= logged.targetSets &&
+        loggedIndex < exercises.length - 1) {
+      return NextExerciseResult(
+        index: landingExerciseIndex(exercises, loggedIndex + 1),
+        shouldRest: true,
+      );
+    }
+    return NextExerciseResult(index: loggedIndex, shouldRest: true);
+  }
+
+  final loggedCount = exercises[loggedIndex].mainSetsDone;
+  final openMembers = [
+    for (final m in members)
+      if (exercises[m].isOpen) m,
+  ];
+
+  // No open member left: rest and advance past the superset (with landing).
+  if (openMembers.isEmpty) {
+    final afterLast = members.last + 1;
+    if (afterLast < exercises.length) {
+      return NextExerciseResult(
+        index: landingExerciseIndex(exercises, afterLast),
+        shouldRest: true,
+      );
+    }
+    return NextExerciseResult(index: loggedIndex, shouldRest: true);
+  }
+
+  // Round not finished: another open member has fewer main sets than count(k).
+  int? behindOther;
+  for (final m in openMembers) {
+    if (m == loggedIndex) continue;
+    final count = exercises[m].mainSetsDone;
+    if (count < loggedCount) {
+      if (behindOther == null || count < exercises[behindOther].mainSetsDone) {
+        behindOther = m;
+      }
+    }
+  }
+  if (behindOther != null) {
+    return NextExerciseResult(index: behindOther, shouldRest: false);
+  }
+
+  // Round finished: rest and go to open member with fewest main sets.
+  var bestOpen = openMembers.first;
+  for (final m in openMembers.skip(1)) {
+    if (exercises[m].mainSetsDone < exercises[bestOpen].mainSetsDone) {
+      bestOpen = m;
+    }
+  }
+  return NextExerciseResult(index: bestOpen, shouldRest: true);
 }

@@ -1364,5 +1364,131 @@ void main() {
         },
       );
     });
+
+    group('superset timer rollback edge cases', () {
+      const pairRoutine = Routine(
+        id: 'rot-pair',
+        name: 'Pair',
+        exercises: [
+          RoutineExercise(
+            id: 're-1',
+            exerciseId: 'ex-1',
+            name: 'Bench',
+            muscleGroup: MuscleGroup.chest,
+            sortOrder: 1,
+            targetSets: 3,
+            targetRepsMin: 8,
+            startWeightKg: 80,
+            supersetGroup: 1,
+          ),
+          RoutineExercise(
+            id: 're-2',
+            exerciseId: 'ex-2',
+            name: 'Row',
+            muscleGroup: MuscleGroup.back,
+            sortOrder: 2,
+            targetSets: 3,
+            targetRepsMin: 8,
+            startWeightKg: 70,
+            supersetGroup: 1,
+          ),
+        ],
+      );
+
+      test(
+        'failing at end of round with no prior rest stops the rest it started',
+        () async {
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(() => mockRepo.logSet(any(), any())).thenAnswer((inv) async {
+            final s = inv.positionalArguments[1] as LoggedSet;
+            if (s.exerciseId == 'ex-2') throw Exception('boom');
+            return s;
+          });
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          await controller.logSet(); // A1 -> B1, no rest
+          expect(container.read(restTimerProvider).isActive, isFalse);
+
+          await controller.logSet(); // B1 fails (would have started rest)
+          expect(container.read(restTimerProvider).isActive, isFalse);
+          expect(
+            container.read(activeWorkoutControllerProvider).value!.currentIndex,
+            1,
+          );
+        },
+      );
+
+      test(
+        'user skipping rest during a failing log keeps rest stopped',
+        () async {
+          final hold = Completer<LoggedSet>();
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => hold.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          container.read(restTimerProvider).start(40);
+
+          final pending = controller.logSet(); // A1 -> stops rest
+          controller.skipRest(); // user explicitly skipped
+          hold.completeError(Exception('boom'));
+          await pending;
+
+          expect(container.read(restTimerProvider).isActive, isFalse);
+        },
+      );
+
+      test(
+        'failing mid-round after prior rest would have ended leaves rest stopped',
+        () async {
+          final hold = Completer<LoggedSet>();
+          when(() => mockRepo.active()).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.start(
+              clientId: any(named: 'clientId'),
+              routineId: 'rot-pair',
+            ),
+          ).thenAnswer((_) async => testSession);
+          when(() => mockRepo.previous(any())).thenAnswer((_) async => null);
+          when(
+            () => mockRepo.logSet(any(), any()),
+          ).thenAnswer((_) => hold.future);
+
+          final controller = container.read(
+            activeWorkoutControllerProvider.notifier,
+          );
+          await controller.start(pairRoutine);
+          container.read(restTimerProvider).start(2);
+
+          final pending = controller.logSet(); // A1 -> stops rest
+          await Future<void>.delayed(const Duration(milliseconds: 2200));
+          hold.completeError(Exception('boom'));
+          await pending;
+
+          expect(container.read(restTimerProvider).isActive, isFalse);
+        },
+      );
+    });
   });
 }

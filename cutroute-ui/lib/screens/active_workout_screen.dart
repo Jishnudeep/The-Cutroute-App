@@ -13,8 +13,11 @@ import '../core/widgets/metric_charts.dart';
 import '../core/widgets/number_stepper.dart';
 import '../features/lifts/lift_models.dart';
 import '../features/lifts/lift_providers.dart';
+import '../features/routines/routine_models.dart';
+import '../features/routines/superset_logic.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/active_workout_logic.dart';
+import '../features/workouts/dropset_logic.dart';
 import '../features/workouts/set_edit_sheet.dart';
 import '../features/workouts/workout_models.dart';
 import 'workouts_routines_screen.dart' show workoutCalendarProvider;
@@ -33,6 +36,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   Timer? _elapsedTimer;
   Duration _elapsed = Duration.zero;
   bool _redirectScheduled = false;
+  int? _lastScrolledIndex;
 
   void _leaveScreen(BuildContext context) {
     final router = GoRouter.maybeOf(context);
@@ -84,14 +88,28 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   void _scrollToCurrentChip(int index) {
-    if (!_chipScrollController.hasClients) return;
-    const chipWidth = 52.0;
-    final targetOffset = (index * chipWidth) - 100.0;
-    _chipScrollController.animateTo(
-      targetOffset.clamp(0.0, _chipScrollController.position.maxScrollExtent),
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-    );
+    if (!mounted || !_chipScrollController.hasClients) return;
+    const chipWidth = 50.0;
+    final viewport = _chipScrollController.position.viewportDimension;
+    final targetOffset = ((index * chipWidth) - (viewport - chipWidth) / 2)
+        .clamp(0.0, _chipScrollController.position.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _chipScrollController.jumpTo(targetOffset);
+    } else {
+      _chipScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  void _scheduleScrollToChip(int index) {
+    if (_lastScrolledIndex == index) return;
+    _lastScrolledIndex = index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scrollToCurrentChip(index);
+    });
   }
 
   void _showOverview(ActiveWorkoutState state) {
@@ -138,7 +156,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   void _showConfirmation(BuildContext context, ActiveWorkoutState state) {
     final totalLogged = state.exercises.fold<int>(
       0,
-      (sum, e) => sum + e.logged.length,
+      (sum, e) => sum + countMainSets(e.logged),
     );
 
     showOrangeModalBottomSheet<void>(
@@ -241,6 +259,16 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final asyncState = ref.watch(activeWorkoutControllerProvider);
+    ref.listen<AsyncValue<ActiveWorkoutState?>>(
+      activeWorkoutControllerProvider,
+      (previous, next) {
+        final nextState = next.value;
+        if (nextState != null &&
+            nextState.currentIndex != previous?.value?.currentIndex) {
+          _scheduleScrollToChip(nextState.currentIndex);
+        }
+      },
+    );
 
     return OrangeThemeScope(
       child: asyncState.when(
@@ -344,6 +372,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
             return const Scaffold(backgroundColor: OrangeColors.background);
           }
           _redirectScheduled = false;
+          _scheduleScrollToChip(state.currentIndex);
 
           return _buildActiveBody(context, state);
         },
@@ -354,6 +383,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   Widget _buildActiveBody(BuildContext context, ActiveWorkoutState state) {
     final currentProg = state.exercises[state.currentIndex];
     final exercise = currentProg.exercise;
+    final labels = supersetLabels([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final currentSupersetLabel = labels[state.currentIndex];
     final historyAsync = ref.watch(liftHistoryProvider(exercise.exerciseId));
     final List<LiftHistoryPoint>? history =
         historyAsync.hasValue && !historyAsync.hasError
@@ -445,7 +478,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _buildExerciseHeader(exercise, isShort),
+                            _buildExerciseHeader(
+                              exercise,
+                              currentSupersetLabel,
+                              isShort,
+                            ),
                             SizedBox(height: isShort ? 2 : 10),
                             _SetTable(
                               rows: rows,
@@ -576,8 +613,17 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   }
 
   Widget _buildExerciseChipsStrip(ActiveWorkoutState state) {
+    final groups = normalizeSupersetGroups([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final labels = supersetLabels([
+      for (final e in state.exercises) e.exercise.supersetGroup,
+    ]);
+    final hasSuperset = labels.any((l) => l != null);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
     return SizedBox(
-      height: 50,
+      height: hasSuperset ? 56 : 50,
       child: ListView.builder(
         controller: _chipScrollController,
         scrollDirection: Axis.horizontal,
@@ -599,74 +645,158 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 
           final prog = state.exercises[index];
           final isCurrent = index == state.currentIndex;
-          final isDone = prog.logged.length >= prog.exercise.targetSets;
-          final setsDone = prog.logged.length;
+          final setsDone = countMainSets(prog.logged);
           final setsTarget = prog.exercise.targetSets;
+          final isDone = setsDone >= setsTarget;
+          final label = labels[index];
+          final group = groups[index];
+          final isLinked = group != null;
+          final isFirstInGroup =
+              isLinked && (index == 0 || groups[index - 1] != group);
+          final isLastInGroup =
+              isLinked &&
+              (index == state.exercises.length - 1 ||
+                  groups[index + 1] != group);
 
-          return Padding(
-            padding: const EdgeInsets.only(right: 2),
-            child: Semantics(
-              button: true,
-              selected: isCurrent,
-              label:
-                  'Exercise ${index + 1} of ${state.exercises.length}: '
-                  '${prog.exercise.name}, $setsDone of $setsTarget sets done',
+          final semanticLabel = isLinked
+              ? 'Exercise ${index + 1} of ${state.exercises.length}: '
+                    '${prog.exercise.name}, superset $label, '
+                    '$setsDone of $setsTarget sets done'
+              : 'Exercise ${index + 1} of ${state.exercises.length}: '
+                    '${prog.exercise.name}, $setsDone of $setsTarget sets done';
+
+          final chipTextColor = isCurrent
+              ? OrangeColors.onAccent
+              : OrangeColors.textSecondary;
+
+          Widget chipChild;
+          if (isLinked) {
+            if (isDone && !isCurrent) {
+              chipChild = textScale >= 1.3
+                  ? Icon(Icons.check, size: 20, color: chipTextColor)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.check, size: 12, color: chipTextColor),
+                        Text(
+                          label!,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.0,
+                            color: chipTextColor,
+                          ),
+                        ),
+                      ],
+                    );
+            } else {
+              chipChild = Text(
+                label!,
+                style: GoogleFonts.inter(
+                  fontSize: textScale >= 1.5 || label.length > 2 ? 12 : 14,
+                  fontWeight: FontWeight.w600,
+                  color: chipTextColor,
+                ),
+              );
+            }
+          } else if (isDone && !isCurrent) {
+            chipChild = Icon(Icons.check, size: 20, color: chipTextColor);
+          } else {
+            chipChild = Text(
+              '${index + 1}',
+              style: GoogleFonts.inter(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: chipTextColor,
+              ),
+            );
+          }
+
+          final chipInner = Container(
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            padding: isLinked && textScale >= 1.5
+                ? const EdgeInsets.symmetric(horizontal: 8)
+                : EdgeInsets.zero,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: isCurrent
+                  ? OrangeColors.text
+                  : isDone
+                  ? OrangeColors.raised
+                  : Colors.transparent,
+              border: isCurrent || isDone
+                  ? null
+                  : Border.all(color: OrangeColors.outline, width: 1),
+            ),
+            child: Center(widthFactor: 1.0, child: chipChild),
+          );
+
+          final chipButton = Semantics(
+            button: true,
+            selected: isCurrent,
+            label: semanticLabel,
+            onTap: () {
+              ref.read(activeWorkoutControllerProvider.notifier).jumpTo(index);
+              _scrollToCurrentChip(index);
+            },
+            excludeSemantics: true,
+            child: InkWell(
+              key: Key('exercise-chip-${index + 1}'),
+              borderRadius: BorderRadius.circular(24),
               onTap: () {
                 ref
                     .read(activeWorkoutControllerProvider.notifier)
                     .jumpTo(index);
                 _scrollToCurrentChip(index);
               },
-              excludeSemantics: true,
-              child: InkWell(
-                key: Key('exercise-chip-${index + 1}'),
-                borderRadius: BorderRadius.circular(24),
-                onTap: () {
-                  ref
-                      .read(activeWorkoutControllerProvider.notifier)
-                      .jumpTo(index);
-                  _scrollToCurrentChip(index);
-                },
-                child: SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Center(child: chipInner),
+                ),
+              ),
+            ),
+          );
+
+          if (!hasSuperset) {
+            return Padding(
+              padding: const EdgeInsets.only(right: 2),
+              child: SizedBox(width: 48, height: 48, child: chipButton),
+            );
+          }
+
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 50),
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Align(alignment: Alignment.center, child: chipButton),
+                ),
+                if (isLinked)
+                  Positioned(
+                    left: isFirstInGroup ? 3 : 0,
+                    right: isLastInGroup ? 3 : 0,
+                    bottom: 1,
                     child: Container(
-                      width: 44,
-                      height: 44,
+                      key: Key('superset-chip-bar-$index'),
+                      height: 3,
                       decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isCurrent
-                            ? OrangeColors.text
-                            : isDone
-                            ? OrangeColors.raised
-                            : Colors.transparent,
-                        border: isCurrent || isDone
-                            ? null
-                            : Border.all(color: OrangeColors.outline, width: 1),
-                      ),
-                      child: Center(
-                        child: isDone && !isCurrent
-                            ? const Icon(
-                                Icons.check,
-                                size: 20,
-                                color: OrangeColors.textSecondary,
-                              )
-                            : Text(
-                                '${index + 1}',
-                                style: GoogleFonts.inter(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: isCurrent
-                                      ? OrangeColors.onAccent
-                                      : OrangeColors.textSecondary,
-                                ),
-                              ),
+                        color: OrangeColors.accent,
+                        borderRadius: BorderRadius.horizontal(
+                          left: isFirstInGroup
+                              ? const Radius.circular(1.5)
+                              : Radius.zero,
+                          right: isLastInGroup
+                              ? const Radius.circular(1.5)
+                              : Radius.zero,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
           );
         },
@@ -674,19 +804,38 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
     );
   }
 
-  Widget _buildExerciseHeader(dynamic exercise, bool isShort) {
+  Widget _buildExerciseHeader(
+    RoutineExercise exercise,
+    String? supersetLabel,
+    bool isShort,
+  ) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final titleColumn = Column(
+    final eyebrow = supersetLabel != null
+        ? Semantics(
+            label: 'Superset $supersetLabel, ${exercise.muscleGroup.label}',
+            excludeSemantics: true,
+            child: Text(
+              '$supersetLabel superset · ${exercise.muscleGroup.label}',
+              style: GoogleFonts.inter(
+                fontSize: 13,
+                fontWeight: FontWeight.w400,
+                color: OrangeColors.textSecondary,
+              ),
+            ),
+          )
+        : Text(
+            exercise.muscleGroup.label,
+            style: GoogleFonts.inter(
+              fontSize: 13,
+              fontWeight: FontWeight.w400,
+              color: OrangeColors.textSecondary,
+            ),
+          );
+
+    final rawTitleColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          exercise.muscleGroup.label,
-          style: GoogleFonts.inter(
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-            color: OrangeColors.textSecondary,
-          ),
-        ),
+        eyebrow,
         const SizedBox(height: 1),
         Text(
           exercise.name,
@@ -699,6 +848,26 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         ),
       ],
     );
+
+    final titleColumn = supersetLabel != null
+        ? IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  key: const Key('superset-header-bar'),
+                  width: 4,
+                  decoration: BoxDecoration(
+                    color: OrangeColors.accent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: rawTitleColumn),
+              ],
+            ),
+          )
+        : rawTitleColumn;
 
     final graphsButton = OutlinedButton.icon(
       style: OutlinedButton.styleFrom(
