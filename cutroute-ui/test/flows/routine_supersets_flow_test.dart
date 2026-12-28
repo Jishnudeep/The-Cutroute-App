@@ -283,6 +283,27 @@ void main() {
           expect(find.text('B1'), findsOneWidget);
           expect(find.text('C1'), findsOneWidget);
 
+          // Middle card (B1) has square left corners so the accent bar is straight.
+          final middleCardId = container
+              .read(routineEditorControllerProvider)
+              .exercises[1]
+              .cardId!;
+          final middleClip = tester.widget<ClipRRect>(
+            find.ancestor(
+              of: find.byKey(ValueKey('superset-bar-$middleCardId')),
+              matching: find.byType(ClipRRect),
+            ),
+          );
+          expect(
+            middleClip.borderRadius.resolve(TextDirection.ltr),
+            const BorderRadius.only(
+              topLeft: Radius.zero,
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.zero,
+              bottomRight: Radius.circular(16),
+            ),
+          );
+
           // Unlink gap between B1 and C1 -> A1, B1 remain linked; C1 becomes 3.
           await tester.tap(unlinkButtonBetween('Barbell Row', 'Bicep Curl'));
           await tester.pumpAndSettle();
@@ -321,6 +342,58 @@ void main() {
                   ),
             ),
             findsNWidgets(2),
+          );
+
+          // Linked left corners are square (radius 0); unlinked corners stay 16.
+          final editorExercises = container
+              .read(routineEditorControllerProvider)
+              .exercises;
+          BorderRadius radiusFor(int index) {
+            final cardId = editorExercises[index].cardId!;
+            final clip = tester.widget<ClipRRect>(
+              find.ancestor(
+                of: find.byKey(ValueKey('superset-bar-$cardId')),
+                matching: find.byType(ClipRRect),
+              ),
+            );
+            return clip.borderRadius.resolve(TextDirection.ltr);
+          }
+
+          expect(
+            radiusFor(0),
+            const BorderRadius.only(
+              topLeft: Radius.circular(16),
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.zero,
+              bottomRight: Radius.circular(16),
+            ),
+          );
+          expect(
+            radiusFor(1),
+            const BorderRadius.only(
+              topLeft: Radius.zero,
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.circular(16),
+              bottomRight: Radius.circular(16),
+            ),
+          );
+          expect(
+            radiusFor(2),
+            const BorderRadius.only(
+              topLeft: Radius.circular(16),
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.zero,
+              bottomRight: Radius.circular(16),
+            ),
+          );
+          expect(
+            radiusFor(3),
+            const BorderRadius.only(
+              topLeft: Radius.zero,
+              topRight: Radius.circular(16),
+              bottomLeft: Radius.circular(16),
+              bottomRight: Radius.circular(16),
+            ),
           );
 
           // Check card semantics.
@@ -732,6 +805,88 @@ void main() {
                   ),
             ),
             findsNWidgets(2),
+          );
+          expect(
+            find.bySemanticsLabel('superset A1, Bench Press, 3 sets'),
+            findsOneWidget,
+          );
+          expect(
+            find.bySemanticsLabel('superset B1, Barbell Row, 3 sets'),
+            findsOneWidget,
+          );
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'routine preview sheet sorts out-of-order exercises by sort_order',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await pumpRealApp(
+            tester,
+            routines: [
+              {
+                'id': 'r-unordered',
+                'name': 'Unordered Upper',
+                'exercises': [
+                  _exJson(
+                    're-1',
+                    'ex-bench',
+                    'Bench Press',
+                    'chest',
+                    1,
+                    supersetGroup: 1,
+                  ),
+                  _exJson('re-3', 'ex-curl', 'Bicep Curl', 'biceps', 3),
+                  _exJson(
+                    're-2',
+                    'ex-row',
+                    'Barbell Row',
+                    'back',
+                    2,
+                    supersetGroup: 1,
+                  ),
+                ],
+              },
+            ],
+          );
+          await openRoutinePreview(tester, 'Unordered Upper');
+
+          final sheet = find.byType(BottomSheet);
+          final benchY = tester
+              .getTopLeft(
+                find.descendant(of: sheet, matching: find.text('Bench Press')),
+              )
+              .dy;
+          final rowY = tester
+              .getTopLeft(
+                find.descendant(of: sheet, matching: find.text('Barbell Row')),
+              )
+              .dy;
+          final curlY = tester
+              .getTopLeft(
+                find.descendant(of: sheet, matching: find.text('Bicep Curl')),
+              )
+              .dy;
+          expect(benchY, lessThan(rowY));
+          expect(rowY, lessThan(curlY));
+
+          expect(find.text('A1'), findsOneWidget);
+          expect(find.text('B1'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('preview-superset-bar-re-1')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('preview-superset-bar-re-2')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('preview-superset-bar-re-3')),
+            findsNothing,
           );
           expect(
             find.bySemanticsLabel('superset A1, Bench Press, 3 sets'),

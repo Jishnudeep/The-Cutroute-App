@@ -89,7 +89,7 @@ void main() {
       expect(controller.state.exercises[1].sortOrder, 2);
     });
 
-    test('removeAt removes exercise and adjusts sort_order', () {
+    test('removeCardAt removes exercise and adjusts sort_order', () {
       final controller = container.read(
         routineEditorControllerProvider.notifier,
       );
@@ -108,7 +108,7 @@ void main() {
         ),
       );
 
-      controller.removeAt(0);
+      controller.removeCardAt(0);
 
       expect(controller.state.exercises.length, 1);
       expect(controller.state.exercises.first.exerciseId, 'ex-2');
@@ -234,7 +234,7 @@ void main() {
           expect(secondId, isNotNull);
           expect(firstId, isNot(secondId));
 
-          // copyWith, reorder, removeAt, insertAt all preserve cardId.
+          // copyWith, reorder, removeCardAt, undoRemove all preserve cardId.
           final copied = controller.state.exercises[0].copyWith(targetSets: 5);
           expect(copied.cardId, firstId);
 
@@ -242,11 +242,11 @@ void main() {
           expect(controller.state.exercises[0].cardId, secondId);
           expect(controller.state.exercises[1].cardId, firstId);
 
-          final removed = controller.removeAt(1)!;
-          expect(removed.cardId, firstId);
+          final removed = controller.removeCardAt(1)!;
+          expect(removed.exercise.cardId, firstId);
           expect(controller.state.exercises.single.cardId, secondId);
 
-          controller.insertAt(1, removed);
+          expect(controller.undoRemove(removed), UndoRemoveStatus.undone);
           expect(controller.state.exercises[1].cardId, firstId);
 
           // New draft or reloaded draft never reuses earlier cardIds.
@@ -292,16 +292,27 @@ void main() {
           final controller = container.read(
             routineEditorControllerProvider.notifier,
           );
-          controller.insertAt(
-            0,
-            const RoutineExerciseDraft(
-              exerciseId: 'ex-bench',
-              name: 'Bench Press',
-              muscleGroup: MuscleGroup.chest,
-              sortOrder: 1,
-              targetSets: 3,
+          controller.addExercise(bench);
+          final removed = controller.removeCardAt(0)!;
+          final undoStatus = controller.undoRemove(
+            RemovedExercise(
+              exercise: const RoutineExerciseDraft(
+                exerciseId: 'ex-bench',
+                name: 'Bench Press',
+                muscleGroup: MuscleGroup.chest,
+                sortOrder: 1,
+                targetSets: 3,
+              ),
+              index: removed.index,
+              prevCardId: removed.prevCardId,
+              nextCardId: removed.nextCardId,
+              linkedToPrev: removed.linkedToPrev,
+              linkedToNext: removed.linkedToNext,
+              otherCountOfSameExercise: removed.otherCountOfSameExercise,
+              draftEpoch: removed.draftEpoch,
             ),
           );
+          expect(undoStatus, UndoRemoveStatus.undone);
 
           final cardId = controller.state.exercises.single.cardId;
           expect(cardId, isNotNull);
@@ -425,7 +436,7 @@ void main() {
 
           // Remove card then Undo does nothing.
           final swapRemoved = controller.replaceExercise(card0Id, row);
-          controller.removeAt(1);
+          controller.removeCardAt(1);
           expect(
             controller.undoExerciseChange(swapRemoved.change!),
             UndoExerciseChangeStatus.missing,

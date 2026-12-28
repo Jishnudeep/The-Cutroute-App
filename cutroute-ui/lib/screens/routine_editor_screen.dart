@@ -601,9 +601,9 @@ class _RoutineExerciseItemCard extends StatelessWidget {
     final cardId = exercise.cardId;
     final cardRadius = showBar
         ? BorderRadius.only(
-            topLeft: Radius.circular(linkedToPrev ? 4 : 16),
+            topLeft: Radius.circular(linkedToPrev ? 0 : 16),
             topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(linkedToNext ? 4 : 16),
+            bottomLeft: Radius.circular(linkedToNext ? 0 : 16),
             bottomRight: const Radius.circular(16),
           )
         : BorderRadius.circular(16);
