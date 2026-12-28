@@ -147,18 +147,8 @@ class LocalNotificationRestAlert implements RestAlert {
     AppLifecycleState? Function()? lifecycleState,
   }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
        _now = now ?? DateTime.now,
-       _askedStore =
-           askedStore ??
-           SecureConsentStore(
-             storageKey: permissionAskedKey,
-             logLabel: 'rest alert permission asked',
-           ),
-       _dismissedStore =
-           dismissedStore ??
-           SecureConsentStore(
-             storageKey: hintDismissedKey,
-             logLabel: 'rest alert hint dismissed',
-           ),
+       _askedStore = askedStore ?? _defaultPermissionAskedStore(),
+       _dismissedStore = dismissedStore ?? _defaultHintDismissedStore(),
        _lifecycleState =
            lifecycleState ?? (() => WidgetsBinding.instance.lifecycleState);
 
@@ -198,10 +188,8 @@ class LocalNotificationRestAlert implements RestAlert {
   @override
   void countdownFinished(DateTime endsAt) {
     if (_disposed) return;
+    if (_pendingEndsAt != endsAt) return;
     final op = _latestOp;
-    final expectedEndsAt = _pendingEndsAt;
-    if (expectedEndsAt != null && expectedEndsAt != endsAt) return;
-    if (expectedEndsAt == null && op != 0) return;
     _enqueue(() => _runCountdownFinished(op, endsAt));
   }
 
@@ -598,15 +586,12 @@ class LocalNotificationRestAlert implements RestAlert {
 
   Future<void> _runCountdownFinished(int op, DateTime endsAt) async {
     if (_disposed || op != _latestOp) return;
-    if (_pendingEndsAt != null && _pendingEndsAt != endsAt) return;
     if (!_isAppOpen || !_isOnTime(endsAt)) return;
     if (!await _ensureInitialized()) return;
     if (_disposed || op != _latestOp) return;
-    if (_pendingEndsAt != null && _pendingEndsAt != endsAt) return;
 
     final enabled = await _areNotificationsEnabled();
     if (_disposed || op != _latestOp) return;
-    if (_pendingEndsAt != null && _pendingEndsAt != endsAt) return;
     if (enabled != null) {
       unawaited(_syncHintForStatus(enabled));
     }
@@ -615,7 +600,7 @@ class LocalNotificationRestAlert implements RestAlert {
       if (_isAppOpen && _isOnTime(endsAt)) {
         await _vibrateSafely();
       }
-      if (op == _latestOp && _pendingEndsAt == endsAt) {
+      if (op == _latestOp) {
         _pendingEndsAt = null;
       }
       return;
@@ -624,16 +609,14 @@ class LocalNotificationRestAlert implements RestAlert {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     final canExact = await _canScheduleExactNotifications();
     if (_disposed || op != _latestOp) return;
-    if (_pendingEndsAt != null && _pendingEndsAt != endsAt) return;
 
     if (canExact == false) {
       if (!_isAppOpen || !_isOnTime(endsAt)) return;
       await _vibrateSafely();
       // Recheck after awaiting vibration so a newer rest is never cancelled.
       if (_disposed || op != _latestOp) return;
-      if (_pendingEndsAt != null && _pendingEndsAt != endsAt) return;
       await _cancelSafely();
-      if (op == _latestOp && _pendingEndsAt == endsAt) {
+      if (op == _latestOp) {
         _pendingEndsAt = null;
       }
     }
@@ -648,18 +631,22 @@ class LocalNotificationRestAlert implements RestAlert {
   }
 }
 
+ConsentStore _defaultPermissionAskedStore() => SecureConsentStore(
+  storageKey: LocalNotificationRestAlert.permissionAskedKey,
+  logLabel: 'rest alert permission asked',
+);
+
+ConsentStore _defaultHintDismissedStore() => SecureConsentStore(
+  storageKey: LocalNotificationRestAlert.hintDismissedKey,
+  logLabel: 'rest alert hint dismissed',
+);
+
 final restAlertPermissionAskedStoreProvider = Provider<ConsentStore>((ref) {
-  return SecureConsentStore(
-    storageKey: LocalNotificationRestAlert.permissionAskedKey,
-    logLabel: 'rest alert permission asked',
-  );
+  return _defaultPermissionAskedStore();
 });
 
 final restAlertHintDismissedStoreProvider = Provider<ConsentStore>((ref) {
-  return SecureConsentStore(
-    storageKey: LocalNotificationRestAlert.hintDismissedKey,
-    logLabel: 'rest alert hint dismissed',
-  );
+  return _defaultHintDismissedStore();
 });
 
 final restAlertProvider = Provider<RestAlert>((ref) {

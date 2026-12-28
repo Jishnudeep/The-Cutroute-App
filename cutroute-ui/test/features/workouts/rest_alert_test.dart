@@ -1055,7 +1055,8 @@ void main() {
     );
 
     test('treats null lifecycle state as open and vibrates at zero', () async {
-      final now = DateTime.now().toUtc();
+      var now = DateTime.now().toUtc();
+      final endsAt = now.add(const Duration(seconds: 60));
       notifHandler = (call) async {
         if (call.method == 'initialize') return true;
         if (call.method == 'areNotificationsEnabled') return false;
@@ -1065,13 +1066,18 @@ void main() {
       final alert = makeAlert(now: () => now, lifecycleState: () => null);
       addTearDown(alert.dispose);
 
-      alert.countdownFinished(now);
+      alert.schedule(endsAt);
+      await _flushAsync();
+
+      now = endsAt;
+      alert.countdownFinished(endsAt);
       await _flushAsync();
       expect(vibrations.length, 1);
     });
 
     test('does not vibrate when app is in background', () async {
-      final now = DateTime.now().toUtc();
+      var now = DateTime.now().toUtc();
+      final endsAt = now.add(const Duration(seconds: 60));
       notifHandler = (call) async {
         if (call.method == 'initialize') return true;
         if (call.method == 'areNotificationsEnabled') return false;
@@ -1084,14 +1090,18 @@ void main() {
       );
       addTearDown(alert.dispose);
 
-      alert.countdownFinished(now);
+      alert.schedule(endsAt);
+      await _flushAsync();
+
+      now = endsAt;
+      alert.countdownFinished(endsAt);
       await _flushAsync();
       expect(vibrations, isEmpty);
     });
 
     test('does not vibrate when countdown is noticed late', () async {
       final endsAt = DateTime.now().toUtc();
-      final lateNow = endsAt.add(const Duration(seconds: 10));
+      var now = endsAt.subtract(const Duration(seconds: 60));
       notifHandler = (call) async {
         if (call.method == 'initialize') return true;
         if (call.method == 'areNotificationsEnabled') return false;
@@ -1099,11 +1109,15 @@ void main() {
       };
 
       final alert = makeAlert(
-        now: () => lateNow,
+        now: () => now,
         lifecycleState: () => AppLifecycleState.resumed,
       );
       addTearDown(alert.dispose);
 
+      alert.schedule(endsAt);
+      await _flushAsync();
+
+      now = endsAt.add(const Duration(seconds: 10));
       alert.countdownFinished(endsAt);
       await _flushAsync();
       expect(vibrations, isEmpty);
@@ -1383,7 +1397,8 @@ void main() {
     );
 
     test('vibrate error does not throw or break subsequent calls', () async {
-      final now = DateTime.now().toUtc();
+      var now = DateTime.now().toUtc();
+      final endsAt = now.add(const Duration(seconds: 60));
       notifHandler = (call) async {
         if (call.method == 'initialize') return true;
         if (call.method == 'areNotificationsEnabled') return false;
@@ -1396,7 +1411,12 @@ void main() {
       final alert = makeAlert(now: () => now);
       addTearDown(alert.dispose);
 
-      expect(() => alert.countdownFinished(now), returnsNormally);
+      alert.schedule(endsAt);
+      await _flushAsync();
+      recorded.clear();
+
+      now = endsAt;
+      expect(() => alert.countdownFinished(endsAt), returnsNormally);
       await _flushAsync();
       expect(vibrations.length, 1);
 
