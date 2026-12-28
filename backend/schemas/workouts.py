@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Annotated
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from backend.schemas.common import MuscleGroup, Notes, Reps, Rpe, SetWeightKg
 from backend.services.workout_stats import HistoryPoint
 
@@ -23,6 +23,17 @@ class SetIn(BaseModel):
     weight_kg: SetWeightKg
     rest_seconds: Annotated[int, Field(ge=0, le=3600)] | None = None
     completed: bool = True
+
+
+class SetPatch(BaseModel):
+    reps: Reps | None = None
+    weight_kg: SetWeightKg | None = None
+
+    @model_validator(mode="after")
+    def require_at_least_one_field(self) -> "SetPatch":
+        if self.reps is None and self.weight_kg is None:
+            raise ValueError("Provide reps or weight_kg.")
+        return self
 
 
 class SetOut(BaseModel):

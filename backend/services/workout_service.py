@@ -1,6 +1,7 @@
 import logging
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from fastapi import HTTPException, status
 from supabase import AsyncClient
 
 from backend.services.query import MAX_QUERY_ROWS, fetch_all_rows
@@ -25,6 +26,8 @@ __all__ = [
     "get_workout_detail",
     "compute_workout_stats",
     "build_lifts_list",
+    "update_logged_set",
+    "delete_logged_set",
 ]
 
 
@@ -512,3 +515,173 @@ async def build_lifts_list(
 
     lifts.sort(key=lambda item: (-item[0], item[1]))
     return [item[2] for item in lifts]
+
+
+def _set_renumber_key(row: dict[str, Any]) -> tuple[int, bool, float, str]:
+    """Order remaining sets by (set_number, logged_at), rows without logged_at last."""
+    set_num = int(row.get("set_number") or 0)
+    la = row.get("logged_at")
+    row_id = str(row.get("id") or "")
+    if la is None:
+        return (set_num, True, 0.0, row_id)
+    return (set_num, False, parse_datetime(str(la)).timestamp(), row_id)
+
+
+async def _get_owned_workout_session(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+) -> dict[str, Any]:
+    sess_res = await (
+        supabase_client.table("workout_sessions")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("id", session_id)
+        .execute()
+    )
+    if not sess_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workout not found",
+        )
+    return sess_res.data[0]
+
+
+async def _get_owned_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+) -> dict[str, Any]:
+    set_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("id", set_id)
+        .execute()
+    )
+    if not set_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+    return set_res.data[0]
+
+
+async def update_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+    *,
+    reps: int | None,
+    weight_kg: float | None,
+) -> dict[str, Any]:
+    """Update reps and/or weight_kg on an owned logged set in an active or completed workout."""
+    session = await _get_owned_workout_session(supabase_client, user_id, session_id)
+    session_status = session.get("status")
+    if session_status not in ("in_progress", "completed"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This workout was cancelled, so its sets can't be changed",
+        )
+
+    updates: dict[str, Any] = {}
+    if reps is not None:
+        updates["reps"] = reps
+    if weight_kg is not None:
+        updates["weight_kg"] = weight_kg
+    if not updates:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Provide reps or weight_kg.",
+        )
+
+    await _get_owned_logged_set(supabase_client, user_id, session_id, set_id)
+
+    upd_res = await (
+        supabase_client.table("workout_sets_logged")
+        .update(updates)
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("id", set_id)
+        .execute()
+    )
+    if not upd_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+    return upd_res.data[0]
+
+
+async def delete_logged_set(
+    supabase_client: AsyncClient,
+    user_id: str,
+    session_id: str,
+    set_id: str,
+) -> list[dict[str, Any]]:
+    """Delete an owned logged set from an in-progress workout and renumber that exercise's remaining sets."""
+    session = await _get_owned_workout_session(supabase_client, user_id, session_id)
+    session_status = session.get("status")
+    if session_status != "in_progress":
+        detail = (
+            "This workout is finished, so its sets can't be deleted"
+            if session_status == "completed"
+            else "This workout was cancelled, so its sets can't be deleted"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=detail,
+        )
+
+    existing_set = await _get_owned_logged_set(supabase_client, user_id, session_id, set_id)
+    exercise_id = existing_set["exercise_id"]
+
+    del_res = await (
+        supabase_client.table("workout_sets_logged")
+        .delete()
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("id", set_id)
+        .execute()
+    )
+    if not del_res.data:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Set not found",
+        )
+
+    remaining_res = await (
+        supabase_client.table("workout_sets_logged")
+        .select("*")
+        .eq("user_id", user_id)
+        .eq("session_id", session_id)
+        .eq("exercise_id", exercise_id)
+        .execute()
+    )
+    remaining = sorted(remaining_res.data or [], key=_set_renumber_key)
+
+    result: list[dict[str, Any]] = []
+    for new_number, row in enumerate(remaining, start=1):
+        if row.get("set_number") != new_number:
+            upd_res = await (
+                supabase_client.table("workout_sets_logged")
+                .update({"set_number": new_number})
+                .eq("user_id", user_id)
+                .eq("session_id", session_id)
+                .eq("id", row["id"])
+                .execute()
+            )
+            if upd_res.data:
+                result.append(upd_res.data[0])
+            else:
+                logger.warning(
+                    "Set vanished while renumbering in session %s for user %s",
+                    session_id,
+                    user_id,
+                )
+        else:
+            result.append(row)
+    return result

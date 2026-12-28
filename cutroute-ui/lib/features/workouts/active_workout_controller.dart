@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/api/api_exception.dart';
 import '../../core/utils/uuid.dart';
 import '../routines/routine_models.dart';
 import 'rest_timer.dart';
@@ -66,6 +67,7 @@ class ActiveWorkoutState {
   final int reps;
   final RestState rest;
   final bool isLogging;
+  final bool isSavingSet;
   final Object? error;
 
   const ActiveWorkoutState({
@@ -77,6 +79,7 @@ class ActiveWorkoutState {
     required this.reps,
     required this.rest,
     this.isLogging = false,
+    this.isSavingSet = false,
     this.error,
   });
 
@@ -89,6 +92,7 @@ class ActiveWorkoutState {
     int? reps,
     RestState? rest,
     bool? isLogging,
+    bool? isSavingSet,
     Object? error = _sentinel,
   }) {
     return ActiveWorkoutState(
@@ -100,6 +104,7 @@ class ActiveWorkoutState {
       reps: reps ?? this.reps,
       rest: rest ?? this.rest,
       isLogging: isLogging ?? this.isLogging,
+      isSavingSet: isSavingSet ?? this.isSavingSet,
       error: identical(error, _sentinel) ? this.error : error,
     );
   }
@@ -140,10 +145,20 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
   Routine? _lastRoutine;
   WorkoutSession? _lastResumeSession;
   String? _pendingDiscardSessionId;
+  bool _active = false;
+  int _buildGen = 0;
+
+  bool get _isMounted => ref.mounted && _active;
 
   @override
   FutureOr<ActiveWorkoutState?> build() {
+    final gen = ++_buildGen;
+    _active = true;
+    _pendingSetClientId = null;
     ref.onDispose(() {
+      if (_buildGen == gen) {
+        _active = false;
+      }
       _timerSubscription?.cancel();
     });
     return null;
@@ -424,12 +439,36 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     _timer.stop();
   }
 
+  ({int exerciseIndex, int setIndex, LoggedSet set})? _findSetByClientId(
+    List<ExerciseProgress> exercises,
+    String clientId,
+  ) {
+    for (var i = 0; i < exercises.length; i++) {
+      final logged = exercises[i].logged;
+      for (var j = 0; j < logged.length; j++) {
+        if (logged[j].clientId == clientId) {
+          return (exerciseIndex: i, setIndex: j, set: logged[j]);
+        }
+      }
+    }
+    return null;
+  }
+
   Future<void> logSet() async {
+    if (!_isMounted) return;
     final current = state.value;
-    if (current == null || current.isLogging) return;
+    if (current == null || current.isLogging || current.isSavingSet) return;
+
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final loggedExIndex = current.currentIndex;
+    final loggedSetNumber = current.currentSet;
+    final loggedWeight = current.weightKg;
+    final loggedReps = current.reps;
+    final loggedRest = current.rest;
 
     final repo = ref.read(workoutRepositoryProvider);
-    final prog = current.exercises[current.currentIndex];
+    final prog = current.exercises[loggedExIndex];
     final ex = prog.exercise;
 
     // Reuse pending client_id on retry or create new one
@@ -439,23 +478,21 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     final loggedSet = LoggedSet(
       clientId: setClientId,
       exerciseId: ex.exerciseId,
-      setNumber: current.currentSet,
-      reps: current.reps,
-      weightKg: current.weightKg,
+      setNumber: loggedSetNumber,
+      reps: loggedReps,
+      weightKg: loggedWeight,
       restSeconds: 60,
     );
 
     // Optimistic state calculation
     final updatedLogged = [...prog.logged, loggedSet];
     final updatedExercises = [...current.exercises];
-    updatedExercises[current.currentIndex] = prog.copyWith(
-      logged: updatedLogged,
-    );
+    updatedExercises[loggedExIndex] = prog.copyWith(logged: updatedLogged);
 
-    int nextIndex = current.currentIndex;
-    int nextSet = current.currentSet + 1;
-    double nextWeight = current.weightKg;
-    int nextReps = current.reps;
+    int nextIndex = loggedExIndex;
+    int nextSet = loggedSetNumber + 1;
+    double nextWeight = loggedWeight;
+    int nextReps = loggedReps;
 
     if (nextSet > ex.targetSets && nextIndex < updatedExercises.length - 1) {
       nextIndex++;
@@ -484,47 +521,311 @@ class ActiveWorkoutController extends AsyncNotifier<ActiveWorkoutState?> {
     );
 
     try {
-      final savedSet = await repo.logSet(current.session.id, loggedSet);
+      final savedSet = await repo.logSet(sessionId, loggedSet);
+      if (!_isMounted || gen != _buildGen) return;
+      final updatedState = state.value;
+      if (updatedState == null || updatedState.session.id != sessionId) return;
       // Success! Clear pending client_id and reflect what the server stored.
       _pendingSetClientId = null;
-      final updatedState = state.value;
-      if (updatedState != null &&
-          updatedState.session.id == current.session.id) {
-        final exList = [...updatedState.exercises];
-        final exProg = exList[current.currentIndex];
-        exList[current.currentIndex] = exProg.copyWith(
-          logged: [
-            for (final s in exProg.logged)
-              if (s.clientId == setClientId) savedSet else s,
-          ],
-        );
-        state = AsyncData(
-          updatedState.copyWith(
-            exercises: exList,
-            isLogging: false,
-            error: null,
+      final exList = [
+        for (final ep in updatedState.exercises)
+          ep.copyWith(
+            logged: [
+              for (final s in ep.logged)
+                if (s.clientId == setClientId) savedSet else s,
+            ],
           ),
-        );
-      }
+      ];
+      state = AsyncData(
+        updatedState.copyWith(exercises: exList, isLogging: false, error: null),
+      );
     } catch (e) {
       debugPrint('Log set failed: $e');
+      if (!_isMounted || gen != _buildGen) return;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return;
       if (!wasRestActive) {
         _timer.stop();
       }
-      // Rollback optimistic set add and keep any stepper edits the user made.
-      final latest = state.value;
-      final keepLatestSteppers =
-          latest != null && latest.currentIndex == current.currentIndex;
+      // Roll back only our own optimistic set against the latest state.
+      final rolledBackExercises = [
+        for (final ep in latest.exercises)
+          ep.copyWith(
+            logged: [
+              for (final s in ep.logged)
+                if (s.clientId != setClientId) s,
+            ],
+          ),
+      ];
+      final keepLatestSteppers = latest.currentIndex == loggedExIndex;
       state = AsyncData(
-        current.copyWith(
-          weightKg: keepLatestSteppers ? latest.weightKg : current.weightKg,
-          reps: keepLatestSteppers ? latest.reps : current.reps,
-          rest: wasRestActive && latest != null ? latest.rest : current.rest,
+        latest.copyWith(
+          exercises: rolledBackExercises,
+          currentIndex: loggedExIndex,
+          currentSet: loggedSetNumber,
+          weightKg: keepLatestSteppers ? latest.weightKg : loggedWeight,
+          reps: keepLatestSteppers ? latest.reps : loggedReps,
+          rest: wasRestActive ? latest.rest : loggedRest,
           isLogging: false,
           error: e,
         ),
       );
     }
+  }
+
+  Future<bool> updateSet(String clientId, double weightKg, int reps) async {
+    if (!_isMounted) return false;
+    final current = state.value;
+    if (current == null || current.isLogging || current.isSavingSet) {
+      return false;
+    }
+    final found = _findSetByClientId(current.exercises, clientId);
+    final setId = found?.set.id;
+    if (found == null || setId == null) return false;
+
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final oldWeight = found.set.weightKg;
+    final oldReps = found.set.reps;
+    final repo = ref.read(workoutRepositoryProvider);
+
+    state = AsyncData(current.copyWith(isSavingSet: true));
+
+    try {
+      final updated = await repo.updateSet(
+        sessionId,
+        setId,
+        weightKg: weightKg,
+        reps: reps,
+      );
+      if (!_isMounted || gen != _buildGen) return false;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return false;
+
+      var foundAny = false;
+      final exList = <ExerciseProgress>[];
+      for (final ep in latest.exercises) {
+        var changed = false;
+        final nextLogged = <LoggedSet>[];
+        for (final s in ep.logged) {
+          if (s.clientId == clientId) {
+            changed = true;
+            foundAny = true;
+            nextLogged.add(updated);
+          } else {
+            nextLogged.add(s);
+          }
+        }
+        exList.add(changed ? ep.copyWith(logged: nextLogged) : ep);
+      }
+      if (!foundAny) {
+        state = AsyncData(latest.copyWith(isSavingSet: false));
+        return false;
+      }
+
+      final currentLogged = latest.exercises[latest.currentIndex].logged;
+      final isLastOfCurrent =
+          currentLogged.isNotEmpty && currentLogged.last.clientId == clientId;
+      final steppersMatchOld =
+          latest.weightKg == oldWeight && latest.reps == oldReps;
+      final followSteppers = isLastOfCurrent && steppersMatchOld;
+
+      state = AsyncData(
+        latest.copyWith(
+          exercises: exList,
+          weightKg: followSteppers ? updated.weightKg : latest.weightKg,
+          reps: followSteppers ? updated.reps : latest.reps,
+          isSavingSet: false,
+        ),
+      );
+      return true;
+    } catch (_) {
+      if (_isMounted && gen == _buildGen) {
+        final latest = state.value;
+        if (latest != null && latest.session.id == sessionId) {
+          state = AsyncData(latest.copyWith(isSavingSet: false));
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> deleteSet(String clientId) async {
+    if (!_isMounted) return false;
+    final current = state.value;
+    if (current == null || current.isLogging || current.isSavingSet) {
+      return false;
+    }
+    final found = _findSetByClientId(current.exercises, clientId);
+    final setId = found?.set.id;
+    if (found == null || setId == null) return false;
+
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final repo = ref.read(workoutRepositoryProvider);
+
+    state = AsyncData(current.copyWith(isSavingSet: true));
+
+    void clearBusyIfSame() {
+      if (_isMounted && gen == _buildGen) {
+        final latest = state.value;
+        if (latest != null && latest.session.id == sessionId) {
+          state = AsyncData(latest.copyWith(isSavingSet: false));
+        }
+      }
+    }
+
+    try {
+      final remainingFromServer = await repo.deleteSet(sessionId, setId);
+      if (!_isMounted || gen != _buildGen) return false;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return false;
+
+      if (_pendingSetClientId != null &&
+          remainingFromServer.any((s) => s.clientId == _pendingSetClientId)) {
+        _pendingSetClientId = null;
+      }
+
+      final latestFound = _findSetByClientId(latest.exercises, clientId);
+      if (latestFound == null) {
+        state = AsyncData(latest.copyWith(isSavingSet: false));
+        return false;
+      }
+
+      final deletedExIdx = latestFound.exerciseIndex;
+      final byId = <String, LoggedSet>{
+        for (final s in remainingFromServer)
+          if (s.id != null) s.id!: s,
+      };
+      final knownIds = <String>{};
+
+      final updatedExercises = <ExerciseProgress>[];
+      for (var i = 0; i < latest.exercises.length; i++) {
+        final ep = latest.exercises[i];
+        final nextLogged = <LoggedSet>[];
+        for (final s in ep.logged) {
+          if (s.clientId == clientId) continue;
+          final sId = s.id;
+          if (sId != null && byId.containsKey(sId)) {
+            knownIds.add(sId);
+            nextLogged.add(byId[sId]!);
+          } else {
+            nextLogged.add(s);
+          }
+        }
+        updatedExercises.add(ep.copyWith(logged: nextLogged));
+      }
+
+      final extras = <LoggedSet>[
+        for (final s in remainingFromServer)
+          if (s.id == null || !knownIds.contains(s.id)) s,
+      ];
+      if (extras.isNotEmpty) {
+        final target = updatedExercises[deletedExIdx];
+        final merged = [...target.logged, ...extras]
+          ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+        updatedExercises[deletedExIdx] = target.copyWith(logged: merged);
+      }
+
+      final newCurrentSet =
+          updatedExercises[latest.currentIndex].logged.length + 1;
+      state = AsyncData(
+        latest.copyWith(
+          exercises: updatedExercises,
+          currentSet: newCurrentSet,
+          isSavingSet: false,
+        ),
+      );
+      return true;
+    } on ApiException catch (e) {
+      if (e.statusCode != 404) {
+        clearBusyIfSame();
+        rethrow;
+      }
+      final WorkoutSession? activeSession;
+      try {
+        activeSession = await repo.active();
+      } catch (_) {
+        clearBusyIfSame();
+        rethrow;
+      }
+      if (!_isMounted || gen != _buildGen) return false;
+      final latest = state.value;
+      if (latest == null || latest.session.id != sessionId) return false;
+      if (activeSession == null || activeSession.id != sessionId) {
+        state = AsyncData(latest.copyWith(isSavingSet: false));
+        rethrow;
+      }
+      if (_pendingSetClientId != null &&
+          activeSession.sets.any((s) => s.clientId == _pendingSetClientId)) {
+        _pendingSetClientId = null;
+      }
+      final updatedExercises = [
+        for (final ep in latest.exercises)
+          ep.copyWith(
+            logged: activeSession.sets
+                .where((s) => s.exerciseId == ep.exercise.exerciseId)
+                .toList(),
+          ),
+      ];
+      final newCurrentSet =
+          updatedExercises[latest.currentIndex].logged.length + 1;
+      state = AsyncData(
+        latest.copyWith(
+          session: activeSession,
+          exercises: updatedExercises,
+          currentSet: newCurrentSet,
+          isSavingSet: false,
+        ),
+      );
+      if (activeSession.sets.any((s) => s.id == setId)) {
+        rethrow;
+      }
+      return true;
+    } catch (_) {
+      clearBusyIfSame();
+      rethrow;
+    }
+  }
+
+  /// Reloads "last time" sets for [exerciseId] and applies them to every
+  /// entry for that exercise in the current workout. No-op when no workout is
+  /// active, or if the workout is finished or reset while loading. A failed
+  /// reload keeps the old value and does not throw.
+  Future<void> reloadPrevious(String exerciseId) async {
+    if (!_isMounted) return;
+    final current = state.value;
+    if (current == null) return;
+    if (!current.exercises.any((ep) => ep.exercise.exerciseId == exerciseId)) {
+      return;
+    }
+
+    final gen = _buildGen;
+    final sessionId = current.session.id;
+    final repo = ref.read(workoutRepositoryProvider);
+
+    final PreviousSets? fetched;
+    try {
+      fetched = await repo.previous(exerciseId);
+    } catch (_) {
+      return;
+    }
+    if (!_isMounted || gen != _buildGen) return;
+    final latest = state.value;
+    if (latest == null || latest.session.id != sessionId) return;
+
+    final updatedExercises = [
+      for (final ep in latest.exercises)
+        if (ep.exercise.exerciseId == exerciseId)
+          ExerciseProgress(
+            exercise: ep.exercise,
+            previous: fetched,
+            logged: ep.logged,
+          )
+        else
+          ep,
+    ];
+    state = AsyncData(latest.copyWith(exercises: updatedExercises));
   }
 
   Future<FinishResult> finish() async {

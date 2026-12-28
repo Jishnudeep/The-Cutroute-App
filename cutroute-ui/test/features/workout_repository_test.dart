@@ -54,7 +54,7 @@ void main() {
     );
 
     test(
-      'logSet posts client_id and set details to /api/workouts/{id}/sets',
+      'logSet posts client_id and set details to /api/workouts/{id}/sets and reads server id',
       () async {
         final set = LoggedSet(
           clientId: 'c-set-99',
@@ -65,6 +65,17 @@ void main() {
           restSeconds: 60,
           completed: true,
         );
+
+        expect(set.toJson().containsKey('id'), isFalse);
+        const setWithId = LoggedSet(
+          id: 'srv-set-1',
+          clientId: 'c-set-99',
+          exerciseId: 'ex-1',
+          setNumber: 1,
+          reps: 10,
+          weightKg: 50.0,
+        );
+        expect(setWithId.toJson().containsKey('id'), isFalse);
 
         when(
           () => mockClient.postJson('/api/workouts/sess-1/sets', set.toJson()),
@@ -85,11 +96,96 @@ void main() {
 
         final logged = await repository.logSet('sess-1', set);
 
+        expect(logged.id, 'set-id-1');
         expect(logged.clientId, 'c-set-99');
         expect(logged.reps, 10);
         expect(logged.weightKg, 50.0);
         verify(
           () => mockClient.postJson('/api/workouts/sess-1/sets', set.toJson()),
+        ).called(1);
+      },
+    );
+
+    test(
+      'updateSet patches weight_kg and reps to /api/workouts/{id}/sets/{setId}',
+      () async {
+        when(
+          () => mockClient.patchJson('/api/workouts/sess-1/sets/set-id-1', {
+            'weight_kg': 82.5,
+            'reps': 9,
+          }),
+        ).thenAnswer(
+          (_) async => {
+            'id': 'set-id-1',
+            'session_id': 'sess-1',
+            'client_id': 'c-set-99',
+            'exercise_id': 'ex-1',
+            'set_number': 2,
+            'reps': 9,
+            'weight_kg': 82.5,
+            'rest_seconds': 60,
+            'completed': true,
+          },
+        );
+
+        final updated = await repository.updateSet(
+          'sess-1',
+          'set-id-1',
+          weightKg: 82.5,
+          reps: 9,
+        );
+
+        expect(updated.id, 'set-id-1');
+        expect(updated.clientId, 'c-set-99');
+        expect(updated.setNumber, 2);
+        expect(updated.weightKg, 82.5);
+        expect(updated.reps, 9);
+        verify(
+          () => mockClient.patchJson('/api/workouts/sess-1/sets/set-id-1', {
+            'weight_kg': 82.5,
+            'reps': 9,
+          }),
+        ).called(1);
+      },
+    );
+
+    test(
+      'deleteSet sends DELETE to /api/workouts/{id}/sets/{setId} and parses list',
+      () async {
+        when(
+          () => mockClient.deleteJson('/api/workouts/sess-1/sets/set-id-2'),
+        ).thenAnswer(
+          (_) async => [
+            {
+              'id': 'set-id-1',
+              'client_id': 'c-1',
+              'exercise_id': 'ex-1',
+              'set_number': 1,
+              'reps': 10,
+              'weight_kg': 80.0,
+              'completed': true,
+            },
+            {
+              'id': 'set-id-3',
+              'client_id': 'c-3',
+              'exercise_id': 'ex-1',
+              'set_number': 2,
+              'reps': 8,
+              'weight_kg': 80.0,
+              'completed': true,
+            },
+          ],
+        );
+
+        final remaining = await repository.deleteSet('sess-1', 'set-id-2');
+
+        expect(remaining, hasLength(2));
+        expect(remaining[0].id, 'set-id-1');
+        expect(remaining[0].setNumber, 1);
+        expect(remaining[1].id, 'set-id-3');
+        expect(remaining[1].setNumber, 2);
+        verify(
+          () => mockClient.deleteJson('/api/workouts/sess-1/sets/set-id-2'),
         ).called(1);
       },
     );

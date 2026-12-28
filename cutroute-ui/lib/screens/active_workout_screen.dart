@@ -15,6 +15,7 @@ import '../features/lifts/lift_models.dart';
 import '../features/lifts/lift_providers.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/active_workout_logic.dart';
+import '../features/workouts/set_edit_sheet.dart';
 import '../features/workouts/workout_models.dart';
 import 'workouts_routines_screen.dart' show workoutCalendarProvider;
 import 'workout_overview_sheet.dart';
@@ -106,6 +107,24 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           _scrollToCurrentChip(idx);
         },
       ),
+    );
+  }
+
+  void _openEditSetSheet(SetTableRowData row, String exerciseName) {
+    final loggedSet = row.loggedSet;
+    if (loggedSet == null || loggedSet.id == null) return;
+    final current = ref.read(activeWorkoutControllerProvider).value;
+    if (current == null || current.isLogging || current.isSavingSet) return;
+    final controller = ref.read(activeWorkoutControllerProvider.notifier);
+    showSetEditSheet(
+      context: context,
+      setNumber: row.setNumber,
+      exerciseName: exerciseName,
+      initialWeightKg: loggedSet.weightKg,
+      initialReps: loggedSet.reps,
+      onSave: (weightKg, reps) =>
+          controller.updateSet(loggedSet.clientId, weightKg, reps),
+      onDelete: () => controller.deleteSet(loggedSet.clientId),
     );
   }
 
@@ -428,7 +447,14 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                           children: [
                             _buildExerciseHeader(exercise, isShort),
                             SizedBox(height: isShort ? 2 : 10),
-                            _SetTable(rows: rows, compact: isShort),
+                            _SetTable(
+                              rows: rows,
+                              compact: isShort,
+                              editingDisabled:
+                                  state.isLogging || state.isSavingSet,
+                              onEditRow: (row) =>
+                                  _openEditSetSheet(row, exercise.name),
+                            ),
                             if (showVolume && volumeSummary != null) ...[
                               const SizedBox(height: 12),
                               _VolumeBlock(summary: volumeSummary),
@@ -799,7 +825,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   elevation: 0,
                   shape: const StadiumBorder(),
                 ),
-                onPressed: state.isLogging
+                onPressed: state.isLogging || state.isSavingSet
                     ? null
                     : () async {
                         await ref
@@ -835,8 +861,15 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 class _SetTable extends StatelessWidget {
   final List<SetTableRowData> rows;
   final bool compact;
+  final bool editingDisabled;
+  final ValueChanged<SetTableRowData> onEditRow;
 
-  const _SetTable({required this.rows, required this.compact});
+  const _SetTable({
+    required this.rows,
+    required this.compact,
+    required this.editingDisabled,
+    required this.onEditRow,
+  });
 
   double _measureTextWidth(
     String text,
@@ -876,7 +909,7 @@ class _SetTable extends StatelessWidget {
 
     const horizontalPad = 10.0;
     const colGap = 8.0;
-    const checkColWidth = 24.0;
+    const iconsColWidth = 44.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -904,7 +937,7 @@ class _SetTable extends StatelessWidget {
             setHeadingWidth +
             lastHeadingWidth +
             todayHeadingWidth +
-            checkColWidth +
+            iconsColWidth +
             colGap * 3 +
             12.0;
         final stacked = textScale >= 1.6 || minHeadingRowWidth > innerWidth;
@@ -927,14 +960,16 @@ class _SetTable extends StatelessWidget {
               for (final row in rows)
                 _SetTableRow(
                   row: row,
-                  minHeight: rowMinHeight,
+                  minHeight: row.isDone ? 48.0 : rowMinHeight,
                   compact: compact,
                   stacked: true,
                   setColWidth: setColWidth,
                   lastColWidth: 0,
                   colGap: colGap,
-                  checkColWidth: checkColWidth,
+                  iconsColWidth: iconsColWidth,
                   horizontalPad: horizontalPad,
+                  editingDisabled: editingDisabled,
+                  onEdit: () => onEditRow(row),
                 ),
             ],
           );
@@ -949,13 +984,13 @@ class _SetTable extends StatelessWidget {
           );
           if (w > lastColWidth) lastColWidth = w;
         }
-        // Keep room for Today and the check icon, while never squeezing the
+        // Keep room for Today and the status icons, while never squeezing the
         // "Last time" heading onto two lines.
         final availableForLast =
             (innerWidth -
                     setColWidth -
                     todayHeadingWidth -
-                    checkColWidth -
+                    iconsColWidth -
                     colGap * 3 -
                     4.0)
                 .clamp(0.0, innerWidth);
@@ -995,21 +1030,23 @@ class _SetTable extends StatelessWidget {
                   const SizedBox(width: colGap),
                   Expanded(child: Text('Today', style: headerStyle)),
                   const SizedBox(width: colGap),
-                  const SizedBox(width: checkColWidth),
+                  const SizedBox(width: iconsColWidth),
                 ],
               ),
             ),
             for (final row in rows)
               _SetTableRow(
                 row: row,
-                minHeight: rowMinHeight,
+                minHeight: row.isDone ? 48.0 : rowMinHeight,
                 compact: compact,
                 stacked: false,
                 setColWidth: setColWidth,
                 lastColWidth: lastColWidth,
                 colGap: colGap,
-                checkColWidth: checkColWidth,
+                iconsColWidth: iconsColWidth,
                 horizontalPad: horizontalPad,
+                editingDisabled: editingDisabled,
+                onEdit: () => onEditRow(row),
               ),
           ],
         );
@@ -1026,8 +1063,10 @@ class _SetTableRow extends StatelessWidget {
   final double setColWidth;
   final double lastColWidth;
   final double colGap;
-  final double checkColWidth;
+  final double iconsColWidth;
   final double horizontalPad;
+  final bool editingDisabled;
+  final VoidCallback onEdit;
 
   const _SetTableRow({
     required this.row,
@@ -1037,12 +1076,15 @@ class _SetTableRow extends StatelessWidget {
     required this.setColWidth,
     required this.lastColWidth,
     required this.colGap,
-    required this.checkColWidth,
+    required this.iconsColWidth,
     required this.horizontalPad,
+    required this.editingDisabled,
+    required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
+    final canEdit = row.isDone && !editingDisabled && row.loggedSet?.id != null;
     final numStyle = GoogleFonts.inter(
       fontSize: 15,
       fontWeight: FontWeight.w400,
@@ -1073,107 +1115,135 @@ class _SetTableRow extends StatelessWidget {
       ),
     );
 
+    final doneIcons = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(
+          Icons.check_circle_outline,
+          size: 20,
+          color: OrangeColors.accent,
+        ),
+        const SizedBox(width: 4),
+        const Icon(
+          Icons.edit_outlined,
+          size: 18,
+          color: OrangeColors.textSecondary,
+        ),
+      ],
+    );
+
+    final rowContent = Container(
+      constraints: BoxConstraints(minHeight: minHeight),
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontalPad,
+        vertical: compact ? 3 : 5,
+      ),
+      decoration: row.isCurrent
+          ? BoxDecoration(
+              color: OrangeColors.card,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: OrangeColors.accent, width: 1.5),
+            )
+          : null,
+      child: stacked
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: setColWidth,
+                  child: Text('${row.setNumber}', style: numStyle),
+                ),
+                SizedBox(width: colGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Last ${row.lastTimeLabel}', style: numStyle),
+                      if (row.todayLabel.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text('Today ${row.todayLabel}', style: todayStyle),
+                            if (row.isBest) bestBadge,
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (row.isDone) ...[
+                  SizedBox(width: colGap),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: doneIcons,
+                  ),
+                ],
+              ],
+            )
+          : Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: setColWidth,
+                  child: Text('${row.setNumber}', style: numStyle),
+                ),
+                SizedBox(width: colGap),
+                SizedBox(
+                  width: lastColWidth,
+                  child: Text(row.lastTimeLabel, style: numStyle),
+                ),
+                SizedBox(width: colGap),
+                Expanded(
+                  child: row.todayLabel.isEmpty
+                      ? const SizedBox.shrink()
+                      : Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(row.todayLabel, style: todayStyle),
+                            if (row.isBest) bestBadge,
+                          ],
+                        ),
+                ),
+                SizedBox(width: colGap),
+                SizedBox(
+                  width: iconsColWidth,
+                  child: row.isDone ? doneIcons : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+    );
+
+    if (!row.isDone) {
+      return Semantics(
+        key: Key('set-row-${row.setNumber}'),
+        container: true,
+        excludeSemantics: true,
+        label: row.semanticLabel,
+        child: rowContent,
+      );
+    }
+
     return Semantics(
+      key: Key('set-row-${row.setNumber}'),
       container: true,
+      button: true,
+      enabled: canEdit,
       excludeSemantics: true,
       label: row.semanticLabel,
-      child: Container(
-        constraints: BoxConstraints(minHeight: minHeight),
-        padding: EdgeInsets.symmetric(
-          horizontal: horizontalPad,
-          vertical: compact ? 3 : 5,
+      onTapHint: 'edit this set',
+      onTap: canEdit ? onEdit : null,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: canEdit ? onEdit : null,
+          child: rowContent,
         ),
-        decoration: row.isCurrent
-            ? BoxDecoration(
-                color: OrangeColors.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: OrangeColors.accent, width: 1.5),
-              )
-            : null,
-        child: stacked
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: setColWidth,
-                    child: Text('${row.setNumber}', style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Last ${row.lastTimeLabel}', style: numStyle),
-                        if (row.todayLabel.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(
-                                'Today ${row.todayLabel}',
-                                style: todayStyle,
-                              ),
-                              if (row.isBest) bestBadge,
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (row.isDone) ...[
-                    SizedBox(width: colGap),
-                    const Padding(
-                      padding: EdgeInsets.only(top: 2),
-                      child: Icon(
-                        Icons.check_circle_outline,
-                        size: 20,
-                        color: OrangeColors.accent,
-                      ),
-                    ),
-                  ],
-                ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  SizedBox(
-                    width: setColWidth,
-                    child: Text('${row.setNumber}', style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  SizedBox(
-                    width: lastColWidth,
-                    child: Text(row.lastTimeLabel, style: numStyle),
-                  ),
-                  SizedBox(width: colGap),
-                  Expanded(
-                    child: row.todayLabel.isEmpty
-                        ? const SizedBox.shrink()
-                        : Wrap(
-                            spacing: 6,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(row.todayLabel, style: todayStyle),
-                              if (row.isBest) bestBadge,
-                            ],
-                          ),
-                  ),
-                  SizedBox(width: colGap),
-                  SizedBox(
-                    width: checkColWidth,
-                    child: row.isDone
-                        ? const Icon(
-                            Icons.check_circle_outline,
-                            size: 20,
-                            color: OrangeColors.accent,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ),
       ),
     );
   }
