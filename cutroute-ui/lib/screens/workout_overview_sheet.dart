@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../core/theme/orange_theme.dart';
 import '../core/utils/pluralize.dart';
@@ -29,6 +30,28 @@ class WorkoutOverviewSheet extends StatelessWidget {
       for (final e in exercises) e.exercise.supersetGroup,
     ]);
     final hasSuperset = labels.any((l) => l != null);
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final badgeStyle = OrangeTypography.chartAxis.copyWith(
+      fontSize: 12,
+      fontWeight: FontWeight.bold,
+    );
+    var leadingSlotWidth = hasSuperset ? 32.0 : 28.0;
+    for (var i = 0; i < exercises.length; i++) {
+      final isRowLinked = groups[i] != null;
+      final text = labels[i] ?? '${i + 1}';
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: badgeStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      final minForRow = isRowLinked ? 32.0 : 28.0;
+      final pad = isRowLinked ? 12.0 : 8.0;
+      final width = math.max(minForRow, painter.width + pad);
+      painter.dispose();
+      if (width > leadingSlotWidth) leadingSlotWidth = width;
+    }
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
@@ -136,39 +159,47 @@ class WorkoutOverviewSheet extends StatelessWidget {
                             Navigator.of(context).pop();
                             onSelectExercise(index);
                           },
-                          leading: Container(
-                            constraints: BoxConstraints(
-                              minWidth: isLinked ? 32 : 28,
-                              minHeight: isLinked ? 32 : 28,
-                            ),
-                            padding: isLinked
-                                ? const EdgeInsets.symmetric(horizontal: 6)
-                                : EdgeInsets.zero,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              color: isCurrent
-                                  ? OrangeColors.text
-                                  : OrangeColors.raised,
-                            ),
+                          leading: SizedBox(
+                            width: leadingSlotWidth,
                             child: Center(
                               widthFactor: 1.0,
-                              child: !isLinked && isDone && !isCurrent
-                                  ? const Icon(
-                                      Icons.check,
-                                      size: 16,
-                                      color: OrangeColors.textSecondary,
-                                    )
-                                  : Text(
-                                      isLinked ? label! : '${index + 1}',
-                                      style: OrangeTypography.chartAxis
-                                          .copyWith(
-                                            fontSize: 12,
+                              heightFactor: 1.0,
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  minWidth: isLinked ? 32 : 28,
+                                  minHeight: isLinked ? 32 : 28,
+                                ),
+                                padding: isLinked
+                                    ? const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 4,
+                                      )
+                                    : const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(100),
+                                  color: isCurrent
+                                      ? OrangeColors.text
+                                      : OrangeColors.raised,
+                                ),
+                                child: Center(
+                                  widthFactor: 1.0,
+                                  heightFactor: 1.0,
+                                  child: !isLinked && isDone && !isCurrent
+                                      ? const Icon(
+                                          Icons.check,
+                                          size: 16,
+                                          color: OrangeColors.textSecondary,
+                                        )
+                                      : Text(
+                                          isLinked ? label! : '${index + 1}',
+                                          style: badgeStyle.copyWith(
                                             color: isCurrent
                                                 ? OrangeColors.onAccent
                                                 : OrangeColors.textSecondary,
-                                            fontWeight: FontWeight.bold,
                                           ),
-                                    ),
+                                        ),
+                                ),
+                              ),
                             ),
                           ),
                           title: Text(
@@ -210,14 +241,16 @@ class WorkoutOverviewSheet extends StatelessWidget {
 
                       if (!hasSuperset) return rowContent;
 
-                      return IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (isLinked)
-                              Container(
-                                key: Key('superset-overview-bar-$index'),
-                                width: 4,
+                      return Stack(
+                        children: [
+                          if (isLinked)
+                            Positioned(
+                              key: Key('superset-overview-bar-$index'),
+                              left: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: 4,
+                              child: Container(
                                 decoration: BoxDecoration(
                                   color: OrangeColors.accent,
                                   borderRadius: BorderRadius.vertical(
@@ -229,13 +262,13 @@ class WorkoutOverviewSheet extends StatelessWidget {
                                         : const Radius.circular(2),
                                   ),
                                 ),
-                              )
-                            else
-                              const SizedBox(width: 4),
-                            const SizedBox(width: 10),
-                            Expanded(child: rowContent),
-                          ],
-                        ),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 14),
+                            child: rowContent,
+                          ),
+                        ],
                       );
                     },
                   ),

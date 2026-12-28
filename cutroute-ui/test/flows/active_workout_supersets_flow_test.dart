@@ -8,11 +8,13 @@ import 'package:cutroute/core/api/api_client.dart';
 import 'package:cutroute/core/api/token_store.dart';
 import 'package:cutroute/core/models/muscle_group.dart';
 import 'package:cutroute/core/theme/orange_theme.dart';
+import 'package:cutroute/core/widgets/number_stepper.dart';
 import 'package:cutroute/features/lifts/lift_repository.dart';
 import 'package:cutroute/features/routines/routine_models.dart';
 import 'package:cutroute/features/workouts/active_workout_controller.dart';
 import 'package:cutroute/features/workouts/workout_models.dart';
 import 'package:cutroute/screens/active_workout_screen.dart';
+import 'package:cutroute/screens/workout_overview_sheet.dart';
 import '../test_utils/fake_backend.dart';
 import '../test_utils/fake_lift_repository.dart';
 import '../test_utils/layout_harness.dart';
@@ -41,6 +43,56 @@ Routine _supersetRoutine323() => const Routine(
       targetSets: 2,
       targetRepsMin: 10,
       startWeightKg: 70,
+      supersetGroup: 1,
+    ),
+    RoutineExercise(
+      id: 're-c',
+      exerciseId: 'ex-c',
+      name: 'Lateral raise',
+      muscleGroup: MuscleGroup.shoulders,
+      sortOrder: 3,
+      targetSets: 3,
+      targetRepsMin: 12,
+      startWeightKg: 10,
+      supersetGroup: 1,
+    ),
+    RoutineExercise(
+      id: 're-d',
+      exerciseId: 'ex-d',
+      name: 'Plank',
+      muscleGroup: MuscleGroup.abs,
+      sortOrder: 4,
+      targetSets: 2,
+      targetRepsMin: 1,
+      startWeightKg: 0,
+    ),
+  ],
+);
+
+Routine _overviewRoutine() => const Routine(
+  id: 'r-ov',
+  name: 'Overview Supersets',
+  exercises: [
+    RoutineExercise(
+      id: 're-a',
+      exerciseId: 'ex-a',
+      name: 'Bench press',
+      muscleGroup: MuscleGroup.chest,
+      sortOrder: 1,
+      targetSets: 3,
+      targetRepsMin: 8,
+      startWeightKg: 80,
+      supersetGroup: 1,
+    ),
+    RoutineExercise(
+      id: 're-b',
+      exerciseId: 'ex-b',
+      name: 'Chest-supported dumbbell row',
+      muscleGroup: MuscleGroup.back,
+      sortOrder: 2,
+      targetSets: 2,
+      targetRepsMin: 10,
+      startWeightKg: 30,
       supersetGroup: 1,
     ),
     RoutineExercise(
@@ -165,7 +217,7 @@ void main() {
         expect(find.byKey(const Key('superset-chip-bar-2')), findsOneWidget);
         expect(find.byKey(const Key('superset-chip-bar-3')), findsNothing);
 
-        // Bar segments meet with zero horizontal gap and are 3 dp tall.
+        // Bar segments overlap slightly to avoid fractional-pixel hairlines and are 3 dp tall.
         final bar0 = tester.getRect(
           find.byKey(const Key('superset-chip-bar-0')),
         );
@@ -176,8 +228,8 @@ void main() {
           find.byKey(const Key('superset-chip-bar-2')),
         );
         expect(bar0.height, 3.0);
-        expect(bar0.right, closeTo(bar1.left, 0.01));
-        expect(bar1.right, closeTo(bar2.left, 0.01));
+        expect(bar0.right - bar1.left, closeTo(1.0, 0.01));
+        expect(bar1.right - bar2.left, closeTo(1.0, 0.01));
 
         final expected =
             <
@@ -833,20 +885,158 @@ void main() {
         unawaited(
           container
               .read(activeWorkoutControllerProvider.notifier)
-              .start(_supersetRoutine323()),
+              .start(_overviewRoutine()),
         );
         await tester.pumpAndSettle();
         expectNoOverflow(tester);
         expectMinTapTarget(tester, find.byKey(const Key('exercise-chip-1')));
-        if (scale <= 1.3) {
-          expect(find.text('Bench press'), findsOneWidget);
-          expect(find.byKey(const Key('stepper-weight-plus')), findsOneWidget);
-          expect(find.byKey(const Key('stepper-reps-plus')), findsOneWidget);
-          expect(
-            find.widgetWithText(ElevatedButton, 'Log set 1'),
-            findsOneWidget,
+
+        if (scale == 1.0) {
+          // Chip circles stay 44x44 at 1.0 with a superset.
+          final chipCircle = find.descendant(
+            of: find.byKey(const Key('exercise-chip-1')),
+            matching: find.byWidgetPredicate(
+              (w) => w is Container && w.decoration is BoxDecoration,
+            ),
           );
+          expect(tester.getSize(chipCircle.first), const Size(44.0, 44.0));
         }
+
+        if (scale <= 1.3) {
+          // Mid-round (log A1 -> on B1, no rest bar): steppers and log button fit in 640 high view.
+          await tapAndSettle(
+            tester,
+            find.widgetWithText(ElevatedButton, 'Log set 1'),
+          );
+          expect(find.text('Chest-supported dumbbell row'), findsOneWidget);
+          expect(find.byKey(const Key('rest-bar')), findsNothing);
+          expectNoOverflow(tester);
+
+          final steppersMid = find.byType(NumberStepper);
+          expect(steppersMid, findsNWidgets(2));
+          for (var i = 0; i < 2; i++) {
+            expect(
+              tester.getRect(steppersMid.at(i)).bottom,
+              lessThanOrEqualTo(640.0),
+            );
+          }
+          expect(
+            tester
+                .getRect(find.widgetWithText(ElevatedButton, 'Log set 1'))
+                .bottom,
+            lessThanOrEqualTo(640.0),
+          );
+
+          // With rest row showing: steppers and log button still fit in 640 high view.
+          container.read(restTimerProvider).start(45);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('rest-bar')), findsOneWidget);
+          expectNoOverflow(tester);
+          for (var i = 0; i < 2; i++) {
+            expect(
+              tester.getRect(steppersMid.at(i)).bottom,
+              lessThanOrEqualTo(640.0),
+            );
+          }
+          expect(
+            tester
+                .getRect(find.widgetWithText(ElevatedButton, 'Log set 1'))
+                .bottom,
+            lessThanOrEqualTo(640.0),
+          );
+          container.read(activeWorkoutControllerProvider.notifier).skipRest();
+          await tester.pumpAndSettle();
+        }
+
+        // Open overview sheet with the long-name superset routine.
+        await tester.tap(find.byTooltip('Overview'));
+        await tester.pumpAndSettle();
+        expectNoOverflow(tester);
+
+        final tiles = find.descendant(
+          of: find.byType(WorkoutOverviewSheet),
+          matching: find.byType(ListTile),
+        );
+        final listView = find.descendant(
+          of: find.byType(WorkoutOverviewSheet),
+          matching: find.byType(ListView),
+        );
+
+        void checkVisibleTilesDoNotOverlap() {
+          final count = tiles.evaluate().length;
+          expect(count, greaterThanOrEqualTo(2));
+          final tileRects = [
+            for (var i = 0; i < count; i++) tester.getRect(tiles.at(i)),
+          ];
+          for (var i = 0; i < tileRects.length - 1; i++) {
+            expect(
+              tileRects[i].bottom,
+              lessThanOrEqualTo(tileRects[i + 1].top + 0.01),
+              reason: 'row $i overlaps row ${i + 1} at scale $scale',
+            );
+          }
+        }
+
+        if (scale == 2.0) {
+          checkVisibleTilesDoNotOverlap();
+          await tester.scrollUntilVisible(
+            find.descendant(
+              of: find.byType(WorkoutOverviewSheet),
+              matching: find.text('Plank'),
+            ),
+            200,
+            scrollable: find.descendant(
+              of: listView,
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expectNoOverflow(tester);
+          checkVisibleTilesDoNotOverlap();
+        } else {
+          expect(tiles, findsNWidgets(4));
+          checkVisibleTilesDoNotOverlap();
+        }
+
+        if (scale == 1.0) {
+          final badgeRects = <Rect>[];
+          final titleLefts = <double>[];
+          for (var i = 0; i < 4; i++) {
+            final tile = tiles.at(i);
+            final badge = find.descendant(
+              of: tile,
+              matching: find.byWidgetPredicate(
+                (w) => w is Container && w.decoration is BoxDecoration,
+              ),
+            );
+            final bRect = tester.getRect(badge.first);
+            expect(
+              bRect.width,
+              closeTo(bRect.height, 0.01),
+              reason: 'badge $i should be a circle at scale 1.0',
+            );
+            badgeRects.add(bRect);
+            final titleFinder = find.descendant(
+              of: tile,
+              matching: find.text(_overviewRoutine().exercises[i].name),
+            );
+            titleLefts.add(tester.getRect(titleFinder).left);
+          }
+          // Linked and unlinked badges share the same vertical centre line and names start at same x.
+          for (var i = 1; i < badgeRects.length; i++) {
+            expect(
+              badgeRects[i].center.dx,
+              closeTo(badgeRects[0].center.dx, 0.01),
+              reason: 'badge $i center x mismatch',
+            );
+            expect(
+              titleLefts[i],
+              closeTo(titleLefts[0], 0.01),
+              reason: 'title $i left x mismatch',
+            );
+          }
+        }
+
         await tester.pumpWidget(const SizedBox());
       });
     }
@@ -911,8 +1101,15 @@ void main() {
         expect(chip8Rect.left, greaterThanOrEqualTo(stripRect.left - 0.5));
         expect(chip8Rect.right, lessThanOrEqualTo(stripRect.right + 0.5));
 
-        // Strip height is 50 dp when there are no supersets.
+        // Strip height is 50 dp and chip circle is 44x44 when there are no supersets.
         expect(stripRect.height, 50.0);
+        final noSsChipCircle = find.descendant(
+          of: find.byKey(const Key('exercise-chip-8')),
+          matching: find.byWidgetPredicate(
+            (w) => w is Container && w.decoration is BoxDecoration,
+          ),
+        );
+        expect(tester.getSize(noSsChipCircle.first), const Size(44.0, 44.0));
 
         // Log set 1 of exercise 8 -> advances to exercise 9, chip 9 scrolled into view.
         await tapAndSettle(
@@ -944,5 +1141,137 @@ void main() {
       expect(tester.getSize(find.byType(ListView).first).height, 56.0);
       await tester.pumpWidget(const SizedBox());
     });
+
+    testWidgets(
+      'sends normalized superset_group (not raw) and omits lone leftover group',
+      (tester) async {
+        const rawGroupRoutine = Routine(
+          id: 'r-raw',
+          name: 'Raw Groups',
+          exercises: [
+            RoutineExercise(
+              id: 're-1',
+              exerciseId: 'ex-1',
+              name: 'Squat',
+              muscleGroup: MuscleGroup.quads,
+              sortOrder: 1,
+              targetSets: 1,
+              targetRepsMin: 5,
+              startWeightKg: 100,
+              supersetGroup: null,
+            ),
+            RoutineExercise(
+              id: 're-2',
+              exerciseId: 'ex-2',
+              name: 'Bench press',
+              muscleGroup: MuscleGroup.chest,
+              sortOrder: 2,
+              targetSets: 1,
+              targetRepsMin: 8,
+              startWeightKg: 80,
+              supersetGroup: 3,
+            ),
+            RoutineExercise(
+              id: 're-3',
+              exerciseId: 'ex-3',
+              name: 'Barbell row',
+              muscleGroup: MuscleGroup.back,
+              sortOrder: 3,
+              targetSets: 1,
+              targetRepsMin: 8,
+              startWeightKg: 70,
+              supersetGroup: 3,
+            ),
+          ],
+        );
+
+        await setupApp();
+        await pumpWorkout(tester);
+        unawaited(
+          container
+              .read(activeWorkoutControllerProvider.notifier)
+              .start(rawGroupRoutine),
+        );
+        await tester.pumpAndSettle();
+
+        // Squat (null) omits superset_group.
+        await tapAndSettle(
+          tester,
+          find.widgetWithText(ElevatedButton, 'Log set 1'),
+        );
+        expect(
+          backend.workoutSetLogCalls.last.body.containsKey('superset_group'),
+          isFalse,
+        );
+
+        // Bench (raw 3) sends normalized 1.
+        await tapAndSettle(
+          tester,
+          find.widgetWithText(ElevatedButton, 'Log set 1'),
+        );
+        expect(backend.workoutSetLogCalls.last.body['superset_group'], 1);
+
+        // Row (raw 3) sends normalized 1.
+        await tapAndSettle(
+          tester,
+          find.widgetWithText(ElevatedButton, 'Log set 1'),
+        );
+        expect(backend.workoutSetLogCalls.last.body['superset_group'], 1);
+
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+        container.dispose();
+
+        // Lone leftover group [5, null] sends no superset_group.
+        const loneRoutine = Routine(
+          id: 'r-lone',
+          name: 'Lone Group',
+          exercises: [
+            RoutineExercise(
+              id: 're-1',
+              exerciseId: 'ex-1',
+              name: 'Squat',
+              muscleGroup: MuscleGroup.quads,
+              sortOrder: 1,
+              targetSets: 1,
+              targetRepsMin: 5,
+              startWeightKg: 100,
+              supersetGroup: 5,
+            ),
+            RoutineExercise(
+              id: 're-2',
+              exerciseId: 'ex-2',
+              name: 'Plank',
+              muscleGroup: MuscleGroup.abs,
+              sortOrder: 2,
+              targetSets: 1,
+              targetRepsMin: 1,
+              startWeightKg: 0,
+              supersetGroup: null,
+            ),
+          ],
+        );
+        await setupApp();
+        await pumpWorkout(tester);
+        unawaited(
+          container
+              .read(activeWorkoutControllerProvider.notifier)
+              .start(loneRoutine),
+        );
+        await tester.pumpAndSettle();
+
+        await tapAndSettle(
+          tester,
+          find.widgetWithText(ElevatedButton, 'Log set 1'),
+        );
+        expect(
+          backend.workoutSetLogCalls.last.body.containsKey('superset_group'),
+          isFalse,
+        );
+
+        container.read(activeWorkoutControllerProvider.notifier).skipRest();
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
   });
 }

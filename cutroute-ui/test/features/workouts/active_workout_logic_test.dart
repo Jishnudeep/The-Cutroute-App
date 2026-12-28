@@ -442,6 +442,61 @@ void main() {
       expect(rows[1].isDone, isFalse);
     });
 
+    test(
+      'buildSetTableRows puts Best mark on the right main set when drops sit between main sets',
+      () {
+        final hist = [
+          _point(
+            id: 'h1',
+            date: '2026-12-01',
+            sets: const [LiftSet(setNumber: 1, reps: 8, weightKg: 80)],
+          ),
+        ];
+        final prog = ExerciseProgress(
+          exercise: ex,
+          logged: const [
+            // Main 1: 82.5 x 8 (1RM 104.5 > 101.33 -> Best)
+            LoggedSet(
+              clientId: 'm1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              dropIndex: 0,
+              reps: 8,
+              weightKg: 82.5,
+            ),
+            // Drop between main 1 and main 2: 60 x 6 (not Best)
+            LoggedSet(
+              clientId: 'd1',
+              exerciseId: 'ex-1',
+              setNumber: 1,
+              dropIndex: 1,
+              reps: 6,
+              weightKg: 60,
+            ),
+            // Main 2: 85 x 8 (1RM 107.67 > 104.5 -> Best)
+            LoggedSet(
+              clientId: 'm2',
+              exerciseId: 'ex-1',
+              setNumber: 2,
+              dropIndex: 0,
+              reps: 8,
+              weightKg: 85,
+            ),
+          ],
+        );
+
+        final rows = buildSetTableRows(
+          progress: prog,
+          currentSet: 3,
+          history: hist,
+        );
+        expect(rows, hasLength(3));
+        expect(rows[0].isBest, isTrue);
+        expect(rows[1].isBest, isTrue);
+        expect(rows[2].isBest, isFalse);
+      },
+    );
+
     test('buildVolumeSummary includes drops in volume and total reps', () {
       final hist = [
         _point(

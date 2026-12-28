@@ -713,7 +713,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           }
 
           final chipInner = Container(
-            constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+            constraints: const BoxConstraints(
+              minWidth: 44,
+              minHeight: 44,
+              maxHeight: 44,
+            ),
             padding: isLinked && textScale >= 1.5
                 ? const EdgeInsets.symmetric(horizontal: 8)
                 : EdgeInsets.zero,
@@ -728,7 +732,11 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   ? null
                   : Border.all(color: OrangeColors.outline, width: 1),
             ),
-            child: Center(widthFactor: 1.0, child: chipChild),
+            child: Center(
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: chipChild,
+            ),
           );
 
           final chipButton = Semantics(
@@ -769,6 +777,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           return ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 50),
             child: Stack(
+              clipBehavior: Clip.none,
               alignment: Alignment.topCenter,
               children: [
                 Padding(
@@ -778,7 +787,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                 if (isLinked)
                   Positioned(
                     left: isFirstInGroup ? 3 : 0,
-                    right: isLastInGroup ? 3 : 0,
+                    right: isLastInGroup ? 3 : -1,
                     bottom: 1,
                     child: Container(
                       key: Key('superset-chip-bar-$index'),
