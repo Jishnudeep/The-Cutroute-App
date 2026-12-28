@@ -44,21 +44,30 @@ Future<void> showSetEditSheet({
 Future<int?> showSetPartSheet({
   required BuildContext context,
   required int setNumber,
+  required String exerciseName,
   required List<SetEntry> parts,
 }) {
   return showOrangeModalBottomSheet<int>(
     context: context,
     isScrollControlled: true,
-    builder: (sheetContext) =>
-        _SetPartSheet(setNumber: setNumber, parts: parts),
+    builder: (sheetContext) => _SetPartSheet(
+      setNumber: setNumber,
+      exerciseName: exerciseName,
+      parts: parts,
+    ),
   );
 }
 
 class _SetPartSheet extends StatelessWidget {
   final int setNumber;
+  final String exerciseName;
   final List<SetEntry> parts;
 
-  const _SetPartSheet({required this.setNumber, required this.parts});
+  const _SetPartSheet({
+    required this.setNumber,
+    required this.exerciseName,
+    required this.parts,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +97,8 @@ class _SetPartSheet extends StatelessWidget {
                             style: OrangeTypography.screenTitle,
                           ),
                         ),
+                        const SizedBox(height: 4),
+                        Text(exerciseName, style: OrangeTypography.bodyMuted),
                         const SizedBox(height: 4),
                         Text(
                           'Choose which part to change',

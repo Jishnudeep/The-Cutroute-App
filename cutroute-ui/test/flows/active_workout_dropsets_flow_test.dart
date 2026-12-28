@@ -1275,6 +1275,36 @@ void main() {
       );
     }
 
+    /// The pill's outline keeps clear of the divider under its row.
+    void expectClearOfDivider(WidgetTester tester, Finder pill) {
+      final pillRect = tester.getRect(pill);
+      final dividers = find.byType(Divider);
+      final tops = [
+        for (var i = 0; i < dividers.evaluate().length; i++)
+          tester.getRect(dividers.at(i)).top,
+      ].where((top) => top > pillRect.center.dy).toList()..sort();
+      expect(tops, isNotEmpty);
+      expect(tops.first - pillRect.bottom, greaterThanOrEqualTo(3.99));
+    }
+
+    /// Title, exercise name and hint of the part sheet, one below the other.
+    void expectPartSheetHeader(WidgetTester tester, String name, int set) {
+      Finder inSheet(String text) => find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text(text),
+      );
+      final title = tester.getRect(inSheet('Set $set'));
+      final exercise = tester.getRect(inSheet(name));
+      final hint = tester.getRect(inSheet('Choose which part to change'));
+      final close = tester.getRect(find.byTooltip('Close'));
+      expect(exercise.top, greaterThanOrEqualTo(title.bottom - 0.01));
+      expect(hint.top, greaterThanOrEqualTo(exercise.bottom - 0.01));
+      expect(exercise.left, greaterThanOrEqualTo(0));
+      expect(exercise.right, lessThanOrEqualTo(close.left + 0.01));
+      final paragraph = tester.renderObject<RenderParagraph>(inSheet(name));
+      expect(paragraph.didExceedMaxLines, isFalse);
+    }
+
     for (final scale in [1.0, 1.3, 2.0]) {
       testWidgets('offer, running rest and error banner at $scale', (
         tester,
@@ -1304,6 +1334,7 @@ void main() {
           button('Log set 2'),
         ];
         expectStacked(tester, controls);
+        expectClearOfDivider(tester, addDrop());
 
         backend.failWorkoutSetLog = true;
         await tap(tester, button('Log set 2'));
@@ -1345,6 +1376,7 @@ void main() {
           banner,
           button('Log drop'),
         ]);
+        if (scale <= 1.3) expectClearOfDivider(tester, cancelDrop());
         await done(tester);
       });
 
@@ -1388,6 +1420,7 @@ void main() {
         await tester.pumpAndSettle();
         await tap(tester, setRow(1));
         expectNoOverflow(tester);
+        expectPartSheetHeader(tester, longName, 1);
         for (var i = 0; i < 4; i++) {
           await tester.ensureVisible(part(i));
           await tester.pumpAndSettle();
@@ -1518,6 +1551,35 @@ void main() {
       );
       await done(tester);
     });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('the part sheet names its own exercise at $scale', (
+        tester,
+      ) async {
+        setupApp();
+        await start(
+          tester,
+          _twoExerciseRoutine(),
+          width: view.width,
+          height: view.height,
+          textScale: scale,
+        );
+        await tap(tester, button('Log set 1'));
+        await logDrop(tester);
+
+        // Tapping a set during a drop setup cancels it first, so the screen
+        // behind the sheet is already on the next exercise.
+        await tap(tester, addDrop());
+        await tester.ensureVisible(setRow(1));
+        await tester.pumpAndSettle();
+        await tap(tester, setRow(1));
+        expect(workout().currentIndex, 1);
+        expectNoOverflow(tester);
+        expectPartSheetHeader(tester, 'Bench press', 1);
+        await tap(tester, find.byTooltip('Close'));
+        await done(tester);
+      });
+    }
 
     testWidgets('a part sheet with 20 drops scrolls to the last one', (
       tester,

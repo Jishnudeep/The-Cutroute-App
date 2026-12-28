@@ -147,6 +147,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       final index = await showSetPartSheet(
         context: context,
         setNumber: row.setNumber,
+        exerciseName: exerciseName,
         parts: parts,
       );
       if (index == null || !mounted) return;
@@ -1056,6 +1057,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           children: [
             if (dropRow != null) ...[
               dropRow,
+              // Keeps the pill's outline clear of what is under it.
+              const SizedBox(height: 4),
               if (rest.isActive || includeSteppers)
                 const Divider(
                   color: OrangeColors.dividerOnAccent,
