@@ -739,7 +739,7 @@ void main() {
     );
 
     testWidgets(
-      'Add exercise still shows Add exercise title and disables nothing',
+      'Add exercise shows Add exercise title and disables exercises already in routine',
       (tester) async {
         await pumpRealApp(tester);
         await openEditRoutine(tester, 'Push A');
@@ -754,7 +754,7 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(find.text('Already in this routine'), findsNothing);
+        expect(find.text('Already in this routine'), findsNWidgets(2));
         final benchTile = find.ancestor(
           of: find.descendant(
             of: find.byType(BottomSheet),
@@ -762,11 +762,15 @@ void main() {
           ),
           matching: find.byType(ListTile),
         );
-        expect(tester.widget<ListTile>(benchTile).enabled, isTrue);
+        expect(tester.widget<ListTile>(benchTile).enabled, isFalse);
 
         await tester.tap(benchTile);
         await tester.pumpAndSettle();
-        expect(find.text('Bench Press'), findsNWidgets(2));
+        expect(
+          find.text('Bench Press'),
+          findsNWidgets(2),
+        ); // 1 in editor + 1 in open sheet
+        expect(find.byType(BottomSheet), findsOneWidget);
       },
     );
 
