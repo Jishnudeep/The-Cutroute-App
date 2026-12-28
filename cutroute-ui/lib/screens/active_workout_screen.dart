@@ -15,6 +15,7 @@ import '../features/lifts/lift_models.dart';
 import '../features/lifts/lift_providers.dart';
 import '../features/workouts/active_workout_controller.dart';
 import '../features/workouts/active_workout_logic.dart';
+import '../features/workouts/rest_alert_hint.dart';
 import '../features/workouts/set_edit_sheet.dart';
 import '../features/workouts/workout_models.dart';
 import 'workouts_routines_screen.dart' show workoutCalendarProvider;
@@ -440,6 +441,7 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      const RestAlertHint(),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Column(
