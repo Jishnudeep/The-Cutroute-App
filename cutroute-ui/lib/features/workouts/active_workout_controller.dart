@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/utils/uuid.dart';
 import '../routines/routine_models.dart';
+import 'rest_alert.dart';
 import 'rest_timer.dart';
 import 'workout_models.dart';
 import 'workout_repository.dart';
@@ -113,7 +114,7 @@ class ActiveWorkoutState {
 const Object _sentinel = Object();
 
 final restTimerProvider = Provider<RestTimer>((ref) {
-  final timer = RestTimer();
+  final timer = RestTimer(alert: ref.watch(restAlertProvider));
   ref.onDispose(() => timer.dispose());
   return timer;
 });

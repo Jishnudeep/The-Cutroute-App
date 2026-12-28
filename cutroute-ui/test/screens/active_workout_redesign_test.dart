@@ -415,7 +415,7 @@ void main() {
             workoutRepositoryProvider.overrideWithValue(workoutRepo),
             liftsClockProvider.overrideWithValue(() => clock),
             restTimerProvider.overrideWith((ref) {
-              final timer = RestTimer(now: () => clock, onHaptic: () {});
+              final timer = RestTimer(now: () => clock);
               ref.onDispose(timer.dispose);
               return timer;
             }),
