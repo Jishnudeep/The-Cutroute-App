@@ -39,18 +39,7 @@ class RoutineEditorController extends Notifier<RoutineDraft> {
         for (final e in draft.exercises)
           e.cardId != null
               ? e
-              : RoutineExerciseDraft(
-                  cardId: RoutineExerciseDraft.nextCardId(),
-                  exerciseId: e.exerciseId,
-                  name: e.name,
-                  muscleGroup: e.muscleGroup,
-                  sortOrder: e.sortOrder,
-                  targetSets: e.targetSets,
-                  targetRepsMin: e.targetRepsMin,
-                  targetRepsMax: e.targetRepsMax,
-                  startWeightKg: e.startWeightKg,
-                  invalidInput: e.invalidInput,
-                ),
+              : e.copyWith(cardId: RoutineExerciseDraft.nextCardId()),
       ],
     );
   }

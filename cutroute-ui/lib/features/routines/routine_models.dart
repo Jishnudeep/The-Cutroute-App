@@ -174,7 +174,6 @@ class Routine {
       exercises: [
         for (var i = 0; i < ordered.length; i++)
           RoutineExerciseDraft(
-            cardId: RoutineExerciseDraft.nextCardId(),
             exerciseId: ordered[i].exerciseId,
             name: ordered[i].name,
             muscleGroup: ordered[i].muscleGroup,
@@ -229,6 +228,7 @@ class RoutineExerciseDraft {
   bool get hasInvalidInput => invalidInput.isNotEmpty;
 
   RoutineExerciseDraft copyWith({
+    int? cardId,
     String? exerciseId,
     String? name,
     MuscleGroup? muscleGroup,
@@ -240,7 +240,7 @@ class RoutineExerciseDraft {
     Map<RoutineNumberField, String>? invalidInput,
   }) {
     return RoutineExerciseDraft(
-      cardId: cardId,
+      cardId: cardId ?? this.cardId,
       exerciseId: exerciseId ?? this.exerciseId,
       name: name ?? this.name,
       muscleGroup: muscleGroup ?? this.muscleGroup,
