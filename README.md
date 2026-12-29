@@ -63,7 +63,13 @@ Dark theme only. Weights are in kg.
 - Meal estimates (photo or text) and AI reviews require `GEMINI_API_KEY` on the backend. When it is blank, neither feature calls an external service and both return a plain message. You can still enter meal numbers by hand.
 - Meal photos must be JPEG or PNG, up to 1.5 MB. The backend strips metadata (EXIF, text, comment, and time fields) in memory, sends the image to Google's Gemini service, and does not save it.
 - A photo is not sent as soon as you pick it. The meal form shows a preview with an optional "Add details" field (up to 300 characters, for example "cooked in ghee, ate half"). Only that text goes with the photo, and nothing is sent until you press Estimate.
-- **How an estimate is made.** An agent built with Google ADK (running `GEMINI_MODEL`) reads the photo or description, then asks a second agent (running `GEMINI_SEARCH_MODEL`) to look the foods up with Google Search. If that route fails or takes longer than 25 seconds, the backend falls back to a single Gemini call without search (up to 15 seconds). The app waits up to 45 seconds and you can cancel.
+- **How an estimate is made.** Google's Decisions API (`GEMINI_ROUTER_MODEL`) first scores how complex the meal is from 0 to 2. An agent built with Google ADK then reads the photo or description, running on `GEMINI_COMPLEX_MODEL` for scores of 1.4 or more and on `GEMINI_MODEL` otherwise. It asks a second agent (`GEMINI_SEARCH_MODEL`) to look the foods up with Google Search.
+- **What happens when a model fails.** Each step moves on when a model is out of requests, slow or failing:
+  - Router: the meal is treated as not complex.
+  - Main agent: the other estimate model takes over, even halfway through.
+  - Search agent: `GEMINI_SEARCH_BACKUP_MODEL` searches instead. If that fails too, the estimate is finished without sources.
+  - Everything above, or 25 seconds passing: one direct request without search to `GEMINI_MODEL`, then to `GEMINI_COMPLEX_MODEL`.
+  - If all of that fails, the app says estimates aren't available and you can type the numbers in. The backend stops after about 40 seconds, the app after 45, and you can cancel.
 - **Sources.** Up to 3 web pages taken from Google's grounding data, most cited first. Links open in your browser. An estimate can have no sources: the fallback was used, or no search result was attached. The numbers are estimates even when sources are listed.
 - **Google search suggestions.** Google's [grounding terms](https://ai.google.dev/gemini-api/terms) require its search suggestions to be shown with grounded results, so the Android and iOS apps display them unmodified under the sources, with JavaScript off. The web and desktop builds cannot display them, so they do not list sources. Sources and suggestions are held only while the form is open: they are not saved with the meal, and CutRoute does not track taps on them.
 - Meal text, images, search queries, sources and model output are not written to server logs.
@@ -75,7 +81,18 @@ Dark theme only. Weights are in kg.
 - A typed meal description has no confirmation dialog. The meal form shows "Your description, photo and details are sent to Google for the estimate, which uses Google Search." before you submit.
 - Private workout notes are never selected or sent to Google. AI review snapshots also leave out your email address, user ID, auth tokens, age, height, and gender.
 - Per-user rate limits are counted in server memory per worker process and reset when the server restarts. Defaults are 30 meal estimates per local day, 6 per minute, and 10 AI reviews per local day.
-- One estimate counts once against these limits but usually makes several Gemini requests (the estimating agent, the search, and the fallback when used). Google's own quotas apply to the API key as a whole, shared by everyone using the backend. On a free-tier key, as checked in December 2026, Google Search worked only on `gemini-2.5-flash-lite`, and the API reported a limit of 20 requests a day for that model (check your own limits in [Google AI Studio](https://aistudio.google.com/rate-limit)). When that is used up, estimates still work but have no sources.
+- One estimate counts once against these limits but usually makes several Gemini requests (one to the router, two to the estimating agent and one to the search agent). Google's own quotas apply to the whole project, shared by everyone using the backend.
+- With `GEMINI_FREE_TIER` on, the backend counts requests per model and skips one that is full instead of sending a request that would be refused. The counts are kept per server process, so a refusal from Google also makes the backend skip that model until its limit resets. The free-tier limits it uses, from [Google AI Studio](https://aistudio.google.com/rate-limit) in December 2026, are in `backend/services/ai/model_limits.py`:
+
+  | Model | Per minute | Per day |
+  |---|---|---|
+  | `gemini-helium` | 5 | 20 (about 10 complex meals; often too slow, see below) |
+  | `gemini-3.5-flash-lite` | 15 | 500 (shared with AI reviews) |
+  | `gemini-2.5-flash-lite` | 10 | 20 |
+  | `gemma-4-26b-a4b-it` | 30 | 14,400 (often refused as overloaded) |
+  | `gemini-decision-2` | 200 | 10,000 |
+
+- In live checks on 29 December 2026, `gemini-helium` took anywhere from 4 to 52 seconds per request. The main agent waits 9 seconds for a model, so many complex meals are still estimated by `GEMINI_MODEL`.
 
 ## Tech stack
 
@@ -121,7 +138,11 @@ Optional settings in `backend/.env` (defaults from `backend/config.py`):
 
 - `GEMINI_API_KEY`: Blank by default. Enables meal estimates and AI reviews when set.
 - `GEMINI_MODEL`: Default `gemini-3.5-flash-lite`.
-- `GEMINI_SEARCH_MODEL`: Default `gemini-2.5-flash-lite`. Runs Google Search for meal estimates. Change it only if your key has search quota on the other model.
+- `GEMINI_COMPLEX_MODEL`: Default `gemini-helium`. Estimates meals that score as complex, and backs up `GEMINI_MODEL`.
+- `GEMINI_ROUTER_MODEL`: Default `gemini-decision-2`. Scores how complex a meal is.
+- `GEMINI_SEARCH_MODEL`: Default `gemini-2.5-flash-lite`. Runs Google Search for meal estimates. It must be a `gemini-*` model, because ADK's search tool rejects other names here. Change it only if your key has search quota on the other model.
+- `GEMINI_SEARCH_BACKUP_MODEL`: Default `gemma-4-26b-a4b-it`. Searches when `GEMINI_SEARCH_MODEL` can't.
+- `GEMINI_FREE_TIER`: Default `true`. Set it to `false` once billing is on, so the free-tier limits no longer apply.
 - `ESTIMATE_DAILY_CAP`: Default `30` (minimum `1`). Per-user meal estimates per local day.
 - `ESTIMATE_PER_MINUTE`: Default `6` (minimum `1`). Per-user meal estimates per minute.
 - `REVIEW_DAILY_CAP`: Default `10` (minimum `1`). Per-user AI reviews per local day.

@@ -1,0 +1,4 @@
+Copied unmodified from https://github.com/google/agents-cli
+Path: skills/google-agents-cli-adk-code
+Commit: e03bee121cbfe5761964b3ddbdc1ac252f45b756
+License: Apache-2.0 (see LICENSE)

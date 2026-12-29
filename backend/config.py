@@ -34,7 +34,11 @@ class Settings(BaseSettings):
     SUPABASE_JWKS_URL: str | None = None
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_COMPLEX_MODEL: str = "gemini-helium"
+    GEMINI_ROUTER_MODEL: str = "gemini-decision-2"
     GEMINI_SEARCH_MODEL: str = "gemini-2.5-flash-lite"
+    GEMINI_SEARCH_BACKUP_MODEL: str = "gemma-4-26b-a4b-it"
+    GEMINI_FREE_TIER: bool = True
     ESTIMATE_DAILY_CAP: int = Field(default=30, ge=1)
     ESTIMATE_PER_MINUTE: int = Field(default=6, ge=1)
     REVIEW_DAILY_CAP: int = Field(default=10, ge=1)
@@ -94,7 +98,14 @@ class Settings(BaseSettings):
         stripped = value.strip()
         return stripped or None
 
-    @field_validator("GEMINI_MODEL", "GEMINI_SEARCH_MODEL", mode="before")
+    @field_validator(
+        "GEMINI_MODEL",
+        "GEMINI_COMPLEX_MODEL",
+        "GEMINI_ROUTER_MODEL",
+        "GEMINI_SEARCH_MODEL",
+        "GEMINI_SEARCH_BACKUP_MODEL",
+        mode="before",
+    )
     @classmethod
     def _normalize_gemini_model(cls, value: str | None, info: ValidationInfo) -> str:
         field_name = info.field_name or "GEMINI_MODEL"

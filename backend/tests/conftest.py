@@ -9,14 +9,16 @@ os.environ.setdefault("SUPABASE_JWT_SECRET", "fake-jwt-secret-at-least-32-charac
 
 from backend.main import app
 from backend.dependencies import get_current_user, get_supabase_client
-from backend.services.ai import get_meal_search_estimator
+from backend.services.ai import get_backup_ai_provider, get_meal_search_estimator
 from backend.tests.fakes import FakeSupabase
 
 
 @pytest.fixture(autouse=True)
 def disable_meal_search_estimator():
     app.dependency_overrides[get_meal_search_estimator] = lambda: None
+    app.dependency_overrides[get_backup_ai_provider] = lambda: None
     yield
+    app.dependency_overrides.pop(get_backup_ai_provider, None)
     app.dependency_overrides.pop(get_meal_search_estimator, None)
 
 

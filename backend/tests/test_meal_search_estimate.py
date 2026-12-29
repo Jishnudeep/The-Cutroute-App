@@ -1,6 +1,8 @@
 import asyncio
 import base64
+import dataclasses
 from datetime import datetime, timezone
+import functools
 import logging
 import os
 from pathlib import Path
@@ -43,7 +45,9 @@ from backend.services.ai.meal_search_estimate import (
     estimate_meal_with_fallback,
     extract_sources_from_grounding,
 )
-from backend.services.ai.provider import ImageInput
+from backend.services.ai.meal_router import MealRoute
+from backend.services.ai.model_limits import ModelLimits, ModelRateLimiter
+from backend.services.ai.provider import AIUnavailable, ImageInput
 from backend.services.ai.rate_limit import EstimateRateLimiter
 
 
@@ -901,6 +905,178 @@ async def test_search_quota_error_inside_the_adk_flow_falls_back():
     assert path == "fallback"
     assert result.sources == []
     assert len(fallback.calls) == 1
+
+
+# --- Model choice and backups ---
+
+class FixedRouter:
+    def __init__(self, is_complex: bool) -> None:
+        self._route = MealRoute(is_complex=is_complex, score=2.0 if is_complex else 0.0)
+
+    async def route(self, *, text, image) -> MealRoute:
+        return self._route
+
+
+def _call(name: str, args: dict) -> LlmResponse:
+    call = types.Part(function_call=types.FunctionCall(name=name, args=args))
+    return LlmResponse(content=types.Content(role="model", parts=[call]))
+
+
+_ONE_EGG = {
+    "dishes": [{"name": "Egg", "calories": 78, "protein_g": 6.0, "carbs_g": 0.6, "fat_g": 5.0}],
+    "confidence": "high",
+}
+
+
+def _fake_gemini(monkeypatch, scripts: dict[str, list]) -> list[str]:
+    """Replace ADK's Gemini with scripted models and return the order they are called in."""
+    calls: list[str] = []
+
+    def build(*, model: str, client) -> FakeLlm:
+        script = [functools.partial(_play, calls, model, item) for item in scripts.get(model, [])]
+        return FakeLlm(model=model, script=script)
+
+    # Swap only the estimator's reference: ADK type-checks against the real class.
+    modules = dataclasses.replace(meal_search_estimate._load_adk(), Gemini=build)
+    monkeypatch.setattr(meal_search_estimate, "_load_adk", lambda: modules)
+    return calls
+
+
+def _play(calls: list[str], model: str, item: Any, request: Any) -> LlmResponse:
+    calls.append(model)
+    if isinstance(item, Exception):
+        raise item
+    return item
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("is_complex", "helium_per_minute", "expected"),
+    [
+        (False, 5, "gemini-3.5-flash-lite"),
+        (True, 5, "gemini-helium"),
+        # One request left can't finish an estimate, so don't start on Helium.
+        (True, 1, "gemini-3.5-flash-lite"),
+    ],
+)
+async def test_meal_complexity_and_remaining_requests_pick_the_main_model(
+    monkeypatch, is_complex, helium_per_minute, expected
+):
+    turns = [_call("google_search_agent", {"request": "egg"}), _call("set_model_response", _ONE_EGG)]
+    found = LlmResponse(content=types.Content(role="model", parts=[types.Part(text="78 kcal")]))
+    calls = _fake_gemini(
+        monkeypatch,
+        {
+            "gemini-helium": list(turns),
+            "gemini-3.5-flash-lite": list(turns),
+            "gemini-2.5-flash-lite": [found],
+        },
+    )
+    estimator = MealSearchEstimator(
+        api_key="k",
+        router=FixedRouter(is_complex),
+        limiter=ModelRateLimiter({"gemini-helium": ModelLimits(helium_per_minute, 20)}),
+    )
+    result = await estimator.estimate(text="egg", image=None)
+    assert result.total.calories == 78
+    assert calls == [expected, "gemini-2.5-flash-lite", expected]
+
+
+@pytest.mark.asyncio
+async def test_gemma_searches_when_the_first_search_model_is_out_of_requests(monkeypatch):
+    grounding = _make_sample_grounding(chunks=[("https://usda.gov/egg", "USDA", "usda.gov")])
+    calls = _fake_gemini(
+        monkeypatch,
+        {
+            "gemini-3.5-flash-lite": [
+                _call("google_search_agent", {"request": "egg"}),
+                _call("set_model_response", _ONE_EGG),
+            ],
+            "gemini-2.5-flash-lite": [ClientError(429, {"error": {"code": 429}})],
+            "gemma-4-26b-a4b-it": [
+                LlmResponse(
+                    content=types.Content(role="model", parts=[types.Part(text="78 kcal")]),
+                    grounding_metadata=grounding,
+                )
+            ],
+        },
+    )
+    result = await MealSearchEstimator(api_key="k").estimate(text="egg", image=None)
+    assert [s.title for s in result.sources] == ["USDA"]
+    assert calls[1:3] == ["gemini-2.5-flash-lite", "gemma-4-26b-a4b-it"]
+
+
+@pytest.mark.asyncio
+async def test_estimate_still_finishes_when_no_search_model_works(monkeypatch):
+    calls = _fake_gemini(
+        monkeypatch,
+        {
+            "gemini-3.5-flash-lite": [
+                _call("google_search_agent", {"request": "egg"}),
+                _call("set_model_response", _ONE_EGG),
+            ],
+            "gemini-2.5-flash-lite": [RuntimeError("down")],
+            "gemma-4-26b-a4b-it": [RuntimeError("busy")],
+        },
+    )
+    fallback = StubFallbackProvider()
+    result, path = await estimate_meal_with_fallback(
+        search_estimator=MealSearchEstimator(api_key="k"),
+        provider=fallback,
+        text="egg",
+        image=None,
+    )
+    assert (path, result.total.calories, result.sources) == ("search", 78, [])
+    assert fallback.calls == []
+    assert len(calls) == 4
+
+
+@pytest.mark.asyncio
+async def test_backup_provider_is_tried_when_the_first_direct_request_fails():
+    failing = StubFallbackProvider(error=AIUnavailable("down"))
+    backup = StubFallbackProvider()
+    result, path = await estimate_meal_with_fallback(
+        search_estimator=None, provider=failing, backup_provider=backup, text="egg", image=None
+    )
+    assert (path, result.total.calories) == ("fallback", 410)
+    assert len(failing.calls) == len(backup.calls) == 1
+
+    with pytest.raises(AIUnavailable):
+        await estimate_meal_with_fallback(
+            search_estimator=None, provider=failing, backup_provider=failing, text="egg", image=None
+        )
+
+
+@pytest.mark.asyncio
+async def test_no_food_does_not_ask_the_backup_provider():
+    empty = StubFallbackProvider({"dishes": [], "confidence": "low"})
+    backup = StubFallbackProvider()
+    with pytest.raises(NoFoodFoundError):
+        await estimate_meal_with_fallback(
+            search_estimator=None, provider=empty, backup_provider=backup, text="a chair", image=None
+        )
+    assert backup.calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_hanging_provider_leaves_time_for_the_backup(monkeypatch):
+    class HangingProvider(StubFallbackProvider):
+        async def generate_json(self, **kwargs) -> dict:
+            await asyncio.sleep(30)
+            raise AssertionError("should have been cut off")
+
+    monkeypatch.setattr(meal_search_estimate, "ESTIMATE_BUDGET_SECONDS", 7.0)
+    result, path = await asyncio.wait_for(
+        estimate_meal_with_fallback(
+            search_estimator=None,
+            provider=HangingProvider(),
+            backup_provider=StubFallbackProvider(),
+            text="egg",
+            image=None,
+        ),
+        timeout=5,
+    )
+    assert (path, result.total.calories) == ("fallback", 410)
 
 
 # --- Lazy import check ---

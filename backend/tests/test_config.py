@@ -243,6 +243,30 @@ def test_gemini_model_and_search_model_blank_fall_back_to_defaults(tmp_path, mon
     assert loaded.GEMINI_SEARCH_MODEL == "gemini-2.5-flash-lite"
 
 
+def test_estimate_routing_models_have_defaults_and_ignore_blanks(tmp_path, monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")
+    monkeypatch.setenv("SUPABASE_JWT_SECRET", "test-secret-only")
+    names = ("GEMINI_COMPLEX_MODEL", "GEMINI_ROUTER_MODEL", "GEMINI_SEARCH_BACKUP_MODEL")
+    monkeypatch.delenv("GEMINI_FREE_TIER", raising=False)
+    expected = ["gemini-helium", "gemini-decision-2", "gemma-4-26b-a4b-it"]
+
+    for value in (None, "  "):
+        for name in names:
+            monkeypatch.delenv(name, raising=False)
+            if value is not None:
+                monkeypatch.setenv(name, value)
+        loaded = config.get_settings(env_file=tmp_path / "missing.env")
+        assert [getattr(loaded, name) for name in names] == expected
+        assert loaded.GEMINI_FREE_TIER is True
+
+    monkeypatch.setenv("GEMINI_COMPLEX_MODEL", " custom ")
+    monkeypatch.setenv("GEMINI_FREE_TIER", "false")
+    loaded = config.get_settings(env_file=tmp_path / "missing.env")
+    assert loaded.GEMINI_COMPLEX_MODEL == "custom"
+    assert loaded.GEMINI_FREE_TIER is False
+
+
 def test_gemini_model_and_search_model_strip_whitespace(tmp_path, monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setenv("SUPABASE_KEY", "valid-key-placeholder")

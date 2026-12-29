@@ -6,6 +6,7 @@ import time
 
 import httpx
 
+from backend.services.ai.model_limits import ModelRateLimiter
 from backend.services.ai.provider import AIUnavailable, ImageInput
 
 logger = logging.getLogger("cutroute.ai.gemini")
@@ -24,11 +25,13 @@ class GeminiProvider:
         model: str,
         transport: httpx.AsyncBaseTransport | None = None,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        limiter: ModelRateLimiter | None = None,
     ) -> None:
         self._api_key = api_key.strip() if isinstance(api_key, str) else None
         self._model = model
         self._transport = transport
         self.timeout_seconds = timeout_seconds
+        self._limiter = limiter
 
     @property
     def is_configured(self) -> bool:
@@ -77,6 +80,10 @@ class GeminiProvider:
             "Content-Type": "application/json",
         }
 
+        # Counted but never refused here: this is the last resort, and Google has the final say.
+        if self._limiter is not None:
+            self._limiter.record(self._model)
+
         started = time.monotonic()
         try:
             async with httpx.AsyncClient(
@@ -113,6 +120,12 @@ class GeminiProvider:
                 self._model,
                 elapsed_ms,
             )
+            if response.status_code == 429 and self._limiter is not None:
+                try:
+                    error_body = response.json()
+                except ValueError:
+                    error_body = None
+                self._limiter.note_quota_error(self._model, error_body)
             raise AIUnavailable("AI request failed.")
 
         try:

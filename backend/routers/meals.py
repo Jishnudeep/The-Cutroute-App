@@ -21,6 +21,7 @@ from backend.services.ai import (
     AIProvider,
     MealSearchEstimator,
     get_ai_provider,
+    get_backup_ai_provider,
     get_meal_search_estimator,
 )
 from backend.services.ai.meal_estimate import (
@@ -225,6 +226,7 @@ async def estimate_meal_endpoint(
     current_user: dict = Depends(get_current_user),
     supabase_client: AsyncClient = Depends(get_supabase_client),
     ai_provider: AIProvider = Depends(get_ai_provider),
+    backup_provider: AIProvider | None = Depends(get_backup_ai_provider),
     search_estimator: MealSearchEstimator | None = Depends(get_meal_search_estimator),
     rate_limiter: EstimateRateLimiter = Depends(get_estimate_rate_limiter),
 ):
@@ -291,6 +293,7 @@ async def estimate_meal_endpoint(
         result, path = await estimate_meal_with_fallback(
             search_estimator=search_estimator,
             provider=ai_provider,
+            backup_provider=backup_provider,
             text=text,
             image=image,
         )
