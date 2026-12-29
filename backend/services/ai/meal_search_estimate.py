@@ -33,11 +33,11 @@ logger = logging.getLogger("cutroute.ai.meal_search")
 ESTIMATE_BUDGET_SECONDS = 40.0
 SEARCH_ESTIMATE_TIMEOUT_SECONDS = 25.0
 _BACKUP_RESERVE_SECONDS = 6.0
-_MAIN_ATTEMPT_SECONDS = 9.0
+_MAIN_ATTEMPT_SECONDS = 12.0
 _SEARCH_ATTEMPT_SECONDS = 7.0
 
-# The main agent asks for the search, then writes the estimate from the results.
-_REQUESTS_PER_ESTIMATE = 2
+# Google often refuses a request as busy within a few seconds, and a second try often works.
+_TRIES_PER_MODEL = 2
 
 _APP_NAME = "cutroute_meal_estimate"
 _SEARCH_AGENT_NAME = "google_search_agent"
@@ -67,6 +67,11 @@ _SEARCH_UNAVAILABLE_REPLY = (
     "Web search is unavailable. Estimate from general nutrition knowledge instead, and do not "
     "search again."
 )
+
+_SEARCH_USED_REPLY = "Only one search is allowed per estimate. Use the results of the other one."
+
+# The tool ADK adds for returning output_schema.
+_FINAL_ANSWER_TOOL = "set_model_response"
 
 _MAIN_AGENT_INSTRUCTIONS = (
     f"{MEAL_ESTIMATE_INSTRUCTIONS} "
@@ -285,7 +290,7 @@ class MealSearchEstimator:
         *,
         api_key: str | None = None,
         model: str = "gemini-3.5-flash-lite",
-        complex_model_name: str = "gemini-helium",
+        backup_model_name: str = "gemini-helium",
         search_model_name: str = "gemini-2.5-flash-lite",
         search_backup_model_name: str = "gemma-4-26b-a4b-it",
         router: MealComplexityRouter | None = None,
@@ -295,22 +300,13 @@ class MealSearchEstimator:
     ) -> None:
         self._api_key = api_key.strip() if isinstance(api_key, str) else None
         self._model = model
-        self._complex_model_name = complex_model_name
+        self._backup_model_name = backup_model_name
         self._search_model_name = search_model_name
         self._search_backup_model_name = search_backup_model_name
         self._router = router
         self._limiter = limiter or ModelRateLimiter()
         self._main_model = main_model
         self._search_model = search_model
-
-    def _main_model_order(self, is_complex: bool) -> list[str]:
-        order = [self._model, self._complex_model_name]
-        # Only start on the complex model if it can finish the estimate too.
-        if is_complex and self._limiter.has_room(
-            self._complex_model_name, _REQUESTS_PER_ESTIMATE
-        ):
-            order.reverse()
-        return list(dict.fromkeys(order))
 
     async def estimate(
         self,
@@ -345,7 +341,8 @@ class MealSearchEstimator:
                     model=self._model,
                     candidates=[
                         adk.Gemini(model=name, client=client)
-                        for name in self._main_model_order(route.is_complex)
+                        for name in dict.fromkeys([self._model, self._backup_model_name])
+                        for _ in range(_TRIES_PER_MODEL)
                     ],
                     limiter=self._limiter,
                     attempt_timeout_seconds=_MAIN_ATTEMPT_SECONDS,
@@ -363,6 +360,7 @@ class MealSearchEstimator:
                         for name in dict.fromkeys(
                             [self._search_model_name, self._search_backup_model_name]
                         )
+                        for _ in range(_TRIES_PER_MODEL)
                     ],
                     limiter=self._limiter,
                     attempt_timeout_seconds=_SEARCH_ATTEMPT_SECONDS,
@@ -377,6 +375,28 @@ class MealSearchEstimator:
                 instruction=_SEARCH_AGENT_INSTRUCTIONS,
                 tools=[adk.google_search],
             )
+            # The instructions ask for one search, but a model that thinks longer tends to search
+            # again and again, which runs out both the clock and the daily search requests.
+            search_used = False
+
+            def allow_one_search(tool: Any, args: Any, tool_context: Any) -> dict | None:
+                nonlocal search_used
+                if tool.name != _SEARCH_AGENT_NAME:
+                    return None
+                if search_used:
+                    return {"result": _SEARCH_USED_REPLY}
+                search_used = True
+                return None
+
+            def answer_after_search(callback_context: Any, llm_request: Any) -> None:
+                if search_used:
+                    llm_request.config.tool_config = adk.types.ToolConfig(
+                        function_calling_config=adk.types.FunctionCallingConfig(
+                            mode=adk.types.FunctionCallingConfigMode.ANY,
+                            allowed_function_names=[_FINAL_ANSWER_TOOL],
+                        )
+                    )
+
             main_agent = adk.LlmAgent(
                 name=_MAIN_AGENT_NAME,
                 model=main_model,
@@ -389,9 +409,15 @@ class MealSearchEstimator:
                 ],
                 output_schema=_MealEstimateOutput,
                 output_key=_OUTPUT_KEY,
+                before_tool_callback=allow_one_search,
+                before_model_callback=answer_after_search,
                 generate_content_config=adk.types.GenerateContentConfig(
                     thinking_config=adk.types.ThinkingConfig(
-                        thinking_level=adk.types.ThinkingLevel.LOW
+                        thinking_level=(
+                            adk.types.ThinkingLevel.MEDIUM
+                            if route.is_complex
+                            else adk.types.ThinkingLevel.LOW
+                        )
                     )
                 ),
             )

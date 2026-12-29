@@ -72,8 +72,8 @@ class ModelRateLimiter:
             usage.blocked_until = None
         return usage, now
 
-    def has_room(self, model: str, requests: int = 1) -> bool:
-        """Whether this many more requests fit now. Reserves nothing."""
+    def has_room(self, model: str) -> bool:
+        """Whether one more request fits now. Reserves nothing."""
         usage, _ = self._current(model)
         if usage.blocked_until is not None:
             return False
@@ -81,8 +81,8 @@ class ModelRateLimiter:
         if limits is None:
             return True
         return (
-            len(usage.recent) + requests <= limits.per_minute
-            and usage.day_count + requests <= limits.per_day
+            len(usage.recent) < limits.per_minute
+            and usage.day_count < limits.per_day
         )
 
     def record(self, model: str) -> None:

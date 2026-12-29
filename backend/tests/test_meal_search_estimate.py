@@ -46,7 +46,6 @@ from backend.services.ai.meal_search_estimate import (
     extract_sources_from_grounding,
 )
 from backend.services.ai.meal_router import MealRoute
-from backend.services.ai.model_limits import ModelLimits, ModelRateLimiter
 from backend.services.ai.provider import AIUnavailable, ImageInput
 from backend.services.ai.rate_limit import EstimateRateLimiter
 
@@ -932,6 +931,7 @@ def _fake_gemini(monkeypatch, scripts: dict[str, list]) -> list[str]:
     """Replace ADK's Gemini with scripted models and return the order they are called in."""
     calls: list[str] = []
 
+    @functools.cache  # A retry continues the same script.
     def build(*, model: str, client) -> FakeLlm:
         script = [functools.partial(_play, calls, model, item) for item in scripts.get(model, [])]
         return FakeLlm(model=model, script=script)
@@ -951,35 +951,75 @@ def _play(calls: list[str], model: str, item: Any, request: Any) -> LlmResponse:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("is_complex", "helium_per_minute", "expected"),
-    [
-        (False, 5, "gemini-3.5-flash-lite"),
-        (True, 5, "gemini-helium"),
-        # One request left can't finish an estimate, so don't start on Helium.
-        (True, 1, "gemini-3.5-flash-lite"),
-    ],
+    ("is_complex", "level"),
+    [(False, types.ThinkingLevel.LOW), (True, types.ThinkingLevel.MEDIUM)],
 )
-async def test_meal_complexity_and_remaining_requests_pick_the_main_model(
-    monkeypatch, is_complex, helium_per_minute, expected
-):
-    turns = [_call("google_search_agent", {"request": "egg"}), _call("set_model_response", _ONE_EGG)]
+async def test_complex_meals_get_more_thinking_from_the_same_model(is_complex, level):
+    levels: list[types.ThinkingLevel] = []
+
+    def finish(request) -> LlmResponse:
+        levels.append(request.config.thinking_config.thinking_level)
+        return _call("set_model_response", _ONE_EGG)
+
+    main = FakeLlm(model="gemini-3.5-flash-lite", script=[finish])
+    estimator = MealSearchEstimator(
+        router=FixedRouter(is_complex),
+        main_model=main,
+        search_model=FakeLlm(model="gemini-2.5-flash-lite"),
+    )
+    await estimator.estimate(text="egg", image=None)
+    assert levels == [level]
+
+
+@pytest.mark.asyncio
+async def test_only_one_search_runs_and_then_the_model_must_answer():
+    two_searches = LlmResponse(
+        content=types.Content(
+            role="model",
+            parts=[
+                types.Part(
+                    function_call=types.FunctionCall(
+                        name="google_search_agent", args={"request": food}
+                    )
+                )
+                for food in ("rajma", "roti")
+            ],
+        )
+    )
     found = LlmResponse(content=types.Content(role="model", parts=[types.Part(text="78 kcal")]))
+    main = FakeLlm(
+        model="gemini-3.5-flash-lite",
+        script=[two_searches, _call("set_model_response", _ONE_EGG)],
+    )
+    search = FakeLlm(model="gemini-2.5-flash-lite", script=[found, found])
+
+    await MealSearchEstimator(main_model=main, search_model=search).estimate(
+        text="rajma", image=None
+    )
+
+    assert len(search.requests) == 1
+    first, second = main.requests
+    assert first.config.tool_config is None
+    forced = second.config.tool_config.function_calling_config
+    assert forced.mode == types.FunctionCallingConfigMode.ANY
+    assert forced.allowed_function_names == ["set_model_response"]
+    # The forced tool has to exist under exactly this name.
+    declared = [d.name for t in second.config.tools for d in t.function_declarations or []]
+    assert "set_model_response" in declared
+
+
+@pytest.mark.asyncio
+async def test_backup_model_finishes_when_the_main_model_fails(monkeypatch):
     calls = _fake_gemini(
         monkeypatch,
         {
-            "gemini-helium": list(turns),
-            "gemini-3.5-flash-lite": list(turns),
-            "gemini-2.5-flash-lite": [found],
+            "gemini-3.5-flash-lite": [RuntimeError("down"), RuntimeError("down")],
+            "gemini-helium": [_call("set_model_response", _ONE_EGG)],
         },
     )
-    estimator = MealSearchEstimator(
-        api_key="k",
-        router=FixedRouter(is_complex),
-        limiter=ModelRateLimiter({"gemini-helium": ModelLimits(helium_per_minute, 20)}),
-    )
-    result = await estimator.estimate(text="egg", image=None)
+    result = await MealSearchEstimator(api_key="k").estimate(text="egg", image=None)
     assert result.total.calories == 78
-    assert calls == [expected, "gemini-2.5-flash-lite", expected]
+    assert calls == ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-helium"]
 
 
 @pytest.mark.asyncio
@@ -1015,8 +1055,8 @@ async def test_estimate_still_finishes_when_no_search_model_works(monkeypatch):
                 _call("google_search_agent", {"request": "egg"}),
                 _call("set_model_response", _ONE_EGG),
             ],
-            "gemini-2.5-flash-lite": [RuntimeError("down")],
-            "gemma-4-26b-a4b-it": [RuntimeError("busy")],
+            "gemini-2.5-flash-lite": [RuntimeError("down"), RuntimeError("down")],
+            "gemma-4-26b-a4b-it": [RuntimeError("busy"), RuntimeError("busy")],
         },
     )
     fallback = StubFallbackProvider()
@@ -1028,7 +1068,14 @@ async def test_estimate_still_finishes_when_no_search_model_works(monkeypatch):
     )
     assert (path, result.total.calories, result.sources) == ("search", 78, [])
     assert fallback.calls == []
-    assert len(calls) == 4
+    assert calls == [
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash-lite",
+        "gemma-4-26b-a4b-it",
+        "gemma-4-26b-a4b-it",
+        "gemini-3.5-flash-lite",
+    ]
 
 
 @pytest.mark.asyncio

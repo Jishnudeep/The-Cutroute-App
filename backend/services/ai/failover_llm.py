@@ -27,7 +27,10 @@ _FOREIGN_CALL_SIGNATURE = b"skip_thought_signature_validator"
 
 
 class FailoverLlm(BaseLlm):
-    """Tries each candidate once per request, in order. Build a new one for every estimate."""
+    """Tries each candidate in order, once per request. Build a new one for every estimate.
+
+    List a model twice to retry it. The retry is skipped if the first try timed out.
+    """
 
     candidates: list[BaseLlm]
     limiter: ModelRateLimiter
@@ -53,8 +56,11 @@ class FailoverLlm(BaseLlm):
         # Stay with the model that answered the previous turn of this estimate.
         ordered = sorted(self.candidates, key=lambda c: c.model != self._last_model)
         last_error: Exception | None = None
+        timed_out: set[str] = set()
 
         for candidate in ordered:
+            if candidate.model in timed_out:
+                continue
             if not self.limiter.try_acquire(candidate.model):
                 logger.info("Model skipped reason=rate_limit model=%s", candidate.model)
                 continue
@@ -67,6 +73,8 @@ class FailoverLlm(BaseLlm):
                 )
             except Exception as exc:
                 last_error = exc
+                if isinstance(exc, TimeoutError):
+                    timed_out.add(candidate.model)
                 status = getattr(exc, "code", None)
                 if status == 429:
                     self.limiter.note_quota_error(candidate.model, getattr(exc, "details", None))

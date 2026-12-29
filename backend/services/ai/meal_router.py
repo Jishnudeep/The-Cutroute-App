@@ -1,4 +1,4 @@
-"""Asks the Gemini Decisions API how complex a meal is, to pick the model that estimates it."""
+"""Asks the Gemini Decisions API how complex a meal is, to pick how hard the model thinks."""
 
 import asyncio
 import base64
@@ -47,7 +47,7 @@ class MealRoute:
     score: float | None = None
 
 
-# Used whenever the router can't answer: the everyday model has far more daily requests.
+# Used whenever the router can't answer.
 DEFAULT_ROUTE = MealRoute(is_complex=False)
 
 

@@ -110,6 +110,26 @@ async def test_full_model_is_skipped_and_quota_error_blocks_it_next_time():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (ServerError(503, {"error": {"code": 503}}), "retried"),
+        ("hang", "backup"),
+        (ClientError(429, {"error": {"code": 429}}), "backup"),
+    ],
+)
+async def test_retries_a_busy_model_but_not_a_slow_or_full_one(failure, expected):
+    first = ScriptedLlm(model="first", script=[failure, _reply("retried")])
+    llm = FailoverLlm(
+        model="first",
+        candidates=[first, first, ScriptedLlm(model="second", script=[_reply("backup")])],
+        limiter=ModelRateLimiter(),
+        attempt_timeout_seconds=0.05,
+    )
+    assert await _text(llm) == expected
+
+
+@pytest.mark.asyncio
 async def test_stays_with_the_model_that_answered_the_last_turn():
     first = ScriptedLlm(model="first", script=[RuntimeError("busy")])
     second = ScriptedLlm(model="second", script=[_reply("one"), _reply("two")])

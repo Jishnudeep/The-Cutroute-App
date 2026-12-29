@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     SUPABASE_JWKS_URL: str | None = None
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
-    GEMINI_COMPLEX_MODEL: str = "gemini-helium"
+    GEMINI_BACKUP_MODEL: str = "gemini-helium"
     GEMINI_ROUTER_MODEL: str = "gemini-decision-2"
     GEMINI_SEARCH_MODEL: str = "gemini-2.5-flash-lite"
     GEMINI_SEARCH_BACKUP_MODEL: str = "gemma-4-26b-a4b-it"
@@ -100,7 +100,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "GEMINI_MODEL",
-        "GEMINI_COMPLEX_MODEL",
+        "GEMINI_BACKUP_MODEL",
         "GEMINI_ROUTER_MODEL",
         "GEMINI_SEARCH_MODEL",
         "GEMINI_SEARCH_BACKUP_MODEL",

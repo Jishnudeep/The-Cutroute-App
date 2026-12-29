@@ -57,13 +57,12 @@ def test_daily_limit_resets_at_midnight_pacific_not_utc():
     assert limiter.try_acquire(MODEL)
 
 
-def test_has_room_checks_several_requests_without_reserving():
-    limiter = _limiter(Clock())
-    assert limiter.has_room(MODEL, 2)
-    assert limiter.has_room(MODEL, 2)
-    assert not limiter.has_room(MODEL, 3)
+def test_has_room_does_not_reserve():
+    limiter = _limiter(Clock(), per_minute=1)
+    assert limiter.has_room(MODEL)
+    assert limiter.has_room(MODEL)
     limiter.record(MODEL)
-    assert not limiter.has_room(MODEL, 2)
+    assert not limiter.has_room(MODEL)
 
 
 def test_models_are_counted_separately_and_unknown_ones_are_not_limited():

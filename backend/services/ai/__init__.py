@@ -20,11 +20,11 @@ def get_ai_provider() -> AIProvider:
 
 def get_backup_ai_provider() -> AIProvider | None:
     """The other estimate model, for when the direct request to GEMINI_MODEL fails too."""
-    if not settings.GEMINI_API_KEY or settings.GEMINI_COMPLEX_MODEL == settings.GEMINI_MODEL:
+    if not settings.GEMINI_API_KEY or settings.GEMINI_BACKUP_MODEL == settings.GEMINI_MODEL:
         return None
     return GeminiProvider(
         api_key=settings.GEMINI_API_KEY,
-        model=settings.GEMINI_COMPLEX_MODEL,
+        model=settings.GEMINI_BACKUP_MODEL,
         limiter=_model_limiter,
     )
 
@@ -35,7 +35,7 @@ def get_meal_search_estimator() -> MealSearchEstimator | None:
     return MealSearchEstimator(
         api_key=settings.GEMINI_API_KEY,
         model=settings.GEMINI_MODEL,
-        complex_model_name=settings.GEMINI_COMPLEX_MODEL,
+        backup_model_name=settings.GEMINI_BACKUP_MODEL,
         search_model_name=settings.GEMINI_SEARCH_MODEL,
         search_backup_model_name=settings.GEMINI_SEARCH_BACKUP_MODEL,
         router=MealComplexityRouter(
